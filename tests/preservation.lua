@@ -489,26 +489,38 @@ describe("preservation runtime", function()
             warehouse.get_inventory(defines.inventory.chest))
         local platform_stack = add_spoilable_at(inventory, first_bonus_slot)
 
-        after_ticks(22, function()
-            local fridge_baseline = fridge_stack.spoil_tick
-            local wagon_baseline = wagon_stack.spoil_tick
-            local inserter_baseline = held_stack.spoil_tick
-            local warehouse_baseline = warehouse_stack.spoil_tick
-            local platform_baseline = platform_stack.spoil_tick
+        local entries = {
+            fridge_entry, wagon_entry, inserter_entry, warehouse_entry, platform_entry,
+        }
+        for _, entry in ipairs(entries) do
+            executor.process_entry(entry, game.tick)
+            -- Keep the scheduler from visiting these entries before the
+            -- controlled second pass below.
+            scheduler.schedule_at(entry, game.tick, 1000)
+        end
 
-            after_ticks(22, function()
-                assert(fridge_stack.spoil_tick == fridge_baseline,
-                    "The refrigerator did not use its rate-1 setting")
-                assert(wagon_stack.spoil_tick > wagon_baseline
-                    and wagon_stack.spoil_tick < wagon_baseline + 22,
-                    "The wagon did not use its independent rate-5 setting")
-                assert(held_stack.spoil_tick > inserter_baseline,
-                    "The inserter did not use its rate-0 full-preservation setting")
-                assert(warehouse_stack.spoil_tick > warehouse_baseline,
-                    "The powered warehouse did not use its rate-0 full-preservation setting")
-                assert(platform_stack.spoil_tick == platform_baseline,
-                    "Space Age storage did not use its independent rate-1 setting")
-            end)
+        local fridge_baseline = fridge_stack.spoil_tick
+        local wagon_baseline = wagon_stack.spoil_tick
+        local inserter_baseline = held_stack.spoil_tick
+        local warehouse_baseline = warehouse_stack.spoil_tick
+        local platform_baseline = platform_stack.spoil_tick
+
+        after_ticks(22, function()
+            for _, entry in ipairs(entries) do
+                executor.process_entry(entry, game.tick)
+            end
+
+            assert(fridge_stack.spoil_tick == fridge_baseline,
+                "The refrigerator did not use its rate-1 setting")
+            assert(wagon_stack.spoil_tick > wagon_baseline
+                and wagon_stack.spoil_tick < wagon_baseline + 22,
+                "The wagon did not use its independent rate-5 setting")
+            assert(held_stack.spoil_tick > inserter_baseline,
+                "The inserter did not use its rate-0 full-preservation setting")
+            assert(warehouse_stack.spoil_tick > warehouse_baseline,
+                "The powered warehouse did not use its rate-0 full-preservation setting")
+            assert(platform_stack.spoil_tick == platform_baseline,
+                "Space Age storage did not use its independent rate-1 setting")
         end)
     end)
 
