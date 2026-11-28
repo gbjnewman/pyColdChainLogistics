@@ -16,7 +16,7 @@
 ## Space Age storage
 
 - [x] **Track only cargo bays connected to the platform hub.** Platform entries are rebuilt from `hub.get_cargo_bays()`; disconnected bays and bays attached to cargo landing pads are excluded. Cargo-bay build/removal events refresh the connected set, including when an ordinary bay connects or disconnects a freezing bay.
-- [x] **Preserve only the additional hub inventory slots.** The executor starts after the hub's native inventory and walks the quality-adjusted ranges contributed by this mod's connected freezing bays. Ordinary cargo bays advance the slot cursor without being preserved, so freezing ranges can be non-consecutive. Integration coverage includes a legendary freezing bay, an ordinary bay between freezing bays, and a normal-quality freezing bay.
+- [x] **Allocate platform bonus slots deterministically.** Factorio exposes one shared hub inventory rather than bay-owned slots. The mod assigns each connected bay a contiguous block in ascending entity unit-number order; ordinary bays advance the cursor without being preserved. Integration coverage includes a legendary freezing bay, an ordinary bay between freezing bays, and a normal-quality freezing bay.
 - [x] **Account for the initial platform workload.** The scheduler is given the total number of freezing-bay slots when the platform entry is created or its connected bays change, rather than starting at one slot.
 
 ## Pyanodons compatibility

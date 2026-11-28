@@ -72,15 +72,19 @@ local function refresh_platform(hub, tick, excluded_bay)
     if not (hub and hub.valid and hub.type == "space-platform-hub") then return end
 
     local connected_bays = {}
-    local preservation_bays = {}
     for _, bay in ipairs(hub.get_cargo_bays()) do
         if bay ~= excluded_bay and bay.valid
             and bay.cargo_bay_connection_owner == hub then
             connected_bays[#connected_bays + 1] = bay
-            local spec = TRACKED[bay.name]
-            if spec and spec.kind == "bay" then
-                preservation_bays[#preservation_bays + 1] = bay
-            end
+        end
+    end
+    table.sort(connected_bays, function(a, b) return a.unit_number < b.unit_number end)
+
+    local preservation_bays = {}
+    for _, bay in ipairs(connected_bays) do
+        local spec = TRACKED[bay.name]
+        if spec and spec.kind == "bay" then
+            preservation_bays[#preservation_bays + 1] = bay
         end
     end
 

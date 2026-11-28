@@ -374,12 +374,15 @@ local function bay_capacity(bay)
     return bonus
 end
 
---- Map connected cargo bays to the hub inventory ranges they contribute.
+--- Allocate deterministic hub inventory ranges to connected cargo bays.
 --
--- The hub's native inventory comes first. Each connected bay then contributes
--- its quality-adjusted block. Ordinary cargo bays advance the slot cursor but
--- are not preserved; freezing bays contribute ranges to the walk. This keeps
--- the freezing ranges separate when ordinary bays sit between them.
+-- Factorio exposes one shared hub inventory, not separate bay inventories or
+-- per-slot bay ownership. The mod therefore defines an allocation policy:
+-- connected bays are ordered by unit_number (creation order), then each bay's
+-- quality-adjusted capacity receives a contiguous block after the hub's native
+-- inventory. Ordinary bays advance the cursor but are not preserved; freezing
+-- bays contribute ranges to the walk. This keeps their ranges separate when
+-- ordinary bays sit between them.
 --
 -- @return array ranges, number of slots to walk, string bay-layout signature
 local function platform_ranges(hub, inventory_size, connected_bays)
@@ -392,8 +395,12 @@ local function platform_ranges(hub, inventory_size, connected_bays)
     local work = 0
     local cursor = base_size + 1
     local signature = {}
+    local bays = connected_bays or hub.get_cargo_bays()
+    if not connected_bays then
+        table.sort(bays, function(a, b) return a.unit_number < b.unit_number end)
+    end
 
-    for _, bay in ipairs(connected_bays or hub.get_cargo_bays()) do
+    for _, bay in ipairs(bays) do
         if bay.valid and bay.cargo_bay_connection_owner == hub then
             local bay_quality = bay.quality
             local quality_name = bay_quality and bay_quality.name or "normal"

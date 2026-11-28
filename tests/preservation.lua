@@ -331,7 +331,7 @@ describe("preservation runtime", function()
         end)
     end)
 
-    test("a platform preserves only the connected freezing bays' quality-scaled slot ranges", function()
+    test("a platform preserves only the ranges allocated to connected freezing bays", function()
         local platform, hub = create_platform()
         extend_platform(platform, 4, 15)
 
@@ -343,6 +343,7 @@ describe("preservation runtime", function()
             platform, "preservation-platform-warehouse", { x = 14, y = 0 }, "normal")
 
         local bays = hub.get_cargo_bays()
+        table.sort(bays, function(a, b) return a.unit_number < b.unit_number end)
         assert(#bays == 3, "Expected three connected cargo bays on the test platform")
 
         local inventory = hub.get_inventory(defines.inventory.hub_main)
