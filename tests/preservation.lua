@@ -381,6 +381,32 @@ describe("preservation runtime", function()
         config.refresh()
     end)
 
+    test("new saves keep their independently configured wagon and inserter rates", function()
+        local previous_fridge = settings.global["fridge-freeze-rate"].value
+        local previous_wagon = settings.global["fridge-wagon-freeze-rate"].value
+        local previous_inserter = settings.global["fridge-inserter-freeze-rate"].value
+        local previous_version = storage.preservation_rate_settings_version
+
+        storage.preservation_rate_settings_version = nil
+        config.initialize_rate_settings()
+        settings.global["fridge-freeze-rate"] = { value = 7 }
+        settings.global["fridge-wagon-freeze-rate"] = { value = 13 }
+        settings.global["fridge-inserter-freeze-rate"] = { value = 17 }
+
+        assert(not config.migrate_legacy_rates(),
+            "A new save incorrectly ran the legacy shared-rate migration")
+        assert(settings.global["fridge-wagon-freeze-rate"].value == 13,
+            "A new save's wagon setting was overwritten")
+        assert(settings.global["fridge-inserter-freeze-rate"].value == 17,
+            "A new save's inserter setting was overwritten")
+
+        settings.global["fridge-freeze-rate"] = { value = previous_fridge }
+        settings.global["fridge-wagon-freeze-rate"] = { value = previous_wagon }
+        settings.global["fridge-inserter-freeze-rate"] = { value = previous_inserter }
+        storage.preservation_rate_settings_version = previous_version
+        config.refresh()
+    end)
+
     test("rate 1 means normal spoilage while rate 0 fully preserves a powered warehouse", function()
         set_rate("fridge", 1)
         set_rate("warehouse", 0)

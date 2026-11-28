@@ -621,6 +621,7 @@ end
 script.on_load(init_events)
 
 script.on_init(function()
+    config.initialize_rate_settings()
     scheduler.init_state()
     init_events()
     local reset_timing = migrate_storage()

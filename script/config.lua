@@ -108,6 +108,14 @@ function config.migrate_legacy_rates()
     return true
 end
 
+--- Mark new saves as already using the independent rate settings. Only saves
+-- upgraded from the old shared-rate version need the legacy copy.
+function config.initialize_rate_settings()
+    if storage.preservation_rate_settings_version == nil then
+        storage.preservation_rate_settings_version = 1
+    end
+end
+
 --- Re-read every setting this mod consults. Cheap enough to run on any
 -- on_runtime_mod_setting_changed without filtering; startup settings cannot
 -- change within a load but re-reading them is harmless.
