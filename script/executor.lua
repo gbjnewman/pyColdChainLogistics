@@ -458,7 +458,7 @@ local function contents_of(entry)
         if #bays == 0 then return nil end
 
         local inv = inv_for(entry.key, hub, defines.inventory.hub_main)
-        local ranges = platform_ranges(hub, #inv)
+        local ranges = platform_ranges(hub, #inv, entry.connected_bays)
         if #ranges == 0 then return nil end
         return inv, ranges
     end

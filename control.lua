@@ -101,18 +101,24 @@ local function refresh_platform(hub, tick, excluded_bay)
     local now = tick or game.tick
 
     if entry then
+        local layout_changed = entry.bay_signature ~= signature
         entry.entity = hub
         entry.bays = preservation_bays
+        entry.connected_bays = connected_bays
         entry.bay_signature = signature
-        entry.slot_state = {}
-        entry.slot_state_ready = false
-        entry.last = now
-        entry.deadline = nil
-        entry.count = nil
-        entry.primed = false
-        executor.forget(entry.key)
+        if layout_changed then
+            -- A connected bay was added, removed, or changed quality. Its
+            -- slot range may have shifted, so discard the old slot baselines.
+            entry.slot_state = {}
+            entry.slot_state_ready = false
+            entry.last = now
+            entry.deadline = nil
+            entry.count = nil
+            entry.primed = false
+            executor.forget(entry.key)
+            scheduler.expedite(entry, now)
+        end
         scheduler.set_work(entry, work)
-        scheduler.expedite(entry, now)
     else
         scheduler.queue_add {
             key = key,
@@ -120,6 +126,7 @@ local function refresh_platform(hub, tick, excluded_bay)
             entity = hub,
             surface = surface_name,
             bays = preservation_bays,
+            connected_bays = connected_bays,
             full_freeze = true,
             slot_state = {},
             slot_state_ready = false,
