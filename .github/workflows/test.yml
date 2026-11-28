@@ -164,3 +164,62 @@ jobs:
             factorio-test-no-space-age-data-dir/
             factorio-test-pyindustry-data-dir/
           if-no-files-found: warn
+
+  py:
+    name: Py progression (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Full Py
+            config: py
+          - name: PyHardMode
+            config: pyhard
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm install --global factorio-test-cli@3.7.0
+      - name: Cache Factorio headless
+        id: factorio-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/factorio
+          key: factorio-headless-2.1.25
+      - name: Download Factorio headless
+        if: steps.factorio-cache.outputs.cache-hit != 'true'
+        run: curl -fsSL "https://factorio.com/get-download/2.1.25/headless/linux64" | tar -xJ -C "$HOME"
+      - run: echo "$HOME/factorio/bin/x64" >> "$GITHUB_PATH"
+      - name: Cache Py mods
+        uses: actions/cache@v6
+        with:
+          path: factorio-test-${{ matrix.config }}-data-dir/mods/*.zip
+          key: factorio-py-mods-${{ matrix.config }}-${{ hashFiles('test-configs/py*/factorio-test.lock.json', 'test-configs/py*/factorio-test.json') }}
+      - name: Install test mods
+        run: factorio-test mods install --config test-configs/${{ matrix.config }}/factorio-test.json
+        env:
+          FACTORIO_USERNAME: ${{ secrets.FACTORIO_USERNAME }}
+          FACTORIO_TOKEN: ${{ secrets.FACTORIO_TOKEN }}
+      - name: Run Py tests
+        run: factorio-test run --verbose --config test-configs/${{ matrix.config }}/factorio-test.json
+        env:
+          FACTORIO_USERNAME: ${{ secrets.FACTORIO_USERNAME }}
+          FACTORIO_TOKEN: ${{ secrets.FACTORIO_TOKEN }}
+      - name: Report installed versions and audit
+        if: always()
+        run: |
+          cat test-configs/${{ matrix.config }}/factorio-test.lock.json || true
+          grep -h "PY-AUDIT" factorio-test-${{ matrix.config }}-data-dir/factorio-current.log || true
+      - name: Upload Py reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: factorio-test-${{ matrix.config }}-results
+          path: |
+            factorio-test-${{ matrix.config }}-data-dir/*.log
+            factorio-test-${{ matrix.config }}-data-dir/test-results.json
+            test-configs/${{ matrix.config }}/factorio-test.lock.json
+          if-no-files-found: warn
