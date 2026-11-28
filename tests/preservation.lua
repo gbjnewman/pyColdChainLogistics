@@ -395,9 +395,9 @@ describe("preservation runtime", function()
                     "The legendary freezing bay's slots were not preserved")
                 assert(last_stack.spoil_tick > last_baseline,
                     "The normal freezing bay's slots were not preserved")
-                assert(base_stack.spoil_tick < base_baseline,
+                assert(base_stack.spoil_tick == base_baseline,
                     "The hub's original inventory was incorrectly preserved")
-                assert(ordinary_stack.spoil_tick < ordinary_baseline,
+                assert(ordinary_stack.spoil_tick == ordinary_baseline,
                     "An ordinary cargo bay's slots were incorrectly preserved")
             end)
         end)

@@ -382,7 +382,7 @@ end
 -- the freezing ranges separate when ordinary bays sit between them.
 --
 -- @return array ranges, number of slots to walk, string bay-layout signature
-local function platform_ranges(hub, inventory_size)
+local function platform_ranges(hub, inventory_size, connected_bays)
     local quality = hub.quality
     local base_size = hub.prototype.get_inventory_size(
         defines.inventory.hub_main, quality and quality.name or "normal")
@@ -393,7 +393,7 @@ local function platform_ranges(hub, inventory_size)
     local cursor = base_size + 1
     local signature = {}
 
-    for _, bay in ipairs(hub.get_cargo_bays()) do
+    for _, bay in ipairs(connected_bays or hub.get_cargo_bays()) do
         if bay.valid and bay.cargo_bay_connection_owner == hub then
             local bay_quality = bay.quality
             local quality_name = bay_quality and bay_quality.name or "normal"
@@ -422,10 +422,10 @@ local function platform_ranges(hub, inventory_size)
 end
 
 --- Estimate the platform entry's initial scheduler workload and layout.
-function executor.platform_work(hub)
+function executor.platform_work(hub, connected_bays)
     local inv = hub.get_inventory(defines.inventory.hub_main)
     if not inv then return 1, "" end
-    local _, work, signature = platform_ranges(hub, #inv)
+    local _, work, signature = platform_ranges(hub, #inv, connected_bays)
     return work > 0 and work or 1, signature
 end
 
