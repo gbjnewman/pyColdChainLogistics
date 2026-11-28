@@ -21,9 +21,9 @@ assert(prototypes.item[SPOILABLE_ITEM]
     and prototypes.item[SPOILABLE_ITEM].get_spoil_ticks() > 0,
     "The preservation tests require Space Age and its yumako item")
 
-local fixtures
-local platforms
-local next_position
+local fixtures = {}
+local platforms = {}
+local next_position = 0
 
 local function register_fixture(entity)
     fixtures[#fixtures + 1] = {
@@ -130,7 +130,7 @@ local function create_preservation_wagon()
 
     local locomotive = surface.create_entity {
         name = "locomotive",
-        position = { x = x + 7, y = y },
+        position = { x = x + 6, y = y },
         direction = defines.direction.east,
         force = game.forces.player,
     }
@@ -682,16 +682,21 @@ describe("preservation runtime", function()
                 assert(not entry.slot_state_ready,
                     "Adding a freezing bay did not reset platform slot baselines")
 
-                ordinary.destroy { raise_destroy = true }
+                after_ticks(22, function()
+                    assert(entry.slot_state_ready,
+                        "The platform did not establish a baseline after adding the second freezing bay")
 
-                assert(entry.bay_signature ~= full_signature,
-                    "Removing an ordinary cargo bay did not refresh the platform layout")
-                assert(#entry.connected_bays == 2 and #entry.bays == 2,
-                    "The removed ordinary bay remained in the connected or freezing-bay lists")
-                assert(entry.work == 40,
-                    "Removing an ordinary bay changed the freezing-bay workload")
-                assert(not entry.slot_state_ready,
-                    "Removing a cargo bay did not reset platform slot baselines")
+                    ordinary.destroy { raise_destroy = true }
+
+                    assert(entry.bay_signature ~= full_signature,
+                        "Removing an ordinary cargo bay did not refresh the platform layout")
+                    assert(#entry.connected_bays == 2 and #entry.bays == 2,
+                        "The removed ordinary bay remained in the connected or freezing-bay lists")
+                    assert(entry.work == 40,
+                        "Removing an ordinary bay changed the freezing-bay workload")
+                    assert(not entry.slot_state_ready,
+                        "Removing a cargo bay did not reset platform slot baselines")
+                end)
             end)
         end)
     end)
@@ -709,7 +714,7 @@ describe("preservation runtime", function()
             storage.preservation_state_version = 1
         end)
     end).after_reload_mods(function()
-        after_ticks(1, function()
+        after_ticks(2, function()
             local unit_number = storage.preservation_upgrade_test_unit
             assert(unit_number, "The simulated upgrade lost its test entity identifier")
 
@@ -781,6 +786,31 @@ describe("preservation runtime", function()
         local period = scheduler.global_period()
         assert(period >= config.PERIOD_MIN and period <= config.PERIOD_MAX,
             "The global scheduler period escaped its configured bounds")
+
+        -- Force a due burst through the real scheduler. A tick may spend its
+        -- available credit plus at most one inventory entry.
+        for _, unit_number in ipairs(unit_numbers) do
+            for _, key in ipairs(scheduler.chunk_keys(unit_number)) do
+                local entry = scheduler.entry_for(key)
+                scheduler.expedite(entry, game.tick)
+            end
+        end
+
+        local grant = storage.credit + storage.demand
+        if grant > storage.demand then grant = storage.demand end
+        local spent = 0
+        local visits = 0
+        scheduler.tick(game.tick, function(entry, tick)
+            visits = visits + 1
+            local cost = executor.process_entry(entry, tick)
+            spent = spent + cost
+            return cost
+        end)
+        assert(visits > 0, "The scheduler did not process any entries in the due burst")
+        assert(spent <= math.max(grant, 0) + config.MAX_ENTRY_SLOTS,
+            "The scheduler spent more than its available credit plus one entry")
+        assert(math.abs(storage.credit - (grant - spent)) < 0.000001,
+            "The scheduler did not carry the actual work cost into its credit")
 
         after_ticks(22, function()
             local profiler = helpers.create_profiler()
