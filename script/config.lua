@@ -96,8 +96,29 @@ end
 --- Re-read every setting this mod consults. Cheap enough to run on any
 -- on_runtime_mod_setting_changed without filtering; startup settings cannot
 -- change within a load but re-reading them is harmless.
+--- Copy the old shared rate to the new wagon and inserter settings once.
+-- Existing saves used fridge-freeze-rate for all three equipment categories.
+-- Keep its value for refrigerators and migrate it to the two new settings.
+function config.migrate_legacy_rates()
+    if (storage.preservation_rate_settings_version or 0) >= 1 then
+        return false
+    end
+
+    local legacy_rate = settings.global["fridge-freeze-rate"].value
+    settings.global["fridge-wagon-freeze-rate"] = { value = legacy_rate }
+    settings.global["fridge-inserter-freeze-rate"] = { value = legacy_rate }
+    storage.preservation_rate_settings_version = 1
+    return true
+end
+
 function config.refresh()
-    config.freeze_rates = settings.global["fridge-freeze-rate"].value
+    config.rates = {
+        fridge = settings.global["fridge-freeze-rate"].value,
+        wagon = settings.global["fridge-wagon-freeze-rate"].value,
+        inserter = settings.global["fridge-inserter-freeze-rate"].value,
+        warehouse = settings.global["fridge-warehouse-freeze-rate"].value,
+        platform = settings.global["fridge-platform-freeze-rate"].value,
+    }
     config.SLOT_BUDGET = settings.global["fridge-slot-budget"].value
 
     local period_max = settings.global["fridge-max-refresh-gap"].value
