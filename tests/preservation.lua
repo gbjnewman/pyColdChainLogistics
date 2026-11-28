@@ -454,11 +454,10 @@ describe("preservation runtime", function()
         local warehouse, proxy = create_warehouse()
         proxy.energy = WAREHOUSE_POWER_CAPACITY
 
-        local platform = create_platform()
+        local platform, hub = create_platform()
         extend_platform(platform, 4, 7)
         create_platform_bay(
             platform, "preservation-platform-warehouse", { x = 6, y = 0 }, "normal")
-        local hub = platform.hub
         local inventory = hub.get_inventory(defines.inventory.hub_main)
         local first_bonus_slot = hub.prototype.get_inventory_size(
             defines.inventory.hub_main, hub.quality.name) + 1

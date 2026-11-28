@@ -248,8 +248,8 @@ end
 -- Deriving recovery from elapsed time rather than a fixed per-pass constant is
 -- what lets the scheduler visit whenever it has budget: visited after 60 ticks
 -- an entry gets exactly twice the nudge of one visited after 30, so the
--- effective spoil rate is identical either way. Counting whole preservation rate
--- boundaries crossed makes the slowed rate exact without carrying a remainder.
+-- effective spoil rate is identical either way. Counting whole rate boundaries
+-- crossed makes the slowed rate exact without carrying a remainder.
 local RATE_KEYS = { "fridge", "wagon", "inserter", "warehouse", "platform" }
 
 local RATE_KEY_BY_KIND = {

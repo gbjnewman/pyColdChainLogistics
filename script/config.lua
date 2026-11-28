@@ -93,9 +93,6 @@ function config.set_min_spoil(min_spoil)
     derive()
 end
 
---- Re-read every setting this mod consults. Cheap enough to run on any
--- on_runtime_mod_setting_changed without filtering; startup settings cannot
--- change within a load but re-reading them is harmless.
 --- Copy the old shared rate to the new wagon and inserter settings once.
 -- Existing saves used fridge-freeze-rate for all three equipment categories.
 -- Keep its value for refrigerators and migrate it to the two new settings.
@@ -111,6 +108,9 @@ function config.migrate_legacy_rates()
     return true
 end
 
+--- Re-read every setting this mod consults. Cheap enough to run on any
+-- on_runtime_mod_setting_changed without filtering; startup settings cannot
+-- change within a load but re-reading them is harmless.
 function config.refresh()
     config.rates = {
         fridge = settings.global["fridge-freeze-rate"].value,
