@@ -355,6 +355,14 @@ end
 
 --- @function OnTick
 local function OnTick(event)
+    -- The state-version check below also covers development updates where
+    -- Factorio does not raise on_configuration_changed for a same-version edit.
+    -- Run the setting migration here as well, so an old save never silently
+    -- keeps the new wagon and inserter settings at their defaults.
+    if config.migrate_legacy_rates() then
+        config.refresh()
+    end
+
     scheduler.init_state()
     local history = storage.preservation_rate_history
     if storage.preservation_state_version ~= PRESERVATION_STATE_VERSION
