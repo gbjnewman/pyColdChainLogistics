@@ -1,6 +1,7 @@
 {
   "lockVersion": 1,
   "mods": {
+    "cargo-bays-and-unloaders": "1.0.2",
     "enable-all-feature-flags": "1.1.0",
     "factorio-test": "3.1.2",
     "pyalienlife": "3.1.9",
