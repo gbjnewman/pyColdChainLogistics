@@ -208,6 +208,7 @@ jobs:
         env:
           PY_CONFIG: ${{ matrix.config }}
         run: |
+          set -o pipefail
           dir="$PWD/factorio-test-$PY_CONFIG-data-dir"
           mkdir -p "$dir/mods"
           ln -sfn "$PWD" "$dir/mods/pyColdChainLogistics"
@@ -230,6 +231,12 @@ jobs:
           PY
           factorio --dump-data --mod-directory "$dir/mods" -c "$dir/config.ini"
           python scripts/check_py_progression.py "$dir/script-output/data-raw-dump.json" | tee "$dir/progression-report.txt"
+      - name: Create a new Py save
+        env:
+          PY_CONFIG: ${{ matrix.config }}
+        run: |
+          dir="$PWD/factorio-test-$PY_CONFIG-data-dir"
+          factorio --create "$dir/test-save.zip" --mod-directory "$dir/mods" -c "$dir/config.ini"
       - name: Upload Py reports
         if: always()
         uses: actions/upload-artifact@v4
