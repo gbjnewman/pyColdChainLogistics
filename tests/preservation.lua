@@ -38,6 +38,13 @@ local function create_entity(name)
     local surface = game.surfaces.nauvis
     local target = { x = next_position * 12, y = 0 }
     local position = surface.find_non_colliding_position(name, target, 32, 1)
+    if not position then
+        -- The benchmark creates enough fixtures to leave the test scenario's
+        -- initially generated area. Generate the target chunk before retrying.
+        surface.request_to_generate_chunks(target, 1)
+        surface.force_generate_chunk_requests()
+        position = surface.find_non_colliding_position(name, target, 32, 1)
+    end
     assert(position, "Could not find a position for " .. name)
 
     local entity = surface.create_entity {
