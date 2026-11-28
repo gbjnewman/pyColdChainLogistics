@@ -219,7 +219,10 @@ jobs:
           mods = json.loads(lock.read_text())["mods"]
           enabled = ["base", "pyColdChainLogistics", *[m for m in mods if m != "factorio-test"]]
           (directory / "mods" / "mod-list.json").write_text(json.dumps({
-              "mods": [{"name": m, "enabled": True} for m in enabled]
+              "mods": [{"name": m, "enabled": True} for m in enabled] + [
+                  {"name": m, "enabled": False} for m in
+                  ("space-age", "quality", "elevated-rails", "recycler", "factorio-test")
+              ]
           }))
           (directory / "config.ini").write_text(
               f"[path]\nread-data={Path.home() / 'factorio/data'}\nwrite-data={directory}\n"
