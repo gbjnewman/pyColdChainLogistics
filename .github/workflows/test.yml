@@ -48,13 +48,13 @@ jobs:
             factorio-test-data-dir/mods/*.zip
             factorio-test-no-space-age-data-dir/mods/*.zip
             factorio-test-pyindustry-data-dir/mods/*.zip
-          key: factorio-mods-${{ hashFiles('factorio-test.lock.json', 'factorio-test-no-space-age.lock.json', 'factorio-test-pyindustry.lock.json') }}
+          key: factorio-mods-${{ hashFiles('factorio-test.lock.json', 'test-configs/pyindustry/factorio-test.lock.json') }}
 
       - name: Install test mods
         run: |
           factorio-test mods install
           factorio-test mods install --config factorio-test-no-space-age.json
-          factorio-test mods install --config factorio-test-pyindustry.json
+          factorio-test mods install --config test-configs/pyindustry/factorio-test.json
         env:
           FACTORIO_USERNAME: ${{ secrets.FACTORIO_USERNAME }}
           FACTORIO_TOKEN: ${{ secrets.FACTORIO_TOKEN }}
@@ -63,7 +63,7 @@ jobs:
         run: |
           factorio-test run --verbose
           factorio-test run --verbose --config factorio-test-no-space-age.json
-          factorio-test run --verbose --config factorio-test-pyindustry.json
+          factorio-test run --verbose --config test-configs/pyindustry/factorio-test.json
         env:
           FACTORIO_USERNAME: ${{ secrets.FACTORIO_USERNAME }}
           FACTORIO_TOKEN: ${{ secrets.FACTORIO_TOKEN }}
