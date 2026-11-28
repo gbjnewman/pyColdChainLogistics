@@ -9,7 +9,7 @@ Refrigeration and cold-chain logistics for spoilable items in Factorio 2.1. Pres
 - **Freezing warehouse** — large, powered storage that stops spoilage while operating. Its power consumption and stored energy capacity are configurable.
 - **Preservation wagon** — refrigerated cargo transport that slows spoilage during rail journeys.
 - **Preservation inserters** — fast, long-handed and bulk variants keep spoilable items fresh while held. A stack variant is available with Space Age.
-- **Space Age cargo handling** — a freezing cargo bay and, where supported, a freezing unloading bay add bonus capacity to the platform hub. The current preservation implementation uses the combined bay capacity to limit how many spoilable hub stacks it processes; exact selection of only the bay-added slots is still under validation.
+- **Space Age cargo handling** — a freezing cargo bay and, where supported, a freezing unloading bay add bonus capacity to the platform hub. Only the inventory ranges contributed by this mod's connected freezing bays are preserved. The hub's original slots and ordinary cargo-bay slots are not preserved; quality-scaled capacities and freezing bays separated by ordinary bays are accounted for.
 - **Distributed preservation processing** — preservation work is spread across ticks using a workload budget and refresh intervals, rather than processing every tracked inventory in one tick.
 
 ## Preservation settings
@@ -18,7 +18,7 @@ The **Freezing Rate** setting controls the spoilage slowdown for refrigerators, 
 
 Additional settings control storage capacities, freezing-warehouse power, the preservation workload budget, refresh intervals, how quickly machine-fed items are detected, and an optional large-factory optimisation. These are available in Factorio's Mod settings.
 
-A freezing warehouse stops spoilage while it has power. If it runs out of power, its contents spoil normally. Space Age freezing bays preserve the extra slots they add to the platform hub, not the hub's original slots.
+A freezing warehouse stops spoilage while it has power. If it runs out of power, its contents spoil normally. On Space Age platforms, connected cargo bays are used to identify each bay's contribution to the hub inventory; only the ranges belonging to this mod's freezing bays are preserved.
 
 ## Compatibility
 
