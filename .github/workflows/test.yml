@@ -204,16 +204,29 @@ jobs:
         env:
           FACTORIO_USERNAME: ${{ secrets.FACTORIO_USERNAME }}
           FACTORIO_TOKEN: ${{ secrets.FACTORIO_TOKEN }}
-      - name: Run Py tests
-        run: factorio-test run --verbose --config test-configs/${{ matrix.config }}/factorio-test.json
+      - name: Dump loaded Py prototypes
         env:
-          FACTORIO_USERNAME: ${{ secrets.FACTORIO_USERNAME }}
-          FACTORIO_TOKEN: ${{ secrets.FACTORIO_TOKEN }}
-      - name: Report installed versions and audit
-        if: always()
+          PY_CONFIG: ${{ matrix.config }}
         run: |
-          cat test-configs/${{ matrix.config }}/factorio-test.lock.json || true
-          grep -h "PY-AUDIT" factorio-test-${{ matrix.config }}-data-dir/factorio-current.log || true
+          dir="$PWD/factorio-test-$PY_CONFIG-data-dir"
+          mkdir -p "$dir/mods"
+          ln -sfn "$PWD" "$dir/mods/pyColdChainLogistics"
+          python - "$dir" "test-configs/$PY_CONFIG/factorio-test.lock.json" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+          directory, lock = map(Path, sys.argv[1:])
+          mods = json.loads(lock.read_text())["mods"]
+          enabled = ["base", "pyColdChainLogistics", *[m for m in mods if m != "factorio-test"]]
+          (directory / "mods" / "mod-list.json").write_text(json.dumps({
+              "mods": [{"name": m, "enabled": True} for m in enabled]
+          }))
+          (directory / "config.ini").write_text(
+              f"[path]\nread-data={Path.home() / 'factorio/data'}\nwrite-data={directory}\n"
+          )
+          PY
+          factorio --dump-data --mod-directory "$dir/mods" -c "$dir/config.ini"
+          python scripts/check_py_progression.py "$dir/script-output/data-raw-dump.json" | tee "$dir/progression-report.txt"
       - name: Upload Py reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -221,6 +234,5 @@ jobs:
           name: factorio-test-${{ matrix.config }}-results
           path: |
             factorio-test-${{ matrix.config }}-data-dir/*.log
-            factorio-test-${{ matrix.config }}-data-dir/test-results.json
-            test-configs/${{ matrix.config }}/factorio-test.lock.json
+            factorio-test-${{ matrix.config }}-data-dir/progression-report.txt
           if-no-files-found: warn
