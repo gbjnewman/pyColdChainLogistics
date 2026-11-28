@@ -198,7 +198,8 @@ jobs:
         with:
           path: factorio-test-${{ matrix.config }}-data-dir/mods/*.zip
           key: factorio-py-mods-${{ matrix.config }}-${{ hashFiles('test-configs/py*/factorio-test.lock.json', 'test-configs/py*/factorio-test.json') }}
-      - name: Install test mods
+      - name: Install pinned test mods
+        if: hashFiles(format('test-configs/{0}/factorio-test.lock.json', matrix.config)) != ''
         run: factorio-test mods install --config test-configs/${{ matrix.config }}/factorio-test.json
         env:
           FACTORIO_USERNAME: ${{ secrets.FACTORIO_USERNAME }}
