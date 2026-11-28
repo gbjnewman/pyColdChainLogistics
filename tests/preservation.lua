@@ -826,9 +826,9 @@ describe("preservation runtime", function()
 
             assert(scanned == expected_slots,
                 "The steady-state workload did not scan every inventory slot")
-            game.print({
+            helpers.write_file("preservation-benchmark.txt", {
                 "",
-                "Preservation benchmark: 50 refrigerators, 10 powered warehouses, ",
+                "50 refrigerators, 10 powered warehouses, ",
                 expected_slots,
                 " slots: ",
                 profiler,
