@@ -1,4 +1,14 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.3.0
+Date: 2026-11-29
+  Features:
+    - Added 75 refrigerated storage variants: storage and active provider chests, plus all four PyIndustry storage sizes in basic and all five logistic roles. Mk1-Mk3 inherit ordinary equipment capacity, quality and logistics behavior, and require both ordinary equipment and refrigeration research.
+    - Added optional AAI Loaders 0.3.0+ compatibility in lubricated and expensive modes. Each loader speed supports Mk1-Mk3, retaining its ordinary mechanics and lubricant requirements. Refrigeration applies to items observed inside the loader; short-transit items may receive less than the nominal preservation rate. Graphics-only mode adds no variants.
+  Changes:
+    - Aligned Full Pyanodons and PyHardMode refrigeration and freezing research with their ordinary science-stage costs: 50/160/450/1500 cycles at 45/60/90/120 seconds, using the corresponding science-pack ratios. Research gates, cooling-unit costs, 5x/10x/20x preservation rates and non-full-Py research remain unchanged.
+    - Improved cooling-unit artwork and refrigeration-tier icons.
+    - Marked freezing icons with an F and snowflake instead of Mk4.
+---------------------------------------------------------------------------------------------------
 Version: 1.2.0
 Date: 2026-11-29
   Features:
