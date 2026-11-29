@@ -163,7 +163,7 @@ script.on_init(function()
     fill(requester, defines.inventory.chest, 1)
 
     local inserter = record(create(surface, "preservation-fast-inserter", 36, 0))
-    inserter.active = false
+    -- No electrical network or drop target: keep the held stack in place.
     fill(inserter)
     make_train(surface)
     if script.active_mods["space-age"] then make_platform() end
