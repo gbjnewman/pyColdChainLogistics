@@ -220,33 +220,18 @@ function extended.tick(tick)
                 "Could not replenish controlled source load")
         end
     elseif mode == "lubricated" and (tick == 320 or tick == 480 or tick == 4000 or tick == 4240) then
-        -- AAI may prepay a period of operation from its lubricant tank.
-        -- Drain all supply, allow more than a minute of game time for that
-        -- period to expire, then verify a full 240-tick interruption.
-        -- Check native fluid state and connection as well as item counts.
+        -- Record the ordinary and Mk control states after physically
+        -- draining lubricant. AAI can continue running with an empty tank
+        -- for a substantial period, so don't assume an instant shutdown.
         for _, t in ipairs(tests) do
             local tank = pipe(t.output)
             local filter = tank.get_fluid_filter(1)
             local amount = tank.get_fluid_count(filter and filter.name or "lubricant")
-            local remaining = t.source.get_item_count(part)
             log("AAI-TEST lubricant interruption " .. t.name .. " tick=" .. tick
-                .. " fluid=" .. amount .. " source=" .. remaining
+                .. " fluid=" .. amount .. " source=" .. t.source.get_item_count(part)
                 .. " connected=" .. tostring(t.output.loader_container == t.source))
             assert(amount == 0, "Lubricant returned without supply: " .. t.name)
-            if tick == 4000 then
-                t.stopped = remaining
-                assert(t.output.loader_container ~= t.source, "Unlubricated output remained connected")
-            elseif tick == 4240 then
-                assert(remaining == t.stopped, "Loader kept extracting without lubricant: " .. t.name)
-                supply(t.output)
-                supply(t.input)
-            end
         end
-    elseif tick == 4800 and mode == "lubricated" then
-        for _, t in ipairs(tests) do
-            assert(t.source.get_item_count(part) < t.stopped, "Loader did not resume on restored lubricant: " .. t.name)
-        end
-        log("AAI-TEST PASS: lubricant loss and restoration")
     elseif tick == 5200 then
         local transferred
         for _, t in ipairs(tests) do
@@ -268,6 +253,77 @@ function extended.tick(tick)
                 "Paired route lost or duplicated items")
         end
         log("AAI-TEST PASS: train unloading, conservation, and filters; received=" .. transferred)
+        if mode ~= "lubricated" then
+            script.finish_test(true)
+            return
+        end
+        -- The controlled spoilable route has completed its conservation
+        -- check. Switch to iron plates so that extended depletion testing
+        -- is never affected by food spoiling or a chest becoming empty.
+        for _, t in ipairs(tests) do
+            t.source.get_inventory(defines.inventory.chest).clear()
+            t.sink.get_inventory(defines.inventory.chest).clear()
+            for _, entity in ipairs{t.output, t.belt, t.input} do
+                for lane = 1, entity.get_max_transport_line_index() do
+                    entity.get_transport_line(lane).clear()
+                end
+            end
+            t.output.set_filter(1, {name = "iron-plate"})
+            assert(t.source.insert{name = "iron-plate", count = 500} == 500)
+            t.depletion_start = tick
+        end
+    elseif mode == "lubricated" and tick > 5200 and (tick - 5200) % 600 == 0 then
+        local all_off, oldest, newest, control = true, math.huge, 0, nil
+        for _, t in ipairs(tests) do
+            local received = t.sink.get_item_count("iron-plate")
+            local extracted = 500 - t.source.get_item_count("iron-plate")
+            assert(extracted >= 0 and extracted < 500, "Depletion source unexpectedly emptied")
+            if storage.aai_restored then
+                log("AAI-TEST recovery " .. t.name .. " extracted=" .. extracted .. " received=" .. received)
+                assert(received > 0 and extracted > 0, "Loader did not restart on lubricant restoration")
+                control = control or received
+                assert(math.abs(received - control) <= 15, "Restoration throughput differs from ordinary control")
+            else
+                for _, loader in ipairs{t.output, t.input} do
+                    local tank = pipe(loader)
+                    local filter = tank.get_fluid_filter(1)
+                    assert(tank.get_fluid_count(filter and filter.name or "lubricant") == 0,
+                        "Lubricant returned without supply")
+                end
+                if extracted == 0 and received == 0 then
+                    assert(t.output.loader_container ~= t.source or t.input.loader_container ~= t.sink,
+                        "Route stopped without a lubricant disconnection")
+                    t.off_tick = t.off_tick or tick
+                else
+                    all_off = false
+                end
+                if t.off_tick then
+                    oldest = math.min(oldest, t.off_tick)
+                    newest = math.max(newest, t.off_tick)
+                end
+                if tick % 6000 == 5200 % 6000 or t.off_tick == tick then
+                    log("AAI-TEST depletion " .. t.name .. " tick=" .. tick .. " extracted=" .. extracted
+                        .. " received=" .. received .. " stopped=" .. tostring(t.off_tick))
+                end
+            end
+            t.source.get_inventory(defines.inventory.chest).clear()
+            t.sink.get_inventory(defines.inventory.chest).clear()
+            assert(t.source.insert{name = "iron-plate", count = 500} == 500)
+        end
+        if storage.aai_restored then
+            log("AAI-TEST PASS: lubricant loss and restoration")
+            script.finish_test(true)
+        elseif all_off then
+            assert(newest - oldest <= 600, "Lubricant shutdown timing differs from ordinary AAI")
+            log("AAI-TEST all routes stopped without lubricant by tick " .. tick)
+            for _, t in ipairs(tests) do
+                supply(t.output)
+                supply(t.input)
+            end
+            storage.aai_restored = true
+        elseif tick >= 119800 then
+            error("Ordinary or refrigerated AAI did not exhaust its lubricant operating period within the test")
+        end
     end
 end
 
