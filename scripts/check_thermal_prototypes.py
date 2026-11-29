@@ -185,6 +185,8 @@ def check(data, full_py, industry, space_age):
         assert all(science(p) <= packs for p in prior), tech_name
         if tier < 4:
             unit = f"cold-chain-cooling-unit-mk{tier}"
+            assert items[unit]["icons"][0]["icon"] == "__pyColdChainLogistics__/graphics/icon/cooling-unit.png", unit
+            assert items[unit]["icons"][-1]["icon"].endswith(f"thermal-mk{tier}.png"), unit
             r = recipes[unit]
             assert not r.get("enabled", True) and not r.get("hidden", False)
             assert quantities(r["results"]) == {unit: 4}

@@ -120,6 +120,7 @@ local function research_unit(tier, required)
     return {count = thermal.tiers[tier].count, ingredients = packs, time = tier == 4 and 60 or 30}
 end
 
+local cooling_unit_icon = {icon = "__pyColdChainLogistics__/graphics/icon/cooling-unit.png", icon_size = 64}
 local fridge_icon = data.raw.item["refrigerater"]
 for tier, spec in ipairs(thermal.tiers) do
     local required = {}
@@ -141,7 +142,7 @@ for tier, spec in ipairs(thermal.tiers) do
         end
         data:extend({
             {
-                type = "item", name = name, icons = icons(fridge_icon, tier),
+                type = "item", name = name, icons = icons(cooling_unit_icon, tier),
                 subgroup = "intermediate-product", order = "z[cold-chain]-" .. tier,
                 stack_size = 100, hidden_in_factoriopedia = false,
                 localised_name = localised_name, localised_description = description,
