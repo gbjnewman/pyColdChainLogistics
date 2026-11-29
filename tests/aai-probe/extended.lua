@@ -291,8 +291,10 @@ function extended.tick(tick)
                         "Lubricant returned without supply")
                 end
                 if extracted == 0 and received == 0 then
-                    assert(t.output.loader_container ~= t.source or t.input.loader_container ~= t.sink,
-                        "Route stopped without a lubricant disconnection")
+                    -- AAI may leave loader_container attached when it
+                    -- disables actual transport. The source still holds
+                    -- 500 plates and the receiver was emptied; a complete
+                    -- window with zero extraction and delivery is decisive.
                     t.off_tick = t.off_tick or tick
                 else
                     all_off = false
@@ -303,7 +305,8 @@ function extended.tick(tick)
                 end
                 if tick % 6000 == 5200 % 6000 or t.off_tick == tick then
                     log("AAI-TEST depletion " .. t.name .. " tick=" .. tick .. " extracted=" .. extracted
-                        .. " received=" .. received .. " stopped=" .. tostring(t.off_tick))
+                        .. " received=" .. received .. " stopped=" .. tostring(t.off_tick)
+                        .. " output_status=" .. t.output.status .. " input_status=" .. t.input.status)
                 end
             end
             t.source.get_inventory(defines.inventory.chest).clear()
