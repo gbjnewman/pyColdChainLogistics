@@ -1,17 +1,28 @@
-name: AAI Loader Compatibility Probe
+name: AAI Loader Compatibility
 
 on:
   pull_request:
-    paths:
-      - '.github/workflows/aai-compatibility.yml'
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  probe:
+  loaders:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mode: lubricated
+            space_age: false
+          - mode: expensive
+            space_age: false
+          - mode: graphics-only
+            space_age: false
+          - mode: expensive
+            space_age: true
     steps:
       - uses: actions/checkout@v7
 
@@ -26,112 +37,37 @@ jobs:
         if: steps.cache.outputs.cache-hit != 'true'
         run: curl -fsSL https://factorio.com/get-download/2.1.25/headless/linux64 | tar -xJ -C "$HOME"
 
-      - name: Install and inspect AAI Loaders 0.3.0
+      - name: Test with AAI Loaders 0.3.0
         env:
           FACTORIO_USERNAME: ${{ secrets.FACTORIO_USERNAME }}
           FACTORIO_TOKEN: ${{ secrets.FACTORIO_TOKEN }}
+          AAI_MODE: ${{ matrix.mode }}
+          SPACE_AGE: ${{ matrix.space_age }}
         run: |
           set -euo pipefail
           mods="$RUNNER_TEMP/aai-mods"
-          mkdir -p "$mods/pccl-aai-probe_0.0.1"
+          mkdir -p "$mods"
           curl -fsSL --get --data-urlencode "username=$FACTORIO_USERNAME" --data-urlencode "token=$FACTORIO_TOKEN" \
             'https://mods.factorio.com/download/aai-loaders/6a3ae5c0dfc10b569359dfc2' \
             -o "$mods/aai-loaders_0.3.0.zip"
           echo "ca213a948e5efb3da0647272e98701262dc59120  $mods/aai-loaders_0.3.0.zip" | sha1sum -c -
-          cat > "$mods/mod-list.json" <<'JSON'
-          {"mods":[{"name":"base","enabled":true},{"name":"space-age","enabled":false},{"name":"aai-loaders","enabled":true},{"name":"pccl-aai-probe","enabled":true}]}
-          JSON
-          cat > "$mods/pccl-aai-probe_0.0.1/info.json" <<'JSON'
-          {"name":"pccl-aai-probe","version":"0.0.1","title":"Cold chain AAI API probe","author":"pyColdChainLogistics","factorio_version":"2.1","spoiling_required":true,"dependencies":["base >= 2.1.6","aai-loaders = 0.3.0"]}
-          JSON
-          cat > "$mods/pccl-aai-probe_0.0.1/data-final-fixes.lua" <<'LUA'
-          -- Clone the ordinary loader and its companion prototype in the installed mod;
-          -- retain the native AAI mechanics and use a name AAI can recognise.
-          local source = "aai-loader"
-          local name = "aai-cold-chain-probe-loader"
-          local entity = table.deepcopy(data.raw["loader-1x1"][source])
-          local item = table.deepcopy(data.raw.item[source])
-          entity.name, entity.minable.result, item.name, item.place_result = name, name, name, name
-          entity.next_upgrade, entity.placeable_by = nil, {item=name,count=1}
-          local pipe = table.deepcopy(data.raw["storage-tank"][source .. "-pipe"])
-          pipe.name = name .. "-pipe"
-          data:extend{entity,item,pipe}
-          for name, value in pairs(_G) do
-              if type(name) == "string" and (name:lower():find("aai") or name:lower():find("loader")) then
-                  log("AAI-PROBE global " .. name .. " " .. type(value))
-                  if type(value) == "table" then
-                      for key, member in pairs(value) do
-                          if type(key) == "string" then log("AAI-PROBE member " .. name .. "." .. key .. " " .. type(member)) end
-                      end
-                  end
-              end
-          end
-          for _, kind in ipairs({"loader", "loader-1x1"}) do
-              for name, prototype in pairs(data.raw[kind] or {}) do
-                  if name:find("^aai%-") then
-                      local pipe = (data.raw["storage-tank"] or {})[name .. "-pipe"]
-                      local recipe = (data.raw.recipe or {})[name]
-                      log("AAI-PROBE entity " .. name .. " " .. kind .. " speed=" .. tostring(prototype.speed)
-                          .. " recipe=" .. tostring(recipe ~= nil) .. " pipe=" .. tostring(pipe ~= nil))
-                  end
-              end
-          end
+          version=$(python -c 'import json; print(json.load(open("info.json"))["version"])')
+          ln -s "$PWD" "$mods/pyColdChainLogistics_$version"
+          cp -r tests/aai-probe "$mods/pccl-aai-probe_0.0.1"
+          cat > "$mods/pccl-aai-probe_0.0.1/settings-updates.lua" <<LUA
+          local mode = data.raw["string-setting"]["aai-loaders-mode"]
+          log("AAI-TEST modes "..serpent.line(mode.allowed_values))
+          mode.default_value = "$AAI_MODE"
           LUA
-          "$HOME/factorio/bin/x64/factorio" --mod-directory "$mods" --dump-data > "$RUNNER_TEMP/aai-probe.log" 2>&1 || { tail -60 "$RUNNER_TEMP/aai-probe.log"; exit 1; }
-          grep 'AAI-PROBE ' "$RUNNER_TEMP/aai-probe.log"
-          cat > "$mods/pccl-aai-probe_0.0.1/control.lua" <<'LUA'
-          local names = {"aai-loader", "aai-cold-chain-probe-loader"}
-          local function report(tick)
-              for i, test in ipairs(storage.tests) do
-                  local pipes = test.loader.surface.find_entities_filtered{
-                      name=names[i].."-pipe", position=test.loader.position, radius=1.5}
-                  local count = test.loader.get_transport_line(1).get_item_count() + test.loader.get_transport_line(2).get_item_count()
-                  local total = test.belt.get_transport_line(1).get_item_count() + test.belt.get_transport_line(2).get_item_count()
-                  log("AAI-PROBE runtime tick="..tick.." name="..names[i].." pipes="..#pipes
-                      .." loader_count="..count.." belt_count="..total.." chest_count="..test.chest.get_item_count("iron-plate"))
-                  assert(#pipes == 1, "AAI did not create companion pipe for "..names[i])
-                  if tick == 60 then
-                      assert(total+count == 0, "loader moved items without lubricant")
-                      local p=pipes[1]
-                      test.fill = p.insert_fluid{name="lubricant",amount=10}
-                      assert(test.fill > 0, "could not fill lubricant")
-                      log("AAI-PROBE filled "..names[i].." fluid="..tostring(p.get_fluid_count("lubricant")))
-                  elseif tick == 180 then
-                      log("AAI-PROBE final "..names[i].." fluid="..tostring(pipes[1].get_fluid_count("lubricant")))
-                      assert(test.chest.get_item_count("iron-plate")<100, "lubricated loader did not transfer")
-                      assert(pipes[1].get_fluid_count("lubricant")<test.fill, "lubricated loader did not consume fluid")
-                  end
-              end
-              if tick == 180 then
-                  assert(storage.tests[1].chest.get_item_count("iron-plate")==storage.tests[2].chest.get_item_count("iron-plate"), "different transfer throughput")
-                  log("AAI-PROBE PASS: variant and ordinary loader preserve lubricant use and throughput")
-              end
-          end
-          script.on_init(function()
-              local surface=game.surfaces[1]
-              surface.request_to_generate_chunks({0,0},1)
-              surface.force_generate_chunk_requests()
-              local tiles={}
-              for x=-2,7 do for y=-2,7 do tiles[#tiles+1]={name="landfill",position={x,y}} end end
-              surface.set_tiles(tiles,true)
-              storage.tests={}
-              for i,name in ipairs(names) do
-                  local y=i*3+0.5
-                  local chest=assert(surface.create_entity{name="steel-chest",position={0.5,y},force="player"})
-                  chest.insert{name="iron-plate",count=100}
-                  local belt=assert(surface.create_entity{name="transport-belt",position={2.5,y},direction=defines.direction.east,force="player"})
-                  local loader=assert(surface.create_entity{name=name,position={1.5,y},direction=defines.direction.east,type="output",force="player",raise_built=true})
-                  storage.tests[i]={chest=chest,belt=belt,loader=loader}
-              end
-              report(0)
-          end)
-          script.on_event(defines.events.on_tick,function(e)
-              if e.tick==60 or e.tick==180 then report(e.tick) end
-          end)
-          LUA
-          "$HOME/factorio/bin/x64/factorio" --mod-directory "$mods" --create "$RUNNER_TEMP/loader-probe.zip" > "$RUNNER_TEMP/aai-create.log" 2>&1 || { tail -60 "$RUNNER_TEMP/aai-create.log"; exit 1; }
-          grep 'AAI-PROBE runtime' "$RUNNER_TEMP/aai-create.log"
-          "$HOME/factorio/bin/x64/factorio" --mod-directory "$mods" --benchmark "$RUNNER_TEMP/loader-probe.zip" --benchmark-ticks 181 --benchmark-runs 1 > "$RUNNER_TEMP/aai-runtime.log" 2>&1 || { tail -70 "$RUNNER_TEMP/aai-runtime.log"; exit 1; }
-          grep 'AAI-PROBE ' "$RUNNER_TEMP/aai-runtime.log"
-          grep -q 'AAI-PROBE PASS:' "$RUNNER_TEMP/aai-runtime.log"
+          cat > "$mods/mod-list.json" <<JSON
+          {"mods":[{"name":"base","enabled":true},{"name":"space-age","enabled":$SPACE_AGE},{"name":"aai-loaders","enabled":true},{"name":"pyColdChainLogistics","enabled":true},{"name":"pccl-aai-probe","enabled":true}]}
+          JSON
+          factorio="$HOME/factorio/bin/x64/factorio"
+          "$factorio" --mod-directory "$mods" --create "$RUNNER_TEMP/loader-test.zip" > "$RUNNER_TEMP/aai-create.log" 2>&1 || { tail -100 "$RUNNER_TEMP/aai-create.log"; exit 1; }
+          grep 'AAI-TEST ' "$RUNNER_TEMP/aai-create.log"
+          if [ "$AAI_MODE" != graphics-only ]; then
+            "$factorio" --mod-directory "$mods" --benchmark "$RUNNER_TEMP/loader-test.zip" --benchmark-ticks 781 --benchmark-runs 1 > "$RUNNER_TEMP/aai-runtime.log" 2>&1 || { tail -100 "$RUNNER_TEMP/aai-runtime.log"; exit 1; }
+            grep 'AAI-TEST ' "$RUNNER_TEMP/aai-runtime.log"
+            grep -q 'AAI-TEST PASS: throughput' "$RUNNER_TEMP/aai-runtime.log"
+          fi
           rm -rf "$mods"
