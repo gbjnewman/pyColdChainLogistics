@@ -1,13 +1,13 @@
 # TODO
 
-## Next gameplay update — complete refrigerated storage coverage
+## Release 1.3.0 — complete refrigerated storage coverage
 
 Player testing on an established PyHardMode save found missing equipment after Refrigeration Mk1 research.
 
 - [x] **Complete ordinary logistic chest coverage.** Added Storage and Active provider chests to all three passive Mk tiers with four cooling units per tier.
 - [x] **Add all basic PyIndustry storage sizes.** Mk1–Mk3 Shed, Storehouse, Warehouse and Deposit use the existing ordinary recipe gate and scheduler. Upstream PyIndustry 3.1.6 defines the four basic sizes at 75/150/450/800 slots with respective basic recipe steel costs of 20/40/60/80. Cooling costs follow that relative construction cost (8/16/24/32 units), keeping the existing 24-unit warehouse cost and not reducing costs based on PyHardMode capacity reductions. Capacities and mechanical properties come from the final loaded prototypes.
 - [x] **Extend all PyIndustry logistic storage counterparts.** All five logistic roles of each size support Mk1–Mk3, using the same cooling-unit cost as the equivalent ordinary size. The underlying logistic building is itself a recipe ingredient, so its own logistics hardware and research remain required. No new powered Freezing variants.
-- [x] **Validate the expanded storage matrix in automated tests.** Added final-prototype assertions for the complete explicit matrix, inherited capacity, role/request fields, recipes, icons and research gates; placed-entity tests cover quality, working logistic requests and bounded scheduler ranges. Research tests exercise both unlock orders for the entire matrix; historical upgrade tests include the published 1.2.0 source with already-earned Mk1/Mk2. Full Py/PyHardMode decay cases include the new storage sizes and representative logistic roles and tail chunks. Base and Space Age local prototype, native research/placement and actual 1.2.0 save upgrade/reload checks passed; Space Age tail-slot recovery passed at all three tiers for both new chest types. All five pinned regression configurations, historical save upgrades, six AAI configurations and candidate packaging passed before PR #28 and again after PR #29. Real-factory smoke testing remains separate. Documentation and tracked listing describe the candidate, not the already published 1.2.0.
+- [x] **Validate the expanded storage matrix in automated tests.** Added final-prototype assertions for the complete explicit matrix, inherited capacity, role/request fields, recipes, icons and research gates; placed-entity tests cover quality, working logistic requests and bounded scheduler ranges. Research tests exercise both unlock orders for the entire matrix; historical upgrade tests include the published 1.2.0 source with already-earned Mk1/Mk2. Full Py/PyHardMode decay cases include the new storage sizes and representative logistic roles and tail chunks. Base and Space Age local prototype, native research/placement and actual 1.2.0 save upgrade/reload checks passed; Space Age tail-slot recovery passed at all three tiers for both new chest types. All five pinned regression configurations, historical save upgrades, six AAI configurations and candidate packaging passed before PR #28 and again after PR #29. Real-factory smoke testing remains separate. Documentation and the live listing were updated for 1.3.0.
 
 ## Gameplay balance and release readiness
 
@@ -24,11 +24,11 @@ Player testing on an established PyHardMode save found missing equipment after R
 - [x] **Extend the automated AAI gameplay regression suite.** Check native input/output connections and script-build snapping parity with ordinary AAI, whitelist filtering, paired transfer and stopped-wagon loading/unloading with item conservation, lubricant loss/restoration, and four-item stacked Space Age input. Test native lane signatures directly: count-neutral freshness replacement and changed position/direction must not receive retrospective recovery, while a stationary unchanged Mk2 stack recovers 18 of 20 elapsed ticks. The actual AAI 0.3.0 Space Age expensive-mode benchmark (half backed-up/half empty) measures 20/200 scheduler work units per tick and a 20-tick maximum refresh gap for 100/1,000 refrigerated loaders; ordinary counterparts incur zero preservation work. The test reports scheduler timings without hardware-dependent assertions.
 - [x] **Document the scope of AAI validation.** Native scripted placement, rotation/direction changes and snapping, save reload, lubricant recovery and synthetic scheduler workloads have been tested. Manual UI placement and whole-factory AAI/world UPS have not been measured; neither is a release gate. Use generated fixtures, never the maintainer's personal save. README and tracked Mod Portal information describe the supported modes and short-transit limitation.
 
-## Release 1.3.0 — preparation
+## Release 1.3.0 — published
 
 - [x] Generate the minor version increment and changelog from the published 1.2.0 baseline using the existing preparation script; review the generated descriptions against the actual player-facing changes.
-- [ ] Merge only after the generated-world regression, historical-release upgrade/reload, AAI compatibility and ZIP checks pass on the release preparation PR. Require successful Factorio Tests on the exact resulting main commit before publication.
-- [ ] Publish only after explicit approval, using Release Mod; then update the live Mod Portal listing from the tracked information.
+- [x] Merge after all generated-world regression, historical-release upgrade/reload, AAI compatibility and ZIP checks pass. PR #31 and Factorio Tests on exact release commit `439faba3cdba990443ca2d5b3f7422e5e9761010` passed (Actions run 46255539966).
+- [x] Published 1.3.0 to the Factorio Mod Portal and GitHub on 2026-11-29 using Release Mod (run 46257093264); the published ZIP matches the candidate SHA-256. Update Mod Portal Information (run 46257171082) confirmed the listing update.
 
 ## Previous release — refrigeration progression and cold storage
 
