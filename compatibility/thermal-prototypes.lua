@@ -132,8 +132,8 @@ for tier, spec in ipairs(thermal.tiers) do
     local effects = {}
     if tier <= 3 then
         local name = thermal.unit_name(tier)
-        local localised_name = {"cold-chain.cooling-unit", tier}
-        local description = {"cold-chain.cooling-unit-description", tier}
+        local localised_name = {"cold-chain.cooling-unit", tostring(tier)}
+        local description = {"cold-chain.cooling-unit-description", tostring(tier)}
         local inputs = {}
         for _, item in ipairs(components[tier]) do
             inputs[#inputs + 1] = ingredient(item[1], item[2])
@@ -155,9 +155,9 @@ for tier, spec in ipairs(thermal.tiers) do
         prerequisites = required,
         unit = research_unit(tier, required),
         effects = effects,
-        localised_name = tier == 4 and {"cold-chain.freezing"} or {"cold-chain.refrigeration", tier},
+        localised_name = tier == 4 and {"cold-chain.freezing"} or {"cold-chain.refrigeration", tostring(tier)},
         localised_description = tier == 4 and {"cold-chain.freezing-description"}
-            or {"cold-chain.refrigeration-description", spec.rate},
+            or {"cold-chain.refrigeration-description", tostring(spec.rate)},
     }})
 end
 
@@ -174,9 +174,9 @@ for _, equipment in ipairs(thermal.equipment) do
             local name = thermal.variant_name(equipment, tier)
             local ordinary_name = entity.localised_name or {"entity-name." .. ordinary}
             local localised_name = tier == 4 and {"cold-chain.freezing-variant", ordinary_name}
-                or {"cold-chain.refrigerated-variant", ordinary_name, tier}
+                or {"cold-chain.refrigerated-variant", ordinary_name, tostring(tier)}
             local description = tier == 4 and {"cold-chain.freezing-description"}
-                or {"cold-chain.refrigeration-description", spec.rate}
+                or {"cold-chain.refrigeration-description", tostring(spec.rate)}
             local new_entity = table.deepcopy(entity)
             local new_item = table.deepcopy(item)
             for _, prototype in ipairs({new_entity, new_item}) do
