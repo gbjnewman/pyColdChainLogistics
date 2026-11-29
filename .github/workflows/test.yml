@@ -274,6 +274,7 @@ jobs:
           factorio --test-save "$dir/test-save.zip" --test-arg py-decay --test-ticks 60000 --mod-directory "$dir/mods" -c "$dir/config.ini" | tee "$dir/decay-test.log"
           grep -E "PY-DECAY " "$dir/decay-test.log" | tee "$dir/decay-report.txt"
           grep -q "PY-DECAY PASS:" "$dir/decay-report.txt"
+          grep -q "PY-DECAY ROUTE PASS:" "$dir/decay-report.txt"
       - name: Upgrade and reload saves from 1.0.2 and 1.1.0
         env:
           PY_CONFIG: ${{ matrix.config }}

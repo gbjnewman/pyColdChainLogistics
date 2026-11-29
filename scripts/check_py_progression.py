@@ -4,6 +4,7 @@ import argparse
 import json
 from collections import defaultdict
 from pathlib import Path
+from statistics import median
 
 SCIENCE = [
     "automation-science-pack", "py-science-pack-1", "logistic-science-pack",
@@ -136,6 +137,79 @@ def audit_thermal_inputs(recipes, unlocks, producers, ancestors, science):
     print("PASS: thermal design equipment and material research-gate bounds.")
 
 
+
+def audit_thermal_balance(data):
+    """Report costs from final loaded prototypes, not assumed vanilla data."""
+    technologies, recipes = data["technology"], data["recipe"]
+
+    def rank(unit):
+        return max((PY_SCIENCE_RANK.get(name(pack), 99)
+                    for pack in unit["ingredients"]), default=0)
+
+    def finite(technology):
+        unit = technology.get("unit", {})
+        return (technology.get("enabled", True) and not technology.get("hidden", False)
+                and isinstance(unit.get("count"), (int, float))
+                and unit["count"] > 0 and unit.get("time", 0) > 0
+                and unit.get("ingredients"))
+
+    def pack_totals(unit):
+        return ", ".join(f"{name(p)}={unit['count'] * (p[1] if isinstance(p, list) else p['amount']):g}"
+                         for p in unit["ingredients"])
+
+    print("\nBALANCE RESEARCH — finite visible research at the same highest science stage")
+    for tier, thermal_name in enumerate((
+        "cold-chain-refrigeration-mk1", "cold-chain-refrigeration-mk2",
+        "cold-chain-refrigeration-mk3", "cold-chain-freezing",
+    ), 1):
+        unit = technologies[thermal_name]["unit"]
+        stage = rank(unit)
+        peers = [t["unit"] for key, t in technologies.items()
+                 if not key.startswith("cold-chain-") and finite(t) and rank(t["unit"]) == stage]
+        assert peers, f"No same-stage research comparator for {thermal_name}"
+        counts = [u["count"] for u in peers]
+        lab_seconds = [u["count"] * u["time"] for u in peers]
+        print(f"BALANCE Mk{tier}: {unit['count']:g} cycles x {unit['time']:g}s; "
+              f"lab-seconds={unit['count'] * unit['time']:g}; {pack_totals(unit)}")
+        print(f"BALANCE Mk{tier} peers: n={len(peers)}, median cycles={median(counts):g}, "
+              f"median lab-seconds={median(lab_seconds):g}; count range={min(counts):g}–{max(counts):g}")
+    for technology in ("py-warehouse-research", "railway", "logistic-science-pack",
+                       "logistic-system", "bulk-inserter", "electric-engine",
+                       "basic-electronics", "py-science-pack-3", "advanced-circuit",
+                       "advanced-material-processing-2"):
+        if technology in technologies and finite(technologies[technology]):
+            u = technologies[technology]["unit"]
+            print(f"BALANCE comparator {technology}: {u['count']:g} x {u['time']:g}s; {pack_totals(u)}")
+
+    def ingredients(r):
+        return ", ".join(f"{p['amount']:g} {p['name']}" for p in r["ingredients"])
+
+    print("\nBALANCE COMPONENTS — direct costs per actual recipe batch")
+    for recipe_name in ("cold-chain-cooling-unit-mk1", "cold-chain-cooling-unit-mk2",
+                        "cold-chain-cooling-unit-mk3", "refrigerater",
+                        "freezing-py-warehouse-basic"):
+        r = recipes[recipe_name]
+        print(f"BALANCE recipe {recipe_name}: {ingredients(r)} -> "
+              + ", ".join(f"{p['amount']:g} {p['name']}" for p in r["results"]))
+
+    print("\nBALANCE CAPACITY — passive cooling units per tier")
+    for ordinary in ("steel-chest", "py-shed-basic", "py-storehouse-basic",
+                     "py-warehouse-basic", "py-deposit-basic"):
+        slots = data["container"][ordinary]["inventory_size"]
+        variant = recipes[f"refrigerated-{ordinary}-mk1"]
+        units = next(p["amount"] for p in variant["ingredients"]
+                     if p["name"] == "cold-chain-cooling-unit-mk1")
+        print(f"BALANCE storage {ordinary}: {slots} slots, {units} units, "
+              f"{slots / units:g} slots/unit")
+
+    print("\nBALANCE LIFESPANS — nominal stationary storage, no time in warm logistics")
+    for item in ("acetaldehyde", "petri-dish-bacteria", "agar", "yotoi-fruit"):
+        proto = data["item"][item]
+        seconds = proto["spoil_ticks"] / 60
+        print(f"BALANCE spoil {item}: natural={seconds:g}s, Mk1={5*seconds:g}s, "
+              f"Mk2={10*seconds:g}s, Mk3={20*seconds:g}s")
+
+
 def check(data):
     technologies, recipes = data["technology"], data["recipe"]
     unlocks, visible_unlocks, producers = defaultdict(set), defaultdict(set), defaultdict(set)
@@ -209,6 +283,7 @@ def check(data):
     print("PASS: 7 technologies, 9 recipe unlocks and ingredient prerequisites, "
           "and 6 inherited capacities.")
     audit_thermal_inputs(recipes, visible_unlocks, producers, ancestors, science)
+    audit_thermal_balance(data)
 
 
 if __name__ == "__main__":
