@@ -41,7 +41,8 @@ def quantities(entries):
 
 
 def check(data, full_py, industry, space_age):
-    recipes, items, tech = data["recipe"], data["item"], data["technology"]
+    recipes, tech = data["recipe"], data["technology"]
+    items = {**data["item"], **data.get("item-with-entity-data", {})}
     equipment = dict(EQUIPMENT)
     if industry:
         equipment["py-warehouse-basic"] = ("container", 24)
