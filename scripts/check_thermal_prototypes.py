@@ -228,6 +228,17 @@ def check(data, full_py, industry, space_age):
         assert tech_name not in prior and (previous is None or previous in prior), tech_name
         assert science(tech_name) == packs, (tech_name, science(tech_name), packs)
         assert all(science(p) <= packs for p in prior), tech_name
+        # Py costs use the lower end of the actual loaded research stage,
+        # not vanilla's much smaller science cycle durations/counts.
+        expected_cost = ((50, 45), (160, 60), (450, 90), (1500, 120)) if full_py else (
+            (50, 30), (100, 30), (200, 30), (1500, 60))
+        assert (t["unit"]["count"], t["unit"]["time"]) == expected_cost[tier - 1], tech_name
+        if full_py:
+            expected_amounts = (
+                (2, 1), (3, 2, 1), (6, 3, 2, 1), (20, 10, 6, 3, 2, 1),
+            )
+            ordered_packs = [p for group in PY_PACKS[:tier] for p in group]
+            assert dict(t["unit"]["ingredients"]) == dict(zip(ordered_packs, expected_amounts[tier - 1])), tech_name
         if tier < 4:
             unit = f"cold-chain-cooling-unit-mk{tier}"
             check_icons({"icon": "__pyColdChainLogistics__/graphics/icon/cooling-unit.png"},

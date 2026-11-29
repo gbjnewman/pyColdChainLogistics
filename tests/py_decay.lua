@@ -252,10 +252,83 @@ local function cold_trial()
     end
 end
 
+-- Controlled route using actual Py item stacks: 10 seconds uncooled,
+-- 60 seconds in one passive storage tier, then back to ordinary storage.
+-- Scripted inventory transfers retain freshness; the test does not pretend
+-- that a factory's actual belt, loader or train transit time is known.
+local route
+local function mixed_route()
+    if not route then
+        local surface = game.surfaces.nauvis
+        local warm = create(surface, "steel-chest", 160)
+        local inv = warm.get_inventory(defines.inventory.chest)
+        route = {start = game.tick, warm = warm, cases = {}}
+        for tier, rate in ipairs({5, 10, 20}) do
+            local entity = create(surface, "refrigerated-steel-chest-mk" .. tier, 160 + tier * 12)
+            local cold = entity.get_inventory(defines.inventory.chest)[1]
+            assert(inv[tier].set_stack{name = "acetaldehyde", count = 1})
+            assert(inv[tier].spoil_tick == game.tick + 1800, "Unexpected fresh Py lifespan")
+            route.cases[tier] = {entity = entity, cold = cold, warm = inv[tier], rate = rate}
+        end
+        return
+    end
+    if route.done then return end
+    local elapsed = game.tick - route.start
+    if elapsed == 600 then
+        for _, c in ipairs(route.cases) do
+            local deadline = c.warm.spoil_tick
+            assert(deadline - game.tick == 1200, "Ordinary transport was preserved")
+            assert(c.cold.transfer_stack(c.warm) and not c.warm.valid_for_read)
+            assert(c.cold.spoil_tick == deadline, "Cold transfer changed incoming freshness")
+        end
+    elseif elapsed == 4200 then
+        local previous = 0
+        for _, c in ipairs(route.cases) do
+            assert(c.cold.valid_for_read and c.cold.name == "acetaldehyde", "Buffer failed to preserve item")
+            local deadline = c.cold.spoil_tick
+            local remaining = deadline - game.tick
+            local nominal = 1200 - 3600 / c.rate
+            -- Discovery and the final partial refresh lose a small amount
+            -- of credited cold residence, never grant extra time.
+            assert(remaining <= nominal + 2 and remaining >= nominal - 120,
+                ("Mixed route %dx remaining=%d, nominal=%d"):format(c.rate, remaining, nominal))
+            assert(remaining > previous, "Higher tier failed to improve useful delivery life")
+            previous = remaining
+            assert(c.warm.transfer_stack(c.cold) and not c.cold.valid_for_read)
+            assert(c.warm.spoil_tick == deadline, "Warm transfer changed outgoing freshness")
+            c.deadline = deadline
+            log(("PY-DECAY ROUTE %dx: 600 warm ticks + 3600 cold ticks, remaining=%d ticks; nominal=%d"):format(
+                c.rate, remaining, nominal))
+        end
+    elseif elapsed > 4200 then
+        local done = true
+        for _, c in ipairs(route.cases) do
+            if not c.expired then
+                local valid = c.warm.valid_for_read and c.warm.name == "acetaldehyde"
+                if valid then
+                    assert(c.warm.spoil_tick == c.deadline, "Warm storage received recovery")
+                    assert(game.tick <= c.deadline + 1, "Warm route failed to decay")
+                    done = false
+                else
+                    assert(math.abs(game.tick - c.deadline) <= 1, "Warm route decay deadline changed")
+                    c.expired = true
+                end
+            end
+        end
+        if done then
+            for _, c in ipairs(route.cases) do c.entity.destroy{raise_destroy = true} end
+            route.warm.destroy{raise_destroy = true}
+            route.done = true
+            log("PY-DECAY ROUTE PASS: useful cold buffer life and normal decay on return")
+        end
+    end
+end
+
 script.on_nth_tick(1, function()
     cold_trial()
     if not decay_done then
         if state then observe() else begin() end
     end
-    if decay_done and trial.done then script.finish_test(true) end
+    mixed_route()
+    if decay_done and trial.done and route.done then script.finish_test(true) end
 end)
