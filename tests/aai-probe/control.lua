@@ -1,6 +1,7 @@
 local names = {"aai-loader", "aai-cold-chain-mk1-loader", "aai-cold-chain-mk2-loader", "aai-cold-chain-mk3-loader"}
 local mode = settings.startup["aai-loaders-mode"].value
 local part = "pccl-loader-test-spoilable"
+local extended = require("extended")
 
 local function research(force, ordinary)
     for _, technology in pairs(force.technologies) do
@@ -118,8 +119,11 @@ script.on_init(function()
         local loader=assert(surface.create_entity{name=name,position={1.5,y},direction=defines.direction.east,type="output",force="player",raise_built=true})
         storage.tests[i]={chest=chest,belt=belt,loader=loader}
     end
+    extended.setup(surface, names)
 end)
 
 script.on_event(defines.events.on_tick,function(e)
-    if mode ~= "graphics-only" and (e.tick==60 or e.tick==180 or e.tick==780) then report(e.tick) end
+    if mode == "graphics-only" then return end
+    if e.tick==60 or e.tick==180 or e.tick==780 then report(e.tick) end
+    extended.tick(e.tick)
 end)

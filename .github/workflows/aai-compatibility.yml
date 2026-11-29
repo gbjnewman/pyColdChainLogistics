@@ -119,5 +119,43 @@ jobs:
             "$factorio" --mod-directory "$mods" --benchmark "$RUNNER_TEMP/loader-test.zip" --benchmark-ticks 781 --benchmark-runs 1 > "$RUNNER_TEMP/aai-runtime.log" 2>&1 || { tail -100 "$RUNNER_TEMP/aai-runtime.log"; exit 1; }
             grep 'AAI-TEST ' "$RUNNER_TEMP/aai-runtime.log"
             grep -q 'AAI-TEST PASS: throughput' "$RUNNER_TEMP/aai-runtime.log"
+            grep -q 'AAI-TEST PASS: train unloading' "$RUNNER_TEMP/aai-runtime.log"
+            if [ "$AAI_MODE" = lubricated ]; then
+              grep -q 'AAI-TEST PASS: lubricant loss and restoration' "$RUNNER_TEMP/aai-runtime.log"
+            fi
+          fi
+          if [ "$SPACE_AGE" = true ] && [ "$AAI_MODE" = expensive ]; then
+            # Instrument only a disposable candidate, not the distributed mod.
+            candidate="$mods/pyColdChainLogistics_$version"
+            rm "$candidate"
+            mkdir -p "$candidate"
+            git archive HEAD | tar -x -C "$candidate"
+            cp test-configs/aai-validation.lua "$candidate/tests/aai-validation.lua"
+            cat >> "$candidate/control.lua" <<'LUA'
+          if script.test_arg and script.test_arg:match("^aai%-") then
+              require("tests.aai-validation")
+          end
+          LUA
+            # Retain the probe's startup mode setting but remove its runtime
+            # fixtures for an isolated scheduler workload.
+            rm "$mods/pccl-aai-probe_0.0.1/control.lua"
+            report="$RUNNER_TEMP/aai-validation-data"
+            mkdir -p "$report"
+            printf '[path]\nread-data=%s/data\nwrite-data=%s\n' "$HOME/factorio" "$report" > "$report/config.ini"
+            "$factorio" -c "$report/config.ini" --mod-directory "$mods" --create "$RUNNER_TEMP/aai-validation.zip" > "$report/create.log" 2>&1 || { tail -100 "$report/create.log"; exit 1; }
+            for case in signatures ordinary-100 refrigerated-100 ordinary-1000 refrigerated-1000; do
+              "$factorio" -c "$report/config.ini" --mod-directory "$mods" \
+                --test-save "$RUNNER_TEMP/aai-validation.zip" --test-arg "aai-$case" --test-ticks 1800 > "$report/$case.log" 2>&1 || { tail -100 "$report/$case.log"; exit 1; }
+              grep 'AAI-VALIDATION PASS:' "$report/$case.log"
+            done
+            cat "$report"/script-output/aai-*.txt
           fi
           rm -rf "$mods"
+
+      - name: Upload native loader validation reports
+        if: always() && matrix.space_age && matrix.mode == 'expensive'
+        uses: actions/upload-artifact@v4
+        with:
+          name: aai-validation-reports
+          path: ${{ runner.temp }}/aai-validation-data
+          if-no-files-found: ignore
