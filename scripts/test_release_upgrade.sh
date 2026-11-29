@@ -19,7 +19,15 @@ if tuple(map(int, data["version"].split("."))) <= (1, 1, 0):
     data["version"] = "1.1.1"
 info.write_text(json.dumps(data))
 data = json.loads(mod_list.read_text())
-mods = {entry["name"]: entry # The test runner deliberately suppresses autosaves. Generate and migrate
+mods = {entry["name"]: entry for entry in data["mods"]}
+mods["factorio-test"] = {"name": "factorio-test", "enabled": False}
+mods["py-cold-chain-release-upgrade-test"] = {
+    "name": "py-cold-chain-release-upgrade-test", "enabled": True}
+mod_list.write_text(json.dumps({"mods": list(mods.values())}))
+PY
+ln -sfn "$root/test-configs/release-upgrade-fixture" "$dir/mods/py-cold-chain-release-upgrade-test"
+
+# The test runner deliberately suppresses autosaves. Generate and migrate
 # the live save on a loopback-only headless server, then reload in test mode.
 cat > "$dir/upgrade-server-settings.json" <<'JSON'
 {
