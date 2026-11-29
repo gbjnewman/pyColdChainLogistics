@@ -21,7 +21,7 @@ Refrigeration and cold-chain logistics for spoilable items in Factorio 2.1. Pres
 | Refrigeration Mk3 | 20× | Py2 | Production |
 | Freezing | Up to stopped | Py3 | Utility |
 
-\* Actual research costs and prerequisites include those of the required materials and equipment in the loaded mod pack.
+\* Actual research costs and prerequisites include those of the required materials and equipment in the loaded mod pack. In Full Py and PyHardMode, the four researches use 50/160/450/1,500 cycles of 45/60/90/120 seconds respectively, with the science-pack proportions of the relevant Py stages. Standard (non-full-Py) research costs are unchanged.
 
 For example, after researching Mk1 and ordinary inserters, you can craft a refrigerated yellow inserter. If you later unlock bulk inserters, their Mk1 version becomes available automatically. Mk2 and Mk3 extend the same progression. Chest and wagon capacities, inserter speeds and other ordinary equipment properties are inherited from the final prototypes, including quality and compatibility changes. Passive refrigeration does not change the ordinary machine's own electrical requirements.
 

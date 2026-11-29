@@ -48,6 +48,18 @@ local science = full_py and {
     {"utility-science-pack"},
 }
 
+-- Py research scales far more steeply than vanilla. Keep introductory
+-- refrigeration at the ordinary warehouse research cost, place Mk2/Mk3
+-- near the lower end of their actual science stages, and keep the existing
+-- Freezing count. These are additional researches after their material gates.
+-- Reference technologies supply science-pack proportions, not new prerequisites.
+local py_research_costs = {
+    {count = 50,   time = 45,  reference = "py-warehouse-research"},
+    {count = 160,  time = 60,  reference = "logistic-system"},
+    {count = 450,  time = 90,  reference = "basic-electronics"},
+    {count = 1500, time = 120, reference = "advanced-circuit"},
+}
+
 local tints = {
     {r = 0.7, g = 0.9, b = 1}, {r = 0.35, g = 0.7, b = 1},
     {r = 0.65, g = 0.4, b = 1}, {r = 0.35, g = 0.95, b = 0.95},
@@ -133,9 +145,15 @@ local function research_unit(tier, required)
         for _, pack in ipairs(science[i]) do add(pack, 1) end
     end
     for _, name in ipairs(required) do include(name) end
+    local cost = full_py and py_research_costs[tier]
+    if cost then
+        local reference = assert(tech[cost.reference], "Missing Py research cost reference: " .. cost.reference)
+        for _, item in ipairs(reference.unit.ingredients) do add(item[1], item[2]) end
+    end
     local packs = {}
     for _, pack in ipairs(order) do packs[#packs + 1] = {pack, amounts[pack]} end
-    return {count = thermal.tiers[tier].count, ingredients = packs, time = tier == 4 and 60 or 30}
+    return {count = cost and cost.count or thermal.tiers[tier].count, ingredients = packs,
+            time = cost and cost.time or (tier == 4 and 60 or 30)}
 end
 
 local cooling_unit_icon = {icon = "__pyColdChainLogistics__/graphics/icon/cooling-unit.png", icon_size = 64}
