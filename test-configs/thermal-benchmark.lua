@@ -5,11 +5,12 @@ local executor = require("script.executor")
 local config = require("script.config")
 local case = script.test_arg:sub(#"benchmark-" + 1)
 local tier = tonumber(case:match("^mk(%d)$"))
-local large = case == "legacy-large"
+local new_freezer = tier or case:match("^freezer%-")
+local large = case == "legacy-large" or case == "freezer-large"
 local fridges, warehouses = large and 200 or 50, large and 40 or 10
 local fridge_name = tier and ("refrigerated-steel-chest-mk" .. tier) or "refrigerater"
-local warehouse_name = tier and "freezing-warehouse" or "preservation-warehouse"
-local proxy_name = tier and "cold-chain-power-proxy" or "warehouse-power-proxy"
+local warehouse_name = new_freezer and "freezing-warehouse" or "preservation-warehouse"
+local proxy_name = new_freezer and "cold-chain-power-proxy" or "warehouse-power-proxy"
 local warmup, duration = 360, 1200
 local meter, started, slots, entries, states
 local original_tick, original_power = scheduler.tick, executor.check_warehouse_power
@@ -101,7 +102,7 @@ script.on_nth_tick(1, function()
         for _ in pairs(unique) do states = states + 1 end
         for _ in pairs(storage.warehouse_index) do samples = samples + 1 end
         assert(samples == warehouses, "Expected one power sample per warehouse")
-        assert(states == (tier and warehouses or 0), "Expected one cold state per new freezer")
+        assert(states == (new_freezer and warehouses or 0), "Expected one cold state per new freezer")
         assert(#storage.probes == (config.probes_on and fridges + warehouses or 0), "Unexpected probe count")
         meter = {scheduler = helpers.create_profiler(true), power = helpers.create_profiler(true),
             work = 0, max_work = 0, visits = 0, gap = 0, ticks = 0}

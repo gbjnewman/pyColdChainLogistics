@@ -26,7 +26,7 @@ for revision in old new; do
     ln -sfn "$source" "$dir/mods/pyColdChainLogistics"
     factorio --create "$dir/benchmark-$revision.zip" --map-gen-seed 12345 --mod-directory "$dir/mods" -c "$dir/config.ini"
     cases=(legacy-small legacy-large)
-    if [[ "$revision" == new ]]; then cases+=(mk1 mk2 mk3); fi
+    if [[ "$revision" == new ]]; then cases+=(freezer-small freezer-large mk1 mk2 mk3); fi
     for case in "${cases[@]}"; do
         factorio --test-save "$dir/benchmark-$revision.zip" --test-arg "benchmark-$case" --test-ticks 1800 --mod-directory "$dir/mods" -c "$dir/config.ini" | tee "$dir/benchmark-$revision-$case.log"
         grep -F "BENCH $case |" "$dir/benchmark-$revision-$case.log"
@@ -47,6 +47,13 @@ for name in ("legacy-small", "legacy-large"):
         assert old[key] == new[key], (name, key, old, new)
     assert new["work_per_tick"] <= old["work_per_tick"] * 1.02, (name, old, new)
     assert new["max_gap"] <= old["max_gap"] + 20, (name, old, new)
+for size in ("small", "large"):
+    old, freezer = read("new", f"legacy-{size}"), read("new", f"freezer-{size}")
+    for key in ("fridges", "warehouses", "slots", "queue"):
+        assert old[key] == freezer[key], (size, key, old, freezer)
+    assert freezer["cold_states"] == freezer["warehouses"], (size, freezer)
+    assert freezer["work_per_tick"] <= old["work_per_tick"] * 1.02, (size, old, freezer)
+    assert freezer["max_gap"] <= old["max_gap"] + 20, (size, old, freezer)
 tiers = [read("new", f"mk{i}") for i in (1, 2, 3)]
 for other in tiers[1:]:
     for key in ("fridges", "warehouses", "slots", "queue", "cold_states"):
