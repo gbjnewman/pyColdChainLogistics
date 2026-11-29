@@ -116,7 +116,7 @@ jobs:
           "$factorio" --mod-directory "$mods" --create "$RUNNER_TEMP/loader-test.zip" > "$RUNNER_TEMP/aai-create.log" 2>&1 || { tail -100 "$RUNNER_TEMP/aai-create.log"; exit 1; }
           grep 'AAI-TEST ' "$RUNNER_TEMP/aai-create.log"
           if [ "$AAI_MODE" != graphics-only ]; then
-            "$factorio" --mod-directory "$mods" --benchmark "$RUNNER_TEMP/loader-test.zip" --benchmark-ticks 1201 --benchmark-runs 1 > "$RUNNER_TEMP/aai-runtime.log" 2>&1 || { tail -100 "$RUNNER_TEMP/aai-runtime.log"; exit 1; }
+            "$factorio" --mod-directory "$mods" --benchmark "$RUNNER_TEMP/loader-test.zip" --benchmark-ticks 5201 --benchmark-runs 1 > "$RUNNER_TEMP/aai-runtime.log" 2>&1 || { tail -100 "$RUNNER_TEMP/aai-runtime.log"; exit 1; }
             grep 'AAI-TEST ' "$RUNNER_TEMP/aai-runtime.log"
             grep -q 'AAI-TEST PASS: throughput' "$RUNNER_TEMP/aai-runtime.log"
             grep -q 'AAI-TEST PASS: train unloading' "$RUNNER_TEMP/aai-runtime.log"

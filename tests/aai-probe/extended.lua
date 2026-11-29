@@ -214,10 +214,16 @@ function extended.tick(tick)
             supply(t.train_output)
             supply(t.train_receiver)
         end
-    elseif mode == "lubricated" and (tick == 320 or tick == 480 or tick == 600 or tick == 720) then
-        -- Allow AAI's own update schedule to settle, then verify a full
-        -- 120-tick interruption. Check the native fluid state, not merely
-        -- whether a backed-up belt happens to have stopped extracting.
+    elseif tick == 2400 then
+        for _, t in ipairs(tests) do
+            assert(t.source.insert{name = part, count = 500, spoil_percent = 0.5} == 500,
+                "Could not replenish controlled source load")
+        end
+    elseif mode == "lubricated" and (tick == 320 or tick == 480 or tick == 4000 or tick == 4240) then
+        -- AAI may prepay a period of operation from its lubricant tank.
+        -- Drain all supply, allow more than a minute of game time for that
+        -- period to expire, then verify a full 240-tick interruption.
+        -- Check native fluid state and connection as well as item counts.
         for _, t in ipairs(tests) do
             local tank = pipe(t.output)
             local filter = tank.get_fluid_filter(1)
@@ -227,21 +233,21 @@ function extended.tick(tick)
                 .. " fluid=" .. amount .. " source=" .. remaining
                 .. " connected=" .. tostring(t.output.loader_container == t.source))
             assert(amount == 0, "Lubricant returned without supply: " .. t.name)
-            if tick == 600 then
+            if tick == 4000 then
                 t.stopped = remaining
                 assert(t.output.loader_container ~= t.source, "Unlubricated output remained connected")
-            elseif tick == 720 then
+            elseif tick == 4240 then
                 assert(remaining == t.stopped, "Loader kept extracting without lubricant: " .. t.name)
                 supply(t.output)
                 supply(t.input)
             end
         end
-    elseif tick == 960 and mode == "lubricated" then
+    elseif tick == 4800 and mode == "lubricated" then
         for _, t in ipairs(tests) do
             assert(t.source.get_item_count(part) < t.stopped, "Loader did not resume on restored lubricant: " .. t.name)
         end
         log("AAI-TEST PASS: lubricant loss and restoration")
-    elseif tick == 1200 then
+    elseif tick == 5200 then
         local transferred
         for _, t in ipairs(tests) do
             local received = t.train_sink.get_item_count(part)
@@ -258,7 +264,7 @@ function extended.tick(tick)
             assert(t.sink.get_item_count(part) + t.source.get_item_count(part)
                 + loader_count(t.output) + loader_count(t.input)
                 + t.belt.get_transport_line(1).get_item_count(part)
-                + t.belt.get_transport_line(2).get_item_count(part) == 1000,
+                + t.belt.get_transport_line(2).get_item_count(part) == 1500,
                 "Paired route lost or duplicated items")
         end
         log("AAI-TEST PASS: train unloading, conservation, and filters; received=" .. transferred)
