@@ -93,12 +93,13 @@ jobs:
                   if tick == 60 then
                       assert(total+count == 0, "loader moved items without lubricant")
                       local p=pipes[1]
-                      p.fluidbox[1]={name="lubricant",amount=10}
-                      log("AAI-PROBE filled "..names[i].." fluid="..serpent.line(p.fluidbox[1]))
+                      test.fill = p.insert_fluid{name="lubricant",amount=10}
+                      assert(test.fill > 0, "could not fill lubricant")
+                      log("AAI-PROBE filled "..names[i].." fluid="..tostring(p.get_fluid_count("lubricant")))
                   elseif tick == 180 then
-                      log("AAI-PROBE final "..names[i].." fluid="..serpent.line(pipes[1].fluidbox[1]))
+                      log("AAI-PROBE final "..names[i].." fluid="..tostring(pipes[1].get_fluid_count("lubricant")))
                       assert(test.chest.get_item_count("iron-plate")<100, "lubricated loader did not transfer")
-                      assert(pipes[1].fluidbox[1] and pipes[1].fluidbox[1].amount<10, "lubricated loader did not consume fluid")
+                      assert(pipes[1].get_fluid_count("lubricant")<test.fill, "lubricated loader did not consume fluid")
                   end
               end
               if tick == 180 then
