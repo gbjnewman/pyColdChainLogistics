@@ -29,15 +29,16 @@ ln -sfn "$root/test-configs/release-upgrade-fixture" "$dir/mods/py-cold-chain-re
 
 # The test runner deliberately suppresses autosaves. Generate and migrate
 # the live save on a loopback-only headless server, then reload in test mode.
-cat > "$dir/upgrade-server-settings.json" <<'JSON'
-{
-    "name": "Local migration test",
-    "visibility": {"public": false, "lan": false},
-    "require_user_verification": false,
-    "auto_pause": false,
-    "autosave_interval": 0
-}
-JSON
+python - "$dir/upgrade-server-settings.json" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+data = json.loads((Path.home() / "factorio/data/server-settings.example.json").read_text())
+data.update(name="Local migration test", visibility={"public": False, "lan": False},
+            require_user_verification=False, auto_pause=False, autosave_interval=0)
+Path(sys.argv[1]).write_text(json.dumps(data))
+PY
 
 save_on_server() {
     local input="$1" output="$2" logfile="$3" marker="$4"
@@ -58,6 +59,7 @@ save_on_server() {
     wait "$pid" || true
     if [[ "$completed" != true ]]; then
         tail -100 "$logfile"
+        ls -l "$dir/saves"
         return 1
     fi
     grep -E "RELEASE-(SEED|UPGRADE)" "$logfile"
