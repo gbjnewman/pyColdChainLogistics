@@ -127,7 +127,9 @@ script.on_init(function()
     assert(version == "1.0.2" or version == "1.1.0", "Fixture must initialise with a published release")
     storage.old_version = version
     for name, value in pairs(rates) do
-        if settings.global[name] then settings.global[name] = {value = value} end
+        if settings.global[name] then
+            assert(settings.global[name].value == value, "Incorrect historical fixture rate: " .. name)
+        end
     end
 
     storage.entities, storage.slots, storage.warehouses = {}, {}, {}
