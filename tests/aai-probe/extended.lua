@@ -28,11 +28,12 @@ local function supply(loader)
     assert(tank.insert_fluid{name = fluid, amount = 100} > 0, "Cannot supply " .. loader.name)
 end
 
-local function drain(loader)
+local function drain(loader, allow_empty)
     local tank = pipe(loader)
     local filter = tank.get_fluid_filter(1)
     local fluid = filter and filter.name or "lubricant"
     local amount = tank.get_fluid_count(fluid)
+    if allow_empty and amount == 0 then return end
     assert(amount > 0, "Fixture ran out of lubricant early")
     tank.remove_fluid(1, amount)
     assert(tank.get_fluid_count(fluid) == 0, "Lubricant was not removed")
@@ -181,7 +182,13 @@ function extended.tick(tick)
                 "Settled paired throughput differs by more than one item per lane: " .. t.name)
             assert(t.sink.get_item_count("iron-plate") == 0 and t.source.get_item_count("iron-plate") == 100,
                 "Output whitelist failed: " .. t.name)
-            if mode == "lubricated" then drain(t.output) end
+            if mode == "lubricated" then
+                -- Isolate the whole route: companion tanks may share native
+                -- fluid networks. Empty both rather than leave an alternate
+                -- source able to replenish the tested output tank.
+                drain(t.output)
+                drain(t.input, true)
+            end
         end
         log("AAI-TEST PASS: paired filtered transfer over settled 120-tick window; ordinary=" .. transferred)
     elseif tick == 300 then
@@ -207,19 +214,34 @@ function extended.tick(tick)
             supply(t.train_output)
             supply(t.train_receiver)
         end
-    elseif tick == 320 and mode == "lubricated" then
-        for _, t in ipairs(tests) do t.stopped = t.source.get_item_count(part) end
-    elseif tick == 420 and mode == "lubricated" then
+    elseif mode == "lubricated" and (tick == 320 or tick == 480 or tick == 600 or tick == 720) then
+        -- Allow AAI's own update schedule to settle, then verify a full
+        -- 120-tick interruption. Check the native fluid state, not merely
+        -- whether a backed-up belt happens to have stopped extracting.
         for _, t in ipairs(tests) do
-            assert(t.source.get_item_count(part) == t.stopped, "Loader kept extracting without lubricant: " .. t.name)
-            supply(t.output)
+            local tank = pipe(t.output)
+            local filter = tank.get_fluid_filter(1)
+            local amount = tank.get_fluid_count(filter and filter.name or "lubricant")
+            local remaining = t.source.get_item_count(part)
+            log("AAI-TEST lubricant interruption " .. t.name .. " tick=" .. tick
+                .. " fluid=" .. amount .. " source=" .. remaining
+                .. " connected=" .. tostring(t.output.loader_container == t.source))
+            assert(amount == 0, "Lubricant returned without supply: " .. t.name)
+            if tick == 600 then
+                t.stopped = remaining
+                assert(t.output.loader_container ~= t.source, "Unlubricated output remained connected")
+            elseif tick == 720 then
+                assert(remaining == t.stopped, "Loader kept extracting without lubricant: " .. t.name)
+                supply(t.output)
+                supply(t.input)
+            end
         end
-    elseif tick == 600 and mode == "lubricated" then
+    elseif tick == 960 and mode == "lubricated" then
         for _, t in ipairs(tests) do
             assert(t.source.get_item_count(part) < t.stopped, "Loader did not resume on restored lubricant: " .. t.name)
         end
         log("AAI-TEST PASS: lubricant loss and restoration")
-    elseif tick == 780 then
+    elseif tick == 1200 then
         local transferred
         for _, t in ipairs(tests) do
             local received = t.train_sink.get_item_count(part)
