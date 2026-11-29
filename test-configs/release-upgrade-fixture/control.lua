@@ -149,11 +149,16 @@ script.on_init(function()
     local fridge = record(create(surface, "refrigerater", 0, 0, quality))
     storage.fridge = fill(fridge, defines.inventory.chest, 1)
     warehouse(surface, 12, 0)
+    research(game.forces.player, "logistic-system")
+    research(game.forces.player, "logistic-robotics")
     local requester = record(create(surface, "logistic-refrigerater-requester", 24, 0))
     local point = assert(requester.get_requester_point())
     local section = point.get_section(1) or point.add_section()
-    assert(section.set_slot(1, {value = {type = "item", name = "iron-plate", quality = "normal",
-        comparator = "="}, min = 12}))
+    section.set_slot(1, {value = {type = "item", name = "iron-plate", quality = "normal",
+        comparator = "="}, min = 12})
+    local request = section.get_slot(1)
+    assert(request.value and request.value.name == "iron-plate" and request.min == 12,
+        "Could not create the historical logistic request")
     storage.requester = requester
     fill(requester, defines.inventory.chest, 1)
 
