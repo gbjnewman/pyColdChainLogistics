@@ -155,25 +155,40 @@ function extended.tick(tick)
         log("AAI-TEST PASS: input/output and stopped-wagon connections after startup; snap=" .. control)
     end
 
+    -- Compare a settled transfer window rather than the initial partial
+    -- window: AAI enables newly lubricated loaders on staggered updates.
+    if tick == 120 then
+        for _, t in ipairs(tests) do t.received_start = t.sink.get_item_count(part) end
+    end
+    local stack_size = script.active_mods["space-age"] and 4 or 1
+    local train_target = 16 * stack_size
     if tick >= 65 and tick <= 175 and tick % 5 == 0 then
         for _, t in ipairs(tests) do
             for lane = 1, 2 do
-                local count = script.active_mods["space-age"] and 4 or 1
-                if t.train_belt.get_transport_line(lane).insert_at_back({name = part, count = count, spoil_percent = 0.5}, count) then
-                    t.fed = t.fed + count
+                if t.fed < train_target and t.train_belt.get_transport_line(lane).insert_at_back(
+                    {name = part, count = stack_size, spoil_percent = 0.5}, stack_size) then
+                    t.fed = t.fed + stack_size
                 end
             end
         end
-    elseif tick == 180 then
-        local transferred, wagon_count
+    elseif tick == 240 then
+        local transferred
         for _, t in ipairs(tests) do
-            local received = t.sink.get_item_count(part)
-            local loaded = t.wagon.get_item_count(part)
-            assert(received > 0 and loaded > 0, "No paired or train input transfer: " .. t.name)
+            local received = t.sink.get_item_count(part) - t.received_start
+            transferred = transferred or received
+            log("AAI-TEST paired settled throughput " .. t.name .. "=" .. received)
+            assert(received > 0 and math.abs(received - transferred) <= 2,
+                "Settled paired throughput differs by more than one item per lane: " .. t.name)
             assert(t.sink.get_item_count("iron-plate") == 0 and t.source.get_item_count("iron-plate") == 100,
                 "Output whitelist failed: " .. t.name)
-            transferred, wagon_count = transferred or received, wagon_count or loaded
-            assert(received == transferred and loaded == wagon_count, "Refrigerated input throughput differs")
+            if mode == "lubricated" then drain(t.output) end
+        end
+        log("AAI-TEST PASS: paired filtered transfer over settled 120-tick window; ordinary=" .. transferred)
+    elseif tick == 300 then
+        for _, t in ipairs(tests) do
+            local loaded = t.wagon.get_item_count(part)
+            assert(t.fed == train_target and loaded == train_target,
+                "Train did not receive the complete controlled load: " .. t.name .. " fed=" .. t.fed .. " loaded=" .. loaded)
             assert(loaded + loader_count(t.train_input)
                 + t.train_belt.get_transport_line(1).get_item_count(part)
                 + t.train_belt.get_transport_line(2).get_item_count(part) == t.fed,
@@ -186,14 +201,12 @@ function extended.tick(tick)
             t.train_output = place(s, t.name, t.wx - 0.5, t.wy + 1.5, south, "output")
             t.train_receiver = place(s, t.name, t.wx - 0.5, t.wy + 3.5, south, "input")
         end
-        log("AAI-TEST PASS: filtered paired transfer and train loading; received=" .. transferred .. " train=" .. wagon_count)
-    elseif tick == 182 then
+        log("AAI-TEST PASS: complete train loading; items per train=" .. train_target)
+    elseif tick == 302 then
         for _, t in ipairs(tests) do
             supply(t.train_output)
             supply(t.train_receiver)
         end
-    elseif tick == 240 and mode == "lubricated" then
-        for _, t in ipairs(tests) do drain(t.output) end
     elseif tick == 320 and mode == "lubricated" then
         for _, t in ipairs(tests) do t.stopped = t.source.get_item_count(part) end
     elseif tick == 420 and mode == "lubricated" then
@@ -212,7 +225,7 @@ function extended.tick(tick)
             local received = t.train_sink.get_item_count(part)
             assert(t.train_output.loader_container == t.wagon and t.train_receiver.loader_container == t.train_sink,
                 "Train output route disconnected")
-            assert(received > 0 and t.wagon.get_item_count(part) < t.loaded, "Train did not unload " .. t.name)
+            assert(received == t.loaded and t.wagon.get_item_count(part) == 0, "Train did not fully unload " .. t.name)
             assert(received + t.wagon.get_item_count(part) + loader_count(t.train_output)
                 + loader_count(t.train_receiver) + t.train_out_belt.get_transport_line(1).get_item_count(part)
                 + t.train_out_belt.get_transport_line(2).get_item_count(part) == t.loaded,
