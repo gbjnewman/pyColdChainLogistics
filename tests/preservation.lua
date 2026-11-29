@@ -267,8 +267,37 @@ describe("preservation runtime", function()
         executor.reset_rate_history(game.tick)
     end)
 
+    test("cold history integrates intermediate temperature changes conservatively", function()
+        local cold = require("script.cold")
+        local state = cold.new(100, 0, 0)
+        local a = {cold_state = state, cold_seen = 0}
+        local b = {cold_state = state, cold_seen = 0}
+        cold.sample(state, 100, 1)
+        assert(cold.recovery(a, 1) == 0, "Cooling credited an earlier warm tick")
+        for tick = 2, 6 do cold.sample(state, 100, tick) end
+        cold.sample(state, 0, 7)
+        cold.sample(state, 100, 8)
+        assert(cold.recovery(a, 7) == 5, "Intermediate outage was lost")
+        assert(cold.recovery(b, 8) == 5, "Independent chunk baseline was lost")
+        cold.sample(state, 50, 9)
+        cold.sample(state, 50, 10)
+        assert(cold.recovery(a, 2) == 1 and cold.recovery(b, 2) == 1)
+        cold.sample(state, 100, 20)
+        assert(cold.recovery(a, 10) == 0, "Unobserved interval gained preservation")
+        cold.sample(state, 100, 21, true)
+        assert(cold.recovery(a, 1) == 0 and state.level == 0, "Unheated proxy preserved items")
+    end)
+
     test("native warehouse buffer charges and discharges without script-written energy", function()
-        local warehouse, proxy = create_warehouse()
+        local warehouse = create_entity("freezing-warehouse")
+        local proxy = assert(warehouse.surface.find_entity(config.COLD_PROXY_NAME, warehouse.position))
+        register_fixture(proxy)
+        local entry = assert(scheduler.entry_for(warehouse.unit_number))
+        local state = assert(entry.cold_state)
+        for _, key in ipairs(scheduler.chunk_keys(warehouse.unit_number)) do
+            assert(scheduler.entry_for(key).cold_state == state, "Inventory chunks do not share cold state")
+        end
+        assert(proxy.energy == 0 and state.level == 0, "New freezers must start warm")
         local p, surface = warehouse.position, warehouse.surface
         local pole = surface.create_entity {
             name = "substation", position = {x = p.x + 5, y = p.y},
@@ -289,16 +318,23 @@ describe("preservation runtime", function()
 
         after_ticks(60, function()
             local charge = proxy.energy
-            assert(charge > 0, "Native buffer did not charge: " .. charge)
+            assert(math.abs(charge - 20000000) < 1000000, "Unexpected native charge: " .. charge)
+            assert(state.level > 0 and state.level < 0.01, "Native cold state did not follow energy")
             proxy.energy = proxy.electric_buffer_size
+            local inv = warehouse.get_inventory(defines.inventory.chest)
+            local stack = add_spoilable_at(inv, #inv)
             after_ticks(60, function()
                 local full = proxy.energy
-                assert(full >= proxy.electric_buffer_size * 0.99, "Powered buffer did not stay full")
+                assert(full == proxy.electric_buffer_size, "Powered buffer did not stay full")
+                assert(state.level == 1, "Full charge is not full preservation")
+                local baseline = stack.spoil_tick
                 generator.destroy()
                 after_ticks(60, function()
                     local loss = full - proxy.energy
                     log(("COLD-NATIVE charge-J/s=%g full-J=%g loss-J/s=%g"):format(charge, full, loss))
-                    assert(loss > 0, "Native buffer did not discharge without power")
+                    assert(math.abs(loss - 10000000) < 1000000, "Unexpected discharge rate")
+                    assert(state.level < 1 and state.level > 0.99, "Cold did not decay gradually")
+                    assert(stack.spoil_tick > baseline, "Outage discarded residual cold")
                 end)
             end)
         end)
