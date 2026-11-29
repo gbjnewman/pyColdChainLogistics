@@ -34,7 +34,7 @@ local function drain(loader)
     local fluid = filter and filter.name or "lubricant"
     local amount = tank.get_fluid_count(fluid)
     assert(amount > 0, "Fixture ran out of lubricant early")
-    tank.remove_fluid{name = fluid, amount = amount}
+    tank.remove_fluid(fluid, amount)
     assert(tank.get_fluid_count(fluid) == 0, "Lubricant was not removed")
 end
 
