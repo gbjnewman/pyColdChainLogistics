@@ -27,7 +27,8 @@ end
 local function begin()
     assert(settings.startup["py-enable-decay"].value, "Py decay must be enabled")
     local rate = RATES[rate_index]
-    local old_rates = table.deepcopy(config.rates)
+    local old_rates = {}
+    for key, value in pairs(config.rates) do old_rates[key] = value end
     config.rates.fridge = rate
     executor.record_rate_change(game.tick, old_rates, config.rates)
 
