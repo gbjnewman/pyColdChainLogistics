@@ -46,10 +46,21 @@ THERMAL_MATERIALS = [
     "engine-unit", "electric-engine-unit", "electronic-circuit",
     "advanced-circuit", "processing-unit", "plastic-bar", "rubber",
     "steel-plate", "copper-plate", "aluminium-plate", "titanium-plate",
-    "niobium-plate", "small-parts", "mechanical-parts-01", "mechanical-parts-02",
+    "niobium-plate", "small-parts-01", "small-parts-02", "mechanical-parts-01", "mechanical-parts-02",
     "electronics-mk01", "electronics-mk02", "fan", "pump", "heat-exchanger",
-    "heating-system", "cryocooler", "cryostat", "battery",
+    "heating-system", "cryocooler", "cryostat", "cooling-system", "battery-mk01",
 ]
+# Latest acceptable research gates for the agreed first design. The actual
+# variant recipe and full prerequisite assertions belong to the prototype batch.
+THERMAL_EQUIPMENT_GATES = dict(zip(THERMAL_EQUIPMENT, (
+    1, 2, 3, 4, 1, 3, 3, 3, 2, 2,
+)))
+THERMAL_MATERIAL_GATES = {
+    "engine-unit": 2, "electronic-circuit": 2, "plastic-bar": 2,
+    "pump": 3, "rubber": 3, "niobium-plate": 3,
+    "electric-engine-unit": 4, "advanced-circuit": 4,
+    "heat-exchanger": 6, "processing-unit": 6,
+}
 PY_SCIENCE_RANK = {pack: rank for rank, pack in enumerate(
     SCIENCE + ["production-science-pack", "py-science-pack-4",
                "utility-science-pack", "space-science-pack"], start=1)}
@@ -114,6 +125,15 @@ def audit_thermal_inputs(recipes, unlocks, producers, ancestors, science):
                                         for i in recipe.get("ingredients", []))
                 print(f"  {item}: {rank_label(rank)} | {recipe_name} | "
                       f"{gate} | {ingredients}")
+
+    for item, tier in THERMAL_EQUIPMENT_GATES.items():
+        assert item in producers[item], f"{item}: ordinary recipe missing"
+        rank, gate = recipe_gate(item)
+        assert rank <= tier, (item, rank_label(rank), gate, rank_label(tier))
+    for item, tier in THERMAL_MATERIAL_GATES.items():
+        assert any(recipe_gate(r)[0] <= tier for r in producers[item]), (
+            item, f"no known producer by {rank_label(tier)}")
+    print("PASS: thermal design equipment and material research-gate bounds.")
 
 
 def check(data):
