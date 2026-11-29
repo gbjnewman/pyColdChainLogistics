@@ -118,11 +118,6 @@ function extended.tick(tick)
     if tick == 2 then
         local control
         for i, t in ipairs(tests) do
-            assert(t.output.loader_type == "output" and t.output.loader_container == t.source,
-                "Output loader disconnected: " .. t.name)
-            assert(t.input.loader_type == "input" and t.input.loader_container == t.sink,
-                "Input loader disconnected: " .. t.name)
-            assert(t.train_input.loader_container == t.wagon, "Train input disconnected: " .. t.name)
             local snap = table.concat({
                 t.snap_output.loader_type, t.snap_output.direction,
                 t.snap_input.loader_type, t.snap_input.direction,
@@ -134,11 +129,33 @@ function extended.tick(tick)
             supply(t.output)
             supply(t.input)
             supply(t.train_input)
+            supply(t.snap_output)
+            supply(t.snap_input)
         end
-        log("AAI-TEST PASS: input/output connections and script-build snap parity " .. control)
+        log("AAI-TEST PASS: script-build snap parity before supply " .. control)
+    elseif tick == 60 then
+        -- AAI temporarily disconnects unlubricated loaders. First supply
+        -- lubricant, then allow its update cycle to reconnect them.
+        local control
+        for _, t in ipairs(tests) do
+            local snap = table.concat({
+                t.snap_output.loader_type, t.snap_output.direction,
+                t.snap_input.loader_type, t.snap_input.direction,
+                tostring(t.snap_output.loader_container == t.snap_source),
+                tostring(t.snap_input.loader_container == t.snap_sink),
+            }, "/")
+            control = control or snap
+            assert(snap == control, "Lubricated script-build snapping differs from control: " .. t.name)
+            assert(t.output.loader_type == "output" and t.output.loader_container == t.source,
+                "Output loader disconnected after supply: " .. t.name .. " type=" .. t.output.loader_type .. " dir=" .. t.output.direction)
+            assert(t.input.loader_type == "input" and t.input.loader_container == t.sink,
+                "Input loader disconnected after supply: " .. t.name .. " type=" .. t.input.loader_type .. " dir=" .. t.input.direction)
+            assert(t.train_input.loader_container == t.wagon, "Train input disconnected: " .. t.name)
+        end
+        log("AAI-TEST PASS: input/output and stopped-wagon connections after startup; snap=" .. control)
     end
 
-    if tick >= 5 and tick <= 175 and tick % 5 == 0 then
+    if tick >= 65 and tick <= 175 and tick % 5 == 0 then
         for _, t in ipairs(tests) do
             for lane = 1, 2 do
                 local count = script.active_mods["space-age"] and 4 or 1
