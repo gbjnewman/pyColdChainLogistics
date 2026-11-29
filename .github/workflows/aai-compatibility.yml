@@ -1,0 +1,82 @@
+name: AAI Loader Compatibility Probe
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/aai-compatibility.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Cache Factorio headless
+        id: cache
+        uses: actions/cache@v6
+        with:
+          path: ~/factorio
+          key: factorio-headless-2.1.25
+
+      - name: Download Factorio headless
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: curl -fsSL https://factorio.com/get-download/2.1.25/headless/linux64 | tar -xJ -C "$HOME"
+
+      - name: Install and inspect AAI Loaders 0.3.0
+        env:
+          FACTORIO_USERNAME: ${{ secrets.FACTORIO_USERNAME }}
+          FACTORIO_TOKEN: ${{ secrets.FACTORIO_TOKEN }}
+        run: |
+          set -euo pipefail
+          mods="$RUNNER_TEMP/aai-mods"
+          mkdir -p "$mods/pccl-aai-probe_0.0.1"
+          curl -fsSL --get --data-urlencode "username=$FACTORIO_USERNAME" --data-urlencode "token=$FACTORIO_TOKEN" \
+            'https://mods.factorio.com/download/aai-loaders/6a3ae5c0dfc10b569359dfc2' \
+            -o "$mods/aai-loaders_0.3.0.zip"
+          echo "ca213a948e5efb3da0647272e98701262dc59120  $mods/aai-loaders_0.3.0.zip" | sha1sum -c -
+          # Report documented API identifiers only; do not publish AAI's archive, source or artwork.
+          python - "$mods/aai-loaders_0.3.0.zip" <<'PY'
+          import re, sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              data = z.read('aai-loaders_0.3.0/data.lua').decode('utf-8')
+          comments = '\n'.join(line for line in data.splitlines()[:180] if line.lstrip().startswith('--'))
+          identifiers = sorted(set(re.findall(r'\b[a-zA-Z_][\w.]*loader[\w.]*\b', comments, re.I)))
+          fields = sorted(set(re.findall(r'\b([a-zA-Z_]\w*)\s*=', comments)))
+          print('Documented loader identifiers:', ', '.join(identifiers))
+          print('Documented option keys:', ', '.join(fields))
+          PY
+          cat > "$mods/mod-list.json" <<'JSON'
+          {"mods":[{"name":"base","enabled":true},{"name":"space-age","enabled":false},{"name":"aai-loaders","enabled":true},{"name":"pccl-aai-probe","enabled":true}]}
+          JSON
+          cat > "$mods/pccl-aai-probe_0.0.1/info.json" <<'JSON'
+          {"name":"pccl-aai-probe","version":"0.0.1","title":"Cold chain AAI API probe","author":"pyColdChainLogistics","factorio_version":"2.1","spoiling_required":true,"dependencies":["base >= 2.1.6","aai-loaders = 0.3.0"]}
+          JSON
+          cat > "$mods/pccl-aai-probe_0.0.1/data-final-fixes.lua" <<'LUA'
+          for name, value in pairs(_G) do
+              if type(name) == "string" and (name:lower():find("aai") or name:lower():find("loader")) then
+                  log("AAI-PROBE global " .. name .. " " .. type(value))
+                  if type(value) == "table" then
+                      for key, member in pairs(value) do
+                          if type(key) == "string" then log("AAI-PROBE member " .. name .. "." .. key .. " " .. type(member)) end
+                      end
+                  end
+              end
+          end
+          for _, kind in ipairs({"loader", "loader-1x1"}) do
+              for name, prototype in pairs(data.raw[kind] or {}) do
+                  if name:find("^aai%-") then
+                      local pipe = (data.raw["storage-tank"] or {})[name .. "-pipe"]
+                      local recipe = (data.raw.recipe or {})[name]
+                      log("AAI-PROBE entity " .. name .. " " .. kind .. " speed=" .. tostring(prototype.speed)
+                          .. " recipe=" .. tostring(recipe ~= nil) .. " pipe=" .. tostring(pipe ~= nil))
+                  end
+              end
+          end
+          LUA
+          "$HOME/factorio/bin/x64/factorio" --mod-directory "$mods" --dump-data > "$RUNNER_TEMP/aai-probe.log" 2>&1 || { tail -60 "$RUNNER_TEMP/aai-probe.log"; exit 1; }
+          grep 'AAI-PROBE ' "$RUNNER_TEMP/aai-probe.log"
+          rm -rf "$mods"
