@@ -11,6 +11,7 @@
 local config = require("script.config")
 local executor = require("script.executor")
 local scheduler = require("script.scheduler")
+local cold = require("script.cold")
 
 local SPOILABLE_ITEM = "yumako"
 local DEFAULT_RATES = {
@@ -268,7 +269,6 @@ describe("preservation runtime", function()
     end)
 
     test("cold history integrates intermediate temperature changes conservatively", function()
-        local cold = require("script.cold")
         local state = cold.new(100, 0, 0)
         local a = {cold_state = state, cold_seen = 0}
         local b = {cold_state = state, cold_seen = 0}
