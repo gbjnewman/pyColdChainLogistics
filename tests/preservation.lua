@@ -267,6 +267,43 @@ describe("preservation runtime", function()
         executor.reset_rate_history(game.tick)
     end)
 
+    test("native warehouse buffer charges and discharges without script-written energy", function()
+        local warehouse, proxy = create_warehouse()
+        local p, surface = warehouse.position, warehouse.surface
+        local pole = surface.create_entity {
+            name = "substation", position = {x = p.x + 5, y = p.y},
+            force = warehouse.force,
+        }
+        assert(pole, "Could not place power test substation")
+        register_fixture(pole)
+        local generator = surface.create_entity {
+            name = "electric-energy-interface", position = {x = p.x + 8, y = p.y},
+            force = warehouse.force,
+        }
+        assert(generator, "Could not create power test source")
+        register_fixture(generator)
+        generator.power_production = 100000000
+        generator.power_usage = 0
+        generator.energy = generator.electric_buffer_size
+        proxy.energy = 0
+
+        after_ticks(60, function()
+            local charge = proxy.energy
+            assert(charge > 0, "Native buffer did not charge: " .. charge)
+            proxy.energy = proxy.electric_buffer_size
+            after_ticks(60, function()
+                local full = proxy.energy
+                assert(full >= proxy.electric_buffer_size * 0.99, "Powered buffer did not stay full")
+                generator.destroy()
+                after_ticks(60, function()
+                    local loss = full - proxy.energy
+                    log(("COLD-NATIVE charge-J/s=%g full-J=%g loss-J/s=%g"):format(charge, full, loss))
+                    assert(loss > 0, "Native buffer did not discharge without power")
+                end)
+            end)
+        end)
+    end)
+
     test("a refrigerator slows spoilage after its first inventory baseline", function()
         local fridge = create_entity("refrigerater")
         local stack = add_spoilable(fridge.get_inventory(defines.inventory.chest))
