@@ -1,6 +1,7 @@
 --- Compatibility checks that run with and without Space Age.
 
 local config = require("script.config")
+local research_test = require("tests.thermal_research")
 
 test("the refrigeration mod loads in the selected game configuration", function()
     assert(prototypes.entity["refrigerater"],
@@ -58,5 +59,5 @@ end)
 
 
 test("thermal equipment recipes follow actual per-force research in both orders", function()
-    require("tests.thermal_research").run()
+    research_test.run()
 end)

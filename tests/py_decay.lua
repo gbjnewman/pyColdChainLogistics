@@ -3,6 +3,7 @@
 -- with equal remaining life. Measure when each stack really decays, not
 -- merely whether its displayed freshness increases.
 local config = require("script.config")
+local research_test = require("tests.thermal_research")
 local executor = require("script.executor")
 local scheduler = require("script.scheduler")
 
@@ -27,7 +28,7 @@ end
 local function begin()
     assert(settings.startup["py-enable-decay"].value, "Py decay must be enabled")
     if rate_index == 1 then
-        require("tests.thermal_research").run()
+        research_test.run()
         log("PY-DECAY research matrix PASS")
         assert(config.rates.fridge == 5 and config.rates.wagon == 10
             and config.rates.inserter == 20 and config.rates.warehouse == 0
