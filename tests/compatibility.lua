@@ -55,3 +55,8 @@ test("default preservation rates match the equipment balance", function()
         assert(setting.default_value == expected, "Unexpected default: " .. name)
     end
 end)
+
+
+test("thermal equipment recipes follow actual per-force research in both orders", function()
+    require("tests.thermal_research").run()
+end)
