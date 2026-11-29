@@ -145,6 +145,17 @@ script.on_init(function()
     local surface = game.surfaces.nauvis
     surface.request_to_generate_chunks({x = 40, y = 24}, 3)
     surface.force_generate_chunk_requests()
+    -- Use deterministic, collision-free ground for the populated factory.
+    -- Map randomness must not cause a migration test to fail at construction.
+    local area = {{-8, -8}, {96, 72}}
+    for _, obstacle in ipairs(surface.find_entities_filtered{
+        area = area, type = {"tree", "simple-entity", "cliff"},
+    }) do obstacle.destroy() end
+    local tiles = {}
+    for x = -8, 95 do
+        for y = -8, 71 do tiles[#tiles + 1] = {name = "grass-1", position = {x = x, y = y}} end
+    end
+    surface.set_tiles(tiles, true)
     local quality = script.active_mods["space-age"] and "rare" or nil
     local fridge = record(create(surface, "refrigerater", 0, 0, quality))
     storage.fridge = fill(fridge, defines.inventory.chest, 1)
@@ -291,6 +302,21 @@ end
 if script.test_arg == "release-reload" then
     script.on_nth_tick(1, function()
         verify(false)
+        if script.active_mods.pyalternativeenergy then
+            local waiting = game.forces["upgrade-prerequisites-missing"]
+            local function check_access(expected)
+                for _, name in ipairs{"preservation-long-inserter", "preservation-bulk-inserter"} do
+                    assert(waiting.recipes[name].enabled == expected, "Incorrect legacy entitlement lifecycle")
+                end
+            end
+            waiting.technologies["preservation-fast-inserter"].researched = false
+            check_access(false)
+            waiting.technologies["preservation-fast-inserter"].researched = true
+            check_access(storage.old_version == "1.0.2")
+            waiting.reset()
+            waiting.technologies["preservation-fast-inserter"].researched = true
+            check_access(false)
+        end
         log("RELEASE-RELOAD PASS: " .. storage.old_version)
         script.finish_test(true)
     end)
