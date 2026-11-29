@@ -219,7 +219,7 @@ local function snapshot()
     end
 end
 
-local function verify()
+local function verify(upgrading)
     assert(script.active_mods.pyColdChainLogistics ~= storage.old_version, "Old mod still loaded")
     assert(game.tick >= storage.snapshot_tick and game.tick <= storage.snapshot_tick + 3, "Save snapshot timing changed")
     for name, value in pairs(rates) do
@@ -241,7 +241,7 @@ local function verify()
             and stack.quality.name == slot.quality, "Inventory item lost or changed")
         -- A save is taken at the end of a tick and the test resumes on the
         -- next tick. No refresh should be granted for an unobserved interval.
-        if script.test_arg == "release-upgrade" then
+        if upgrading then
             assert(stack.spoil_tick == slot.spoil_tick, "Spoil tick reset across configuration")
         else
             -- Normal reload keeps the timing state; if a scheduled visit
@@ -288,20 +288,26 @@ local function verify()
         storage.old_version, game.tick, #storage.entities, #storage.slots, #storage.warehouses))
 end
 
-if script.test_arg == "release-seed" then
+if script.test_arg == "release-reload" then
     script.on_nth_tick(1, function()
-        if game.tick == 120 then
-            snapshot()
-            game.auto_save("legacy-upgrade-ready")
-        elseif game.tick >= 150 then
-            log("RELEASE-SEED PASS: " .. storage.old_version)
-            script.finish_test(true)
-        end
+        verify(false)
+        log("RELEASE-RELOAD PASS: " .. storage.old_version)
+        script.finish_test(true)
     end)
-elseif script.test_arg == "release-upgrade" then
+else
+    -- --test-save suppresses autosaves. Run the historical source and the
+    -- candidate in a local headless server, which can write genuine saves.
     script.on_nth_tick(1, function()
-        if not storage.checked then
-            verify()
+        if not game.is_multiplayer() then return end
+
+        if script.active_mods.pyColdChainLogistics == storage.old_version then
+            if game.tick == 120 then
+                snapshot()
+                game.server_save("legacy-upgrade-ready")
+                log("RELEASE-SEED PASS: " .. storage.old_version)
+            end
+        elseif not storage.checked then
+            verify(true)
             storage.checked = game.tick
             storage.initial_spoil_tick = stack_of(storage.fridge).spoil_tick
 
@@ -318,16 +324,8 @@ elseif script.test_arg == "release-upgrade" then
                 assert(stack_of(storage.fridge).spoil_tick > storage.initial_spoil_tick, "Preservation did not resume")
             end
             snapshot()
-            game.auto_save("legacy-upgrade-migrated")
-        elseif game.tick >= storage.checked + 130 then
+            game.server_save("legacy-upgrade-migrated")
             log("RELEASE-UPGRADE PASS: " .. storage.old_version)
-            script.finish_test(true)
         end
-    end)
-elseif script.test_arg == "release-reload" then
-    script.on_nth_tick(1, function()
-        verify()
-        log("RELEASE-RELOAD PASS: " .. storage.old_version)
-        script.finish_test(true)
     end)
 end

@@ -19,13 +19,41 @@ if tuple(map(int, data["version"].split("."))) <= (1, 1, 0):
     data["version"] = "1.1.1"
 info.write_text(json.dumps(data))
 data = json.loads(mod_list.read_text())
-mods = {entry["name"]: entry for entry in data["mods"]}
-mods["factorio-test"] = {"name": "factorio-test", "enabled": False}
-mods["py-cold-chain-release-upgrade-test"] = {
-    "name": "py-cold-chain-release-upgrade-test", "enabled": True}
-mod_list.write_text(json.dumps({"mods": list(mods.values())}))
-PY
-ln -sfn "$root/test-configs/release-upgrade-fixture" "$dir/mods/py-cold-chain-release-upgrade-test"
+mods = {entry["name"]: entry # The test runner deliberately suppresses autosaves. Generate and migrate
+# the live save on a loopback-only headless server, then reload in test mode.
+cat > "$dir/upgrade-server-settings.json" <<'JSON'
+{
+    "name": "Local migration test",
+    "visibility": {"public": false, "lan": false},
+    "require_user_verification": false,
+    "auto_pause": false,
+    "autosave_interval": 0
+}
+JSON
+
+save_on_server() {
+    local input="$1" output="$2" logfile="$3" marker="$4"
+    factorio --start-server "$input" --server-settings "$dir/upgrade-server-settings.json" \
+        --bind 127.0.0.1 --port 34197 --mod-directory "$dir/mods" -c "$dir/config.ini" > "$logfile" 2>&1 &
+    local pid=$!
+    local completed=false
+    for _ in $(seq 1 120); do
+        if [[ -f "$output" ]] && unzip -tq "$output" > /dev/null 2>&1 && grep -q "$marker" "$logfile"; then
+            completed=true
+            break
+        fi
+        if ! kill -0 "$pid" 2>/dev/null; then break; fi
+        if grep -q "Error while running event" "$logfile"; then break; fi
+        sleep 1
+    done
+    kill -TERM "$pid" 2>/dev/null || true
+    wait "$pid" || true
+    if [[ "$completed" != true ]]; then
+        tail -100 "$logfile"
+        return 1
+    fi
+    grep -E "RELEASE-(SEED|UPGRADE)" "$logfile"
+}
 
 for entry in "1.0.2 019b38553759d02c373eb653189fd6bdc2e2ff55" "1.1.0 a68e9c1f4c05dade9f70f8312c2198096bb6c5ad"; do
     read -r version previous <<< "$entry"
@@ -34,18 +62,14 @@ for entry in "1.0.2 019b38553759d02c373eb653189fd6bdc2e2ff55" "1.1.0 a68e9c1f4c0
     mkdir -p "$history"
     git archive "$previous" | tar -x -C "$history"
     ln -sfn "$history" "$dir/mods/pyColdChainLogistics"
-    rm -f "$dir/mods/mod-settings.dat" "$dir/saves/_autosave-legacy-upgrade-ready.zip" "$dir/saves/_autosave-legacy-upgrade-migrated.zip"
+    rm -f "$dir/mods/mod-settings.dat" "$dir/saves/legacy-upgrade-ready.zip" "$dir/saves/legacy-upgrade-migrated.zip"
     factorio --create "$dir/previous-$version-seed.zip" --mod-directory "$dir/mods" -c "$dir/config.ini"
-    factorio --test-save "$dir/previous-$version-seed.zip" --test-arg release-seed --test-ticks 160 --mod-directory "$dir/mods" -c "$dir/config.ini" | tee "$dir/release-seed-$version.log"
-    grep -q "RELEASE-SEED PASS: $version" "$dir/release-seed-$version.log"
-    test -f "$dir/saves/_autosave-legacy-upgrade-ready.zip"
+    save_on_server "$dir/previous-$version-seed.zip" "$dir/saves/legacy-upgrade-ready.zip" "$dir/release-seed-$version.log" "RELEASE-SEED PASS: $version"
 
     ln -sfn "$candidate" "$dir/mods/pyColdChainLogistics"
-    factorio --test-save "$dir/saves/_autosave-legacy-upgrade-ready.zip" --test-arg release-upgrade --test-ticks 300 --mod-directory "$dir/mods" -c "$dir/config.ini" | tee "$dir/release-upgrade-$version.log"
-    grep -q "RELEASE-UPGRADE PASS: $version" "$dir/release-upgrade-$version.log"
-    test -f "$dir/saves/_autosave-legacy-upgrade-migrated.zip"
+    save_on_server "$dir/saves/legacy-upgrade-ready.zip" "$dir/saves/legacy-upgrade-migrated.zip" "$dir/release-upgrade-$version.log" "RELEASE-UPGRADE PASS: $version"
 
-    factorio --test-save "$dir/saves/_autosave-legacy-upgrade-migrated.zip" --test-arg release-reload --test-ticks 10 --mod-directory "$dir/mods" -c "$dir/config.ini" | tee "$dir/release-reload-$version.log"
+    factorio --test-save "$dir/saves/legacy-upgrade-migrated.zip" --test-arg release-reload --test-ticks 10 --mod-directory "$dir/mods" -c "$dir/config.ini" | tee "$dir/release-reload-$version.log"
     grep -q "RELEASE-RELOAD PASS: $version" "$dir/release-reload-$version.log"
 done
 
