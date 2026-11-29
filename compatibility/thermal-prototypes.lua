@@ -213,7 +213,8 @@ for _, equipment in ipairs(thermal.equipment) do
             local localised_name = tier == 4 and {"cold-chain.freezing-variant", ordinary_name}
                 or {"cold-chain.refrigerated-variant", ordinary_name, tostring(tier)}
             local description = tier == 4 and {"cold-chain.freezing-description"}
-                or {"cold-chain.refrigeration-description", tostring(spec.rate)}
+                or {equipment.kind == "loader" and "cold-chain.loader-description"
+                    or "cold-chain.refrigeration-description", tostring(spec.rate)}
             local new_entity = table.deepcopy(entity)
             local new_item = table.deepcopy(item)
             for _, prototype in ipairs({new_entity, new_item}) do

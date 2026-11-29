@@ -10,7 +10,7 @@ permissions:
 jobs:
   loaders:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -23,6 +23,12 @@ jobs:
             space_age: false
           - mode: expensive
             space_age: true
+          - mode: lubricated
+            space_age: false
+            py_config: py
+          - mode: lubricated
+            space_age: false
+            py_config: pyhard
     steps:
       - uses: actions/checkout@v7
 
@@ -37,12 +43,36 @@ jobs:
         if: steps.cache.outputs.cache-hit != 'true'
         run: curl -fsSL https://factorio.com/get-download/2.1.25/headless/linux64 | tar -xJ -C "$HOME"
 
+      - uses: actions/setup-node@v7
+        if: matrix.py_config != null
+        with:
+          node-version: 22
+
+      - name: Cache Py mods
+        if: matrix.py_config != null
+        uses: actions/cache@v6
+        with:
+          path: factorio-test-${{ matrix.py_config }}-data-dir/mods/*.zip
+          key: factorio-py-mods-${{ matrix.py_config }}-${{ hashFiles(format('test-configs/{0}/factorio-test.lock.json', matrix.py_config)) }}
+
+      - name: Install pinned Py mods
+        if: matrix.py_config != null
+        env:
+          FACTORIO_USERNAME: ${{ secrets.FACTORIO_USERNAME }}
+          FACTORIO_TOKEN: ${{ secrets.FACTORIO_TOKEN }}
+          PY_CONFIG: ${{ matrix.py_config }}
+        run: |
+          export PATH="$HOME/factorio/bin/x64:$PATH"
+          npm install --global factorio-test-cli@3.7.0
+          factorio-test mods install --config "test-configs/$PY_CONFIG/factorio-test.json"
+
       - name: Test with AAI Loaders 0.3.0
         env:
           FACTORIO_USERNAME: ${{ secrets.FACTORIO_USERNAME }}
           FACTORIO_TOKEN: ${{ secrets.FACTORIO_TOKEN }}
           AAI_MODE: ${{ matrix.mode }}
           SPACE_AGE: ${{ matrix.space_age }}
+          PY_CONFIG: ${{ matrix.py_config }}
         run: |
           set -euo pipefail
           mods="$RUNNER_TEMP/aai-mods"
@@ -59,9 +89,29 @@ jobs:
           log("AAI-TEST modes "..serpent.line(mode.allowed_values))
           mode.default_value = "$AAI_MODE"
           LUA
-          cat > "$mods/mod-list.json" <<JSON
-          {"mods":[{"name":"base","enabled":true},{"name":"space-age","enabled":$SPACE_AGE},{"name":"aai-loaders","enabled":true},{"name":"pyColdChainLogistics","enabled":true},{"name":"pccl-aai-probe","enabled":true}]}
-          JSON
+          if [ -n "$PY_CONFIG" ]; then
+            for archive in "$PWD/factorio-test-$PY_CONFIG-data-dir/mods/"*.zip; do
+              ln -s "$archive" "$mods/$(basename "$archive")"
+            done
+          fi
+          python - "$mods" "$SPACE_AGE" "$PY_CONFIG" <<'PY'
+          import json, sys
+          from pathlib import Path
+          directory, sa, py_config = sys.argv[1:]
+          enabled = ["base", "aai-loaders", "pyColdChainLogistics", "pccl-aai-probe"]
+          disabled = ["factorio-test"]
+          if sa == "true":
+              enabled.append("space-age")
+          else:
+              disabled.append("space-age")
+          if py_config:
+              lock = json.loads(Path(f"test-configs/{py_config}/factorio-test.lock.json").read_text())
+              enabled += [m for m in lock["mods"] if m != "factorio-test"]
+              disabled += ["quality", "elevated-rails", "recycler"]
+          Path(directory, "mod-list.json").write_text(json.dumps({"mods":
+              [{"name": m, "enabled": True} for m in enabled] +
+              [{"name": m, "enabled": False} for m in disabled]}))
+          PY
           factorio="$HOME/factorio/bin/x64/factorio"
           "$factorio" --mod-directory "$mods" --create "$RUNNER_TEMP/loader-test.zip" > "$RUNNER_TEMP/aai-create.log" 2>&1 || { tail -100 "$RUNNER_TEMP/aai-create.log"; exit 1; }
           grep 'AAI-TEST ' "$RUNNER_TEMP/aai-create.log"

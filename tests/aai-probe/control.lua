@@ -41,6 +41,7 @@ local function check_research()
 end
 
 local function pipes(test)
+    if not prototypes.entity[test.loader.name.."-pipe"] then return {} end
     return test.loader.surface.find_entities_filtered{
         name=test.loader.name.."-pipe", position=test.loader.position, radius=1.5}
 end
@@ -63,12 +64,14 @@ local function report(tick)
         local chest_count = test.chest.get_item_count(part)
         if tick == 60 and mode == "lubricated" then
             assert(count + belt_count == 0 and chest_count == 100, "loader moved without lubricant")
-            test.fill = companion[1].insert_fluid{name="lubricant",amount=10}
+            local fluid = companion[1].get_fluid_filter(1)
+            test.fluid = fluid and fluid.name or "lubricant"
+            test.fill = companion[1].insert_fluid{name=test.fluid,amount=10}
             assert(test.fill > 0)
         elseif tick == 180 then
             assert(chest_count < 100, "loader did not transfer")
             if mode == "lubricated" then
-                assert(companion[1].get_fluid_count("lubricant") < test.fill, "loader did not consume lubricant")
+                assert(companion[1].get_fluid_count(test.fluid) < test.fill, "loader did not consume lubricant")
             end
             transferred = transferred or chest_count
             assert(chest_count == transferred, "variant throughput differs")
