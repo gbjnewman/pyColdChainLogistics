@@ -1,0 +1,307 @@
+name: Publish Mod Portal Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version increment
+        required: true
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+        default: patch
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+concurrency:
+  group: pycoldchain-mod-portal-release
+  cancel-in-progress: false
+
+jobs:
+  prepare_validate_merge:
+    name: Prepare, validate and merge release
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    outputs:
+      version: \${{ steps.release.outputs.version }}
+      state: \${{ steps.release.outputs.state }}
+      branch: \${{ steps.release.outputs.branch }}
+      tested_sha: \${{ steps.branch.outputs.sha }}
+      test_run_id: \${{ steps.tests.outputs.test_run_id }}
+      aai_run_id: \${{ steps.tests.outputs.aai_run_id }}
+      expected_sha256: \${{ steps.package.outputs.sha256 }}
+      release_commit_sha: \${{ steps.merge.outputs.sha }}
+    steps:
+      - name: Check out main with release history
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: scripts/requirements.txt
+
+      - name: Install release tooling
+        run: python -m pip install -r scripts/requirements.txt
+
+      - name: Prepare or resume the version and changelog
+        id: release
+        env:
+          BUMP: \${{ inputs.bump }}
+        run: |
+          set -euo pipefail
+          args=("$BUMP")
+          if [[ "$GITHUB_RUN_ATTEMPT" -gt 1 ]]; then
+            args+=(--resume-completed)
+          fi
+          python scripts/prepare_release.py "\${args[@]}"
+
+      - name: Report an already completed release
+        if: steps.release.outputs.state == 'already-published'
+        run: |
+          echo "Version \${{ steps.release.outputs.version }} is already published. This retry will not create another release." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Create or recover the release branch
+        id: branch
+        if: steps.release.outputs.state != 'already-published'
+        env:
+          RELEASE_STATE: \${{ steps.release.outputs.state }}
+          RELEASE_BRANCH: \${{ steps.release.outputs.branch }}
+          RELEASE_VERSION: \${{ steps.release.outputs.version }}
+          GH_TOKEN: \${{ github.token }}
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          REMOTE_SHA="$(git ls-remote --heads origin "$RELEASE_BRANCH" | awk 'NR == 1 {print $1}')"
+
+          if [[ "$RELEASE_STATE" == "pending" ]]; then
+            PR_NUMBER="$(gh pr list --state merged --head "$RELEASE_BRANCH" --base main --json number --jq '.[0].number // empty')"
+            if [[ -n "$REMOTE_SHA" ]]; then
+              git fetch origin "refs/heads/$RELEASE_BRANCH:refs/remotes/origin/$RELEASE_BRANCH"
+              RELEASE_SHA="$(git rev-parse "origin/$RELEASE_BRANCH")"
+              if ! git merge-base --is-ancestor "$RELEASE_SHA" origin/main; then
+                echo "::error::The pending release branch is not contained in main."
+                exit 1
+              fi
+            elif [[ -n "$PR_NUMBER" ]]; then
+              MERGE_SHA="$(gh pr view "$PR_NUMBER" --json mergeCommit --jq '.mergeCommit.oid')"
+              if [[ -z "$MERGE_SHA" ]]; then
+                echo "::error::The merged release PR has no merge commit."
+                exit 1
+              fi
+              git push origin "$MERGE_SHA:refs/heads/$RELEASE_BRANCH"
+              git fetch origin "refs/heads/$RELEASE_BRANCH:refs/remotes/origin/$RELEASE_BRANCH"
+              RELEASE_SHA="$(git rev-parse "origin/$RELEASE_BRANCH")"
+            else
+              echo "::error::The release is marked pending, but its merged release branch or PR cannot be found."
+              exit 1
+            fi
+          else
+            if [[ -n "$REMOTE_SHA" ]]; then
+              git fetch origin "refs/heads/$RELEASE_BRANCH:refs/remotes/origin/$RELEASE_BRANCH"
+              EXTRA_FILES="$(git diff --name-only origin/main...origin/$RELEASE_BRANCH | grep -Ev '^(info.json|changelog.txt)$' || true)"
+              if [[ -n "$EXTRA_FILES" ]]; then
+                echo "::error::The existing release branch contains unexpected changes:"
+                echo "$EXTRA_FILES"
+                exit 1
+              fi
+            fi
+
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git switch -C "$RELEASE_BRANCH" origin/main
+            git add info.json changelog.txt
+            if git diff --cached --quiet; then
+              echo "::error::Release preparation produced no metadata changes and no pending release was detected."
+              exit 1
+            fi
+            git commit -m "Release v$RELEASE_VERSION [mod-portal-release]"
+
+            if [[ -n "$REMOTE_SHA" ]]; then
+              git push --force-with-lease="refs/heads/$RELEASE_BRANCH:$REMOTE_SHA" origin "HEAD:refs/heads/$RELEASE_BRANCH"
+            else
+              git push origin "HEAD:refs/heads/$RELEASE_BRANCH"
+            fi
+            RELEASE_SHA="$(git rev-parse HEAD)"
+          fi
+
+          git checkout --detach "$RELEASE_SHA"
+          echo "ref=$RELEASE_BRANCH" >> "$GITHUB_OUTPUT"
+          echo "sha=$RELEASE_SHA" >> "$GITHUB_OUTPUT"
+          echo "Release candidate: $RELEASE_VERSION ($RELEASE_SHA)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Dispatch Factorio and AAI tests on the exact candidate
+        if: steps.release.outputs.state != 'already-published'
+        env:
+          GH_TOKEN: \${{ github.token }}
+          RELEASE_REF: \${{ steps.branch.outputs.ref }}
+        run: |
+          set -euo pipefail
+          gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/test.yml/dispatches" -f ref="$RELEASE_REF"
+          gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/aai-compatibility.yml/dispatches" -f ref="$RELEASE_REF"
+
+      - name: Build and audit the candidate ZIP
+        id: package
+        if: steps.release.outputs.state != 'already-published'
+        env:
+          RELEASE_VERSION: \${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          python -m unittest discover -s scripts -p "test_*release*.py" -v
+          python scripts/release.py prepare --version "$RELEASE_VERSION"
+          archive="build/release/pyColdChainLogistics_$RELEASE_VERSION.zip"
+          python scripts/audit_thermal_release.py "$archive"
+          sha256=$(sha256sum "$archive" | awk '{print $1}')
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+          echo "PASS: candidate ZIP built and audited ($sha256)." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Wait for Factorio and AAI tests on the exact candidate
+        id: tests
+        if: steps.release.outputs.state != 'already-published'
+        env:
+          GH_TOKEN: \${{ github.token }}
+          RELEASE_REF: \${{ steps.branch.outputs.ref }}
+          RELEASE_SHA: \${{ steps.branch.outputs.sha }}
+        run: |
+          set -euo pipefail
+
+          wait_for_run() {
+            workflow="$1"
+            for attempt in $(seq 1 90); do
+              runs="$(gh run list --workflow "$workflow" --branch "$RELEASE_REF" --event workflow_dispatch --limit 20 --json databaseId,headSha,status,conclusion,url)"
+              run_id="$(jq -r --arg sha "$RELEASE_SHA" '[.[] | select(.headSha == $sha)][0].databaseId // empty' <<< "$runs")"
+              if [[ -n "$run_id" ]]; then
+                run="$(gh run view "$run_id" --json status,conclusion,url)"
+                status="$(jq -r '.status' <<< "$run")"
+                conclusion="$(jq -r '.conclusion // empty' <<< "$run")"
+                if [[ "$status" == completed ]]; then
+                  if [[ "$conclusion" != success ]]; then
+                    echo "::error::$workflow failed: $(jq -r '.url' <<< "$run")"
+                    return 1
+                  fi
+                  echo "$run_id"
+                  return 0
+                fi
+              fi
+              sleep 10
+            done
+            echo "::error::Timed out waiting for $workflow on $RELEASE_SHA."
+            return 1
+          }
+
+          test_run_id="$(wait_for_run test.yml)"
+          aai_run_id="$(wait_for_run aai-compatibility.yml)"
+          echo "test_run_id=$test_run_id" >> "$GITHUB_OUTPUT"
+          echo "aai_run_id=$aai_run_id" >> "$GITHUB_OUTPUT"
+          echo "PASS: Factorio regression and AAI compatibility tests passed."
+
+      - name: Merge the tested release into protected main
+        id: merge
+        if: steps.release.outputs.state != 'already-published'
+        env:
+          GH_TOKEN: \${{ github.token }}
+          RELEASE_STATE: \${{ steps.release.outputs.state }}
+          RELEASE_BRANCH: \${{ steps.release.outputs.branch }}
+          RELEASE_VERSION: \${{ steps.release.outputs.version }}
+          RELEASE_SHA: \${{ steps.branch.outputs.sha }}
+        run: |
+          set -euo pipefail
+          git fetch origin main
+
+          if [[ "$RELEASE_STATE" == "pending" ]]; then
+            PR_NUMBER="$(gh pr list --state merged --head "$RELEASE_BRANCH" --base main --json number --jq '.[0].number // empty')"
+            if [[ -n "$PR_NUMBER" ]]; then
+              MERGE_SHA="$(gh pr view "$PR_NUMBER" --json mergeCommit --jq '.mergeCommit.oid')"
+            else
+              echo "::error::The pending release has no merged PR."
+              exit 1
+            fi
+          else
+            PR_NUMBER="$(gh pr list --state open --head "$RELEASE_BRANCH" --base main --json number --jq '.[0].number // empty')"
+            if [[ -z "$PR_NUMBER" ]]; then
+              PR_URL="$(gh pr create \
+                --base main \
+                --head "$RELEASE_BRANCH" \
+                --title "Release v$RELEASE_VERSION [mod-portal-release]" \
+                --body "Automated release of version $RELEASE_VERSION. Factorio regression tests, AAI compatibility tests, release script tests and ZIP audit have passed. This PR is merged automatically after the required branch check passes.")
+              PR_NUMBER="\${PR_URL##*/}"
+            fi
+
+            PR_DATA="$(gh pr view "$PR_NUMBER" --json state,headRefName,baseRefName,headRefOid)"
+            if [[ "$(jq -r '.state' <<< "$PR_DATA")" != OPEN ||
+                  "$(jq -r '.headRefName' <<< "$PR_DATA")" != "$RELEASE_BRANCH" ||
+                  "$(jq -r '.baseRefName' <<< "$PR_DATA")" != main ||
+                  "$(jq -r '.headRefOid' <<< "$PR_DATA")" != "$RELEASE_SHA" ]]; then
+              echo "::error::The release PR does not match the tested candidate."
+              exit 1
+            fi
+
+            gh pr merge "$PR_NUMBER" \
+              --merge \
+              --subject "Release v$RELEASE_VERSION [mod-portal-release]" \
+              --body "Automatically merged after all release checks passed."
+            MERGE_SHA="$(gh pr view "$PR_NUMBER" --json mergeCommit --jq '.mergeCommit.oid')"
+          fi
+
+          if [[ -z "$MERGE_SHA" ]]; then
+            echo "::error::GitHub did not return the release merge commit."
+            exit 1
+          fi
+          git fetch origin main
+          if ! git merge-base --is-ancestor "$MERGE_SHA" origin/main; then
+            echo "::error::Release merge commit is not present on main."
+            exit 1
+          fi
+
+          RELEASE_TREE="$(git rev-parse "$RELEASE_SHA^{tree}")"
+          MERGE_TREE="$(git rev-parse "$MERGE_SHA^{tree}")"
+          if [[ "$RELEASE_TREE" != "$MERGE_TREE" ]]; then
+            echo "::error::Merged main tree differs from the tested release candidate."
+            exit 1
+          fi
+
+          echo "sha=$MERGE_SHA" >> "$GITHUB_OUTPUT"
+          echo "PASS: tested release tree is on protected main ($MERGE_SHA)." >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    name: Publish the verified release
+    needs: prepare_validate_merge
+    if: needs.prepare_validate_merge.outputs.state != 'already-published'
+    uses: ./.github/workflows/release.yml
+    with:
+      version: \${{ needs.prepare_validate_merge.outputs.version }}
+      release_commit_sha: \${{ needs.prepare_validate_merge.outputs.release_commit_sha }}
+      tested_sha: \${{ needs.prepare_validate_merge.outputs.tested_sha }}
+      expected_sha256: \${{ needs.prepare_validate_merge.outputs.expected_sha256 }}
+      test_run_id: \${{ needs.prepare_validate_merge.outputs.test_run_id }}
+      aai_run_id: \${{ needs.prepare_validate_merge.outputs.aai_run_id }}
+    secrets: inherit
+
+  cleanup:
+    name: Remove the temporary release branch
+    needs: [prepare_validate_merge, publish]
+    if: always() && needs.prepare_validate_merge.result == 'success' && needs.prepare_validate_merge.outputs.state != 'already-published' && needs.publish.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: main
+          persist-credentials: true
+      - name: Delete the completed release branch
+        env:
+          RELEASE_BRANCH: \${{ needs.prepare_validate_merge.outputs.branch }}
+        run: |
+          if git ls-remote --exit-code --heads origin "$RELEASE_BRANCH" >/dev/null 2>&1; then
+            git push origin --delete "$RELEASE_BRANCH"
+          fi
