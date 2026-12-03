@@ -18,6 +18,10 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v7
 
+      - name: Validate GitHub Actions workflow YAML
+        run: |
+          ruby -ryaml -e 'Dir.glob(".github/workflows/*.{yml,yaml}").sort.each { |file| YAML.load_file(file); puts "PASS: #{file}" }'
+
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
