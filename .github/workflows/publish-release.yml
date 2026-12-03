@@ -289,7 +289,7 @@ jobs:
   cleanup:
     name: Remove the temporary release branch
     needs: [prepare_validate_merge, publish]
-    if: always() && needs.prepare_validate_merge.result == 'success' && needs.prepare_validate_merge.outputs.state != 'already-published' && needs.publish.result == 'success'
+    if: always() && needs.prepare_validate_merge.result == 'success' && (needs.prepare_validate_merge.outputs.state == 'already-published' || needs.publish.result == 'success')
     runs-on: ubuntu-latest
     permissions:
       contents: write
