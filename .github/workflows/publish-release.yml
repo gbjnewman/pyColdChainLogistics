@@ -29,14 +29,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     outputs:
-      version: \${{ steps.release.outputs.version }}
-      state: \${{ steps.release.outputs.state }}
-      branch: \${{ steps.release.outputs.branch }}
-      tested_sha: \${{ steps.branch.outputs.sha }}
-      test_run_id: \${{ steps.tests.outputs.test_run_id }}
-      aai_run_id: \${{ steps.tests.outputs.aai_run_id }}
-      expected_sha256: \${{ steps.package.outputs.sha256 }}
-      release_commit_sha: \${{ steps.merge.outputs.sha }}
+      version: ${{ steps.release.outputs.version }}
+      state: ${{ steps.release.outputs.state }}
+      branch: ${{ steps.release.outputs.branch }}
+      tested_sha: ${{ steps.branch.outputs.sha }}
+      test_run_id: ${{ steps.tests.outputs.test_run_id }}
+      aai_run_id: ${{ steps.tests.outputs.aai_run_id }}
+      expected_sha256: ${{ steps.package.outputs.sha256 }}
+      release_commit_sha: ${{ steps.merge.outputs.sha }}
     steps:
       - name: Check out main with release history
         uses: actions/checkout@v7.0.1
@@ -56,28 +56,28 @@ jobs:
       - name: Prepare or resume the version and changelog
         id: release
         env:
-          BUMP: \${{ inputs.bump }}
+          BUMP: ${{ inputs.bump }}
         run: |
           set -euo pipefail
           args=("$BUMP")
           if [[ "$GITHUB_RUN_ATTEMPT" -gt 1 ]]; then
             args+=(--resume-completed)
           fi
-          python scripts/prepare_release.py "\${args[@]}"
+          python scripts/prepare_release.py "${args[@]}"
 
       - name: Report an already completed release
         if: steps.release.outputs.state == 'already-published'
         run: |
-          echo "Version \${{ steps.release.outputs.version }} is already published. This retry will not create another release." >> "$GITHUB_STEP_SUMMARY"
+          echo "Version ${{ steps.release.outputs.version }} is already published. This retry will not create another release." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Create or recover the release branch
         id: branch
         if: steps.release.outputs.state != 'already-published'
         env:
-          RELEASE_STATE: \${{ steps.release.outputs.state }}
-          RELEASE_BRANCH: \${{ steps.release.outputs.branch }}
-          RELEASE_VERSION: \${{ steps.release.outputs.version }}
-          GH_TOKEN: \${{ github.token }}
+          RELEASE_STATE: ${{ steps.release.outputs.state }}
+          RELEASE_BRANCH: ${{ steps.release.outputs.branch }}
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           git fetch origin main
@@ -142,8 +142,8 @@ jobs:
       - name: Dispatch Factorio and AAI tests on the exact candidate
         if: steps.release.outputs.state != 'already-published'
         env:
-          GH_TOKEN: \${{ github.token }}
-          RELEASE_REF: \${{ steps.branch.outputs.ref }}
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_REF: ${{ steps.branch.outputs.ref }}
         run: |
           set -euo pipefail
           gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/test.yml/dispatches" -f ref="$RELEASE_REF"
@@ -153,7 +153,7 @@ jobs:
         id: package
         if: steps.release.outputs.state != 'already-published'
         env:
-          RELEASE_VERSION: \${{ steps.release.outputs.version }}
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
         run: |
           set -euo pipefail
           python -m unittest discover -s scripts -p "test_*release*.py" -v
@@ -168,9 +168,9 @@ jobs:
         id: tests
         if: steps.release.outputs.state != 'already-published'
         env:
-          GH_TOKEN: \${{ github.token }}
-          RELEASE_REF: \${{ steps.branch.outputs.ref }}
-          RELEASE_SHA: \${{ steps.branch.outputs.sha }}
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_REF: ${{ steps.branch.outputs.ref }}
+          RELEASE_SHA: ${{ steps.branch.outputs.sha }}
         run: |
           set -euo pipefail
 
@@ -208,11 +208,11 @@ jobs:
         id: merge
         if: steps.release.outputs.state != 'already-published'
         env:
-          GH_TOKEN: \${{ github.token }}
-          RELEASE_STATE: \${{ steps.release.outputs.state }}
-          RELEASE_BRANCH: \${{ steps.release.outputs.branch }}
-          RELEASE_VERSION: \${{ steps.release.outputs.version }}
-          RELEASE_SHA: \${{ steps.branch.outputs.sha }}
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_STATE: ${{ steps.release.outputs.state }}
+          RELEASE_BRANCH: ${{ steps.release.outputs.branch }}
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+          RELEASE_SHA: ${{ steps.branch.outputs.sha }}
         run: |
           set -euo pipefail
           git fetch origin main
@@ -233,7 +233,7 @@ jobs:
                 --head "$RELEASE_BRANCH" \
                 --title "Release v$RELEASE_VERSION [mod-portal-release]" \
                 --body "Automated release of version $RELEASE_VERSION. Factorio regression tests, AAI compatibility tests, release script tests and ZIP audit have passed. This PR is merged automatically after the required branch check passes.")
-              PR_NUMBER="\${PR_URL##*/}"
+              PR_NUMBER="${PR_URL##*/}"
             fi
 
             PR_DATA="$(gh pr view "$PR_NUMBER" --json state,headRefName,baseRefName,headRefOid)"
@@ -278,12 +278,12 @@ jobs:
     if: needs.prepare_validate_merge.outputs.state != 'already-published'
     uses: ./.github/workflows/release.yml
     with:
-      version: \${{ needs.prepare_validate_merge.outputs.version }}
-      release_commit_sha: \${{ needs.prepare_validate_merge.outputs.release_commit_sha }}
-      tested_sha: \${{ needs.prepare_validate_merge.outputs.tested_sha }}
-      expected_sha256: \${{ needs.prepare_validate_merge.outputs.expected_sha256 }}
-      test_run_id: \${{ needs.prepare_validate_merge.outputs.test_run_id }}
-      aai_run_id: \${{ needs.prepare_validate_merge.outputs.aai_run_id }}
+      version: ${{ needs.prepare_validate_merge.outputs.version }}
+      release_commit_sha: ${{ needs.prepare_validate_merge.outputs.release_commit_sha }}
+      tested_sha: ${{ needs.prepare_validate_merge.outputs.tested_sha }}
+      expected_sha256: ${{ needs.prepare_validate_merge.outputs.expected_sha256 }}
+      test_run_id: ${{ needs.prepare_validate_merge.outputs.test_run_id }}
+      aai_run_id: ${{ needs.prepare_validate_merge.outputs.aai_run_id }}
     secrets: inherit
 
   cleanup:
@@ -300,7 +300,7 @@ jobs:
           persist-credentials: true
       - name: Delete the completed release branch
         env:
-          RELEASE_BRANCH: \${{ needs.prepare_validate_merge.outputs.branch }}
+          RELEASE_BRANCH: ${{ needs.prepare_validate_merge.outputs.branch }}
         run: |
           if git ls-remote --exit-code --heads origin "$RELEASE_BRANCH" >/dev/null 2>&1; then
             git push origin --delete "$RELEASE_BRANCH"
