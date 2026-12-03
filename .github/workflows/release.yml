@@ -1,122 +1,183 @@
-name: Release Mod
+name: Publish Mod Release (reusable)
 
 on:
-  pull_request:
-  workflow_dispatch:
+  workflow_call:
     inputs:
       version:
-        description: "Optional version confirmation; leave blank to use info.json"
-        required: false
-        type: string
-      publish:
-        description: "Upload to the Factorio Mod Portal and create the GitHub release"
+        description: Prepared mod version
         required: true
-        type: boolean
-        default: false
+        type: string
+      release_commit_sha:
+        description: Exact protected-main commit to tag
+        required: true
+        type: string
+      tested_sha:
+        description: Release branch commit that passed CI
+        required: true
+        type: string
+      expected_sha256:
+        description: SHA-256 of the ZIP built and audited before merge
+        required: true
+        type: string
+      test_run_id:
+        description: Successful Factorio regression workflow run
+        required: true
+        type: string
+      aai_run_id:
+        description: Successful AAI compatibility workflow run
+        required: true
+        type: string
+    secrets:
+      FACTORIO_MOD_PORTAL_UPLOAD_API_KEY:
+        required: true
 
 permissions:
   contents: read
-
-concurrency:
-  group: release-${{ github.event_name == 'workflow_dispatch' && 'manual' || github.ref }}
-  cancel-in-progress: false
+  actions: read
 
 jobs:
   package:
-    name: Validate and package
+    name: Rebuild and verify the tested release ZIP
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     outputs:
-      version: ${{ steps.package.outputs.version }}
+      version: \${{ steps.package.outputs.version }}
+      sha256: \${{ steps.package.outputs.sha256 }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
+          ref: \${{ inputs.release_commit_sha }}
+          fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-python@v7.1.0
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: scripts/requirements.txt
-      - name: Check release target
-        if: github.event_name == 'workflow_dispatch' && inputs.publish
-        run: |
-          if [ "$GITHUB_REF" != refs/heads/main ]; then
-            echo "::error::Publishing is only permitted from main."
-            exit 1
-          fi
-      - name: Run release script tests
-        run: |
-          python -m pip install -r scripts/requirements.txt
-          python -m unittest discover -s scripts -p "test_*release*.py" -v
-      - name: Build release ZIP and notes
-        id: package
-        env:
-          REQUESTED_VERSION: ${{ inputs.version }}
-        run: |
-          if [ -n "$REQUESTED_VERSION" ]; then
-            python scripts/release.py prepare --version "$REQUESTED_VERSION"
-          else
-            python scripts/release.py prepare
-          fi
-          version=$(python -c 'import json; print(json.load(open("info.json"))["version"])')
-          python scripts/audit_thermal_release.py "build/release/pyColdChainLogistics_$version.zip"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "## Release $version" >> "$GITHUB_STEP_SUMMARY"
-          cat build/release/release-notes.md >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload preview ZIP and release notes
-        uses: actions/upload-artifact@v4
-        with:
-          name: mod-release-${{ steps.package.outputs.version }}
-          path: build/release/
-          if-no-files-found: error
-
-  publish:
-    name: Publish tested release
-    needs: package
-    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write
-      actions: read
-    env:
-      VERSION: ${{ needs.package.outputs.version }}
-      GH_TOKEN: ${{ github.token }}
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-      - name: Require successful Factorio Tests on this exact main commit
-        run: |
-          passed=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/test.yml/runs" \
-            -f head_sha="$GITHUB_SHA" -f branch=main -f event=push -f status=success \
-            -f per_page=1 --jq '.total_count')
-          if [ "$passed" -lt 1 ]; then
-            echo "::error::Factorio Tests must pass on this main commit before publishing."
-            exit 1
-          fi
-      - name: Check GitHub release tag is unused
-        run: |
-          tags=$(git ls-remote --tags origin "refs/tags/v$VERSION")
-          if [ -n "$tags" ] || gh release view "v$VERSION" >/dev/null 2>&1; then
-            echo "::error::GitHub release or tag v$VERSION already exists; inspect it before retrying."
-            exit 1
-          fi
-      - uses: actions/download-artifact@v4
-        with:
-          name: mod-release-${{ needs.package.outputs.version }}
-          path: build/release/
       - uses: actions/setup-python@v7.1.0
         with:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: scripts/requirements.txt
       - run: python -m pip install -r scripts/requirements.txt
-      - name: Upload to the Factorio Mod Portal
-        env:
-          FACTORIO_MOD_PORTAL_UPLOAD_API_KEY: ${{ secrets.FACTORIO_MOD_PORTAL_UPLOAD_API_KEY }}
-        run: python scripts/release.py upload "build/release/pyColdChainLogistics_$VERSION.zip" --version "$VERSION"
-      - name: Create GitHub release and attach the same ZIP
+      - name: Run release script tests
         run: |
-          gh release create "v$VERSION" "build/release/pyColdChainLogistics_$VERSION.zip" \
-            --target "$GITHUB_SHA" --title "v$VERSION" --notes-file build/release/release-notes.md
+          python -m unittest discover -s scripts -p "test_*release*.py" -v
+      - name: Build release ZIP and notes from the merged commit
+        id: package
+        env:
+          REQUESTED_VERSION: \${{ inputs.version }}
+          EXPECTED_SHA256: \${{ inputs.expected_sha256 }}
+        run: |
+          set -euo pipefail
+          python scripts/release.py prepare --version "$REQUESTED_VERSION"
+          version=$(python -c 'import json; print(json.load(open("info.json"))["version"])')
+          test "$version" = "$REQUESTED_VERSION"
+          archive="build/release/pyColdChainLogistics_$version.zip"
+          python scripts/audit_thermal_release.py "$archive"
+          sha256=$(sha256sum "$archive" | awk '{print $1}')
+          if [ "$sha256" != "$EXPECTED_SHA256" ]; then
+            echo "::error::The ZIP rebuilt from protected main differs from the tested release candidate."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+          echo "PASS: merged release ZIP matches the tested candidate ($sha256)."
+
+      - name: Store the verified release ZIP and notes
+        uses: actions/upload-artifact@v4
+        with:
+          name: mod-release-\${{ steps.package.outputs.version }}
+          path: build/release/
+          if-no-files-found: error
+
+  publish:
+    name: Publish the verified release
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    env:
+      VERSION: \${{ needs.package.outputs.version }}
+      RELEASE_COMMIT_SHA: \${{ inputs.release_commit_sha }}
+      TESTED_SHA: \${{ inputs.tested_sha }}
+      TEST_RUN_ID: \${{ inputs.test_run_id }}
+      AAI_RUN_ID: \${{ inputs.aai_run_id }}
+      GH_TOKEN: \${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: \${{ inputs.release_commit_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify the exact test runs passed
+        run: |
+          set -euo pipefail
+          test_run=$(gh run view "$TEST_RUN_ID" --json headSha,conclusion)
+          test_sha=$(jq -r '.headSha' <<< "$test_run")
+          test_result=$(jq -r '.conclusion' <<< "$test_run")
+          if [ "$test_sha" != "$TESTED_SHA" ] || [ "$test_result" != success ]; then
+            echo "::error::The Factorio regression workflow did not pass on the tested release commit."
+            exit 1
+          fi
+
+          aai_run=$(gh run view "$AAI_RUN_ID" --json headSha,conclusion)
+          aai_sha=$(jq -r '.headSha' <<< "$aai_run")
+          aai_result=$(jq -r '.conclusion' <<< "$aai_run")
+          if [ "$aai_sha" != "$TESTED_SHA" ] || [ "$aai_result" != success ]; then
+            echo "::error::AAI compatibility did not pass on the tested release commit."
+            exit 1
+          fi
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: mod-release-\${{ needs.package.outputs.version }}
+          path: build/release/
+
+      - name: Upload the exact tested ZIP to Factorio
+        env:
+          FACTORIO_MOD_PORTAL_UPLOAD_API_KEY: \${{ secrets.FACTORIO_MOD_PORTAL_UPLOAD_API_KEY }}
+        run: python scripts/release.py upload "build/release/pyColdChainLogistics_$VERSION.zip" --version "$VERSION"
+
+      - name: Create or verify the matching GitHub Release
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          archive="build/release/pyColdChainLogistics_$VERSION.zip"
+          expected_digest="sha256:$(sha256sum "$archive" | awk '{print $1}')"
+
+          if gh release view "$tag" --json assets > "$RUNNER_TEMP/release.json" 2>/dev/null; then
+            asset_digest=$(jq -r --arg name "$(basename "$archive")" '[.assets[] | select(.name == $name)][0].digest // empty' "$RUNNER_TEMP/release.json")
+            if [ -z "$asset_digest" ]; then
+              gh release upload "$tag" "$archive"
+            elif [ "$asset_digest" != "$expected_digest" ]; then
+              echo "::error::The existing GitHub Release has different or unverifiable ZIP contents."
+              exit 1
+            fi
+          else
+            existing_tag=$(git ls-remote --tags origin "refs/tags/$tag" | awk 'NR == 1 {print $1}')
+            if [ -n "$existing_tag" ]; then
+              git fetch origin "refs/tags/$tag:refs/tags/$tag"
+              tag_commit=$(git rev-parse "$tag^{commit}")
+              if [ "$tag_commit" != "$RELEASE_COMMIT_SHA" ]; then
+                echo "::error::Existing Git tag $tag points to a different commit."
+                exit 1
+              fi
+              gh release create "$tag" "$archive" --verify-tag --title "$tag" --notes-file build/release/release-notes.md
+            else
+              gh release create "$tag" "$archive" --target "$RELEASE_COMMIT_SHA" --title "$tag" --notes-file build/release/release-notes.md
+            fi
+          fi
+
+          git fetch origin "refs/tags/$tag:refs/tags/$tag"
+          tag_commit=$(git rev-parse "$tag^{commit}")
+          if [ "$tag_commit" != "$RELEASE_COMMIT_SHA" ]; then
+            echo "::error::GitHub Release tag does not point to the protected-main release commit."
+            exit 1
+          fi
+
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" > "$RUNNER_TEMP/release.json"
+          asset_digest=$(jq -r --arg name "$(basename "$archive")" '[.assets[] | select(.name == $name)][0].digest // empty' "$RUNNER_TEMP/release.json")
+          if [ "$asset_digest" != "$expected_digest" ]; then
+            echo "::error::GitHub Release ZIP checksum verification failed."
+            exit 1
+          fi
+          echo "PASS: Factorio and GitHub contain the same verified $VERSION ZIP."
