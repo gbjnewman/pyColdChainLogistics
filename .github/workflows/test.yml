@@ -18,6 +18,21 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v7
 
+      - name: Validate GitHub Actions workflow YAML
+        run: |
+          ruby -ryaml -e 'Dir.glob(".github/workflows/*.{yml,yaml}").sort.each { |file| YAML.load_file(file); puts "PASS: #{file}" }'
+
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: scripts/requirements.txt
+
+      - name: Run release automation unit tests
+        run: |
+          python -m pip install -r scripts/requirements.txt
+          python -m unittest discover -s scripts -p "test_*release*.py" -v
+
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:

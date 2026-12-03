@@ -4,6 +4,7 @@
 import argparse
 from datetime import date
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -124,6 +125,35 @@ def changes_since(root, baseline):
     return changes
 
 
+def first_changelog_version(changelog):
+    entries = [
+        section.strip()
+        for section in re.split(r"(?m)^-{3,}\s*$", changelog.strip())
+        if section.strip()
+    ]
+    if not entries:
+        return None
+    first_line = entries[0].splitlines()[0] if entries[0].splitlines() else ""
+    match = re.fullmatch(r"Version: (.+)", first_line)
+    return match.group(1) if match else None
+
+
+def detect_release_state(current, published, changelog, tag_exists, resume_completed=False):
+    if first_changelog_version(changelog) != current:
+        return None
+
+    current_parts = version_parts(current)
+    published_parts = version_parts(published)
+
+    if resume_completed and tag_exists and current_parts == published_parts:
+        return "already-published"
+
+    if current_parts > published_parts or not tag_exists:
+        return "pending"
+
+    return None
+
+
 def prepare_next(root, bump, published, release_date):
     info_path = root / "info.json"
     changelog_path = root / "changelog.txt"
@@ -132,7 +162,12 @@ def prepare_next(root, bump, published, release_date):
     _, current, _ = release_info(info, changelog)
 
     if version_parts(current) > version_parts(published):
-        print(f"Version {current} is already prepared (portal: {published}); release it first.")
+        if first_changelog_version(changelog) != current:
+            raise ValueError(
+                f"Repository version {current} is ahead of the portal, but the newest "
+                "changelog entry does not match; refusing to publish an incomplete release"
+            )
+        print(f"Version {current} is already prepared (portal: {published}); resuming it.")
         return current
     if version_parts(current) < version_parts(published):
         raise ValueError(f"Repository version {current} is older than the published version {published}")
@@ -161,13 +196,40 @@ def prepare_next(root, bump, published, release_date):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("bump", choices=("patch", "minor", "major"))
+    parser.add_argument(
+        "--resume-completed",
+        action="store_true",
+        help="treat a completed release as a successful workflow retry",
+    )
     args = parser.parse_args()
     try:
         info = json.loads((ROOT / "info.json").read_text(encoding="utf-8"))
-        prepare_next(ROOT, args.bump, latest_portal_version(info["name"]), date.today())
+        current = info["version"]
+        changelog = (ROOT / "changelog.txt").read_text(encoding="utf-8")
+        published = latest_portal_version(info["name"])
+        tag_exists = bool(git(ROOT, "tag", "--list", f"v{current}"))
+        state = detect_release_state(
+            current,
+            published,
+            changelog,
+            tag_exists,
+            resume_completed=args.resume_completed,
+        )
+        if state:
+            version = current
+            print(f"Release state: {state} ({version})")
+        else:
+            version = prepare_next(ROOT, args.bump, published, date.today())
+            state = "prepared"
+
+        output = os.environ.get("GITHUB_OUTPUT")
+        if output:
+            with open(output, "a", encoding="utf-8") as stream:
+                stream.write(f"version={version}\n")
+                stream.write(f"state={state}\n")
+                stream.write(f"branch=release/v{version}\n")
     except (ValueError, KeyError, OSError, subprocess.CalledProcessError) as error:
         parser.exit(1, f"Release preparation failed: {error}\n")
-
 
 if __name__ == "__main__":
     main()
