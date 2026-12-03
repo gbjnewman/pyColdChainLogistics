@@ -8,7 +8,13 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from prepare_release import SEPARATOR, latest_portal_version, next_version, prepare_next
+from prepare_release import (
+    SEPARATOR,
+    detect_release_state,
+    latest_portal_version,
+    next_version,
+    prepare_next,
+)
 from release import release_info
 
 
@@ -46,6 +52,40 @@ class PrepareReleaseTests(unittest.TestCase):
     def commit(self, title):
         self.git("add", ".")
         self.git("commit", "-m", title)
+
+
+    def test_pending_release_resumes_before_portal_upload(self):
+        changelog = f"{SEPARATOR}\nVersion: 1.2.4\nDate: 2026-11-29\n"
+        self.assertEqual(
+            detect_release_state("1.2.4", "1.2.3", changelog, tag_exists=False),
+            "pending",
+        )
+
+    def test_pending_release_resumes_after_portal_upload_before_github_tag(self):
+        changelog = f"{SEPARATOR}\nVersion: 1.2.4\nDate: 2026-11-29\n"
+        self.assertEqual(
+            detect_release_state("1.2.4", "1.2.4", changelog, tag_exists=False),
+            "pending",
+        )
+
+    def test_completed_release_retry_does_not_start_another_release(self):
+        changelog = f"{SEPARATOR}\nVersion: 1.2.4\nDate: 2026-11-29\n"
+        self.assertEqual(
+            detect_release_state(
+                "1.2.4",
+                "1.2.4",
+                changelog,
+                tag_exists=True,
+                resume_completed=True,
+            ),
+            "already-published",
+        )
+
+    def test_mismatched_changelog_is_not_treated_as_a_pending_release(self):
+        changelog = f"{SEPARATOR}\nVersion: 1.2.3\nDate: 2026-11-01\n"
+        self.assertIsNone(
+            detect_release_state("1.2.4", "1.2.3", changelog, tag_exists=False),
+        )
 
     def test_semantic_version_bumps(self):
         self.assertEqual(next_version(PREVIOUS, "patch"), "1.2.4")
