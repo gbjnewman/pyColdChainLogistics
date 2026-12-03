@@ -41,12 +41,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
-      version: \${{ steps.package.outputs.version }}
-      sha256: \${{ steps.package.outputs.sha256 }}
+      version: ${{ steps.package.outputs.version }}
+      sha256: ${{ steps.package.outputs.sha256 }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: \${{ inputs.release_commit_sha }}
+          ref: ${{ inputs.release_commit_sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-python@v7.1.0
@@ -61,8 +61,8 @@ jobs:
       - name: Build release ZIP and notes from the merged commit
         id: package
         env:
-          REQUESTED_VERSION: \${{ inputs.version }}
-          EXPECTED_SHA256: \${{ inputs.expected_sha256 }}
+          REQUESTED_VERSION: ${{ inputs.version }}
+          EXPECTED_SHA256: ${{ inputs.expected_sha256 }}
         run: |
           set -euo pipefail
           python scripts/release.py prepare --version "$REQUESTED_VERSION"
@@ -82,7 +82,7 @@ jobs:
       - name: Store the verified release ZIP and notes
         uses: actions/upload-artifact@v4
         with:
-          name: mod-release-\${{ steps.package.outputs.version }}
+          name: mod-release-${{ steps.package.outputs.version }}
           path: build/release/
           if-no-files-found: error
 
@@ -95,16 +95,16 @@ jobs:
       contents: write
       actions: read
     env:
-      VERSION: \${{ needs.package.outputs.version }}
-      RELEASE_COMMIT_SHA: \${{ inputs.release_commit_sha }}
-      TESTED_SHA: \${{ inputs.tested_sha }}
-      TEST_RUN_ID: \${{ inputs.test_run_id }}
-      AAI_RUN_ID: \${{ inputs.aai_run_id }}
-      GH_TOKEN: \${{ github.token }}
+      VERSION: ${{ needs.package.outputs.version }}
+      RELEASE_COMMIT_SHA: ${{ inputs.release_commit_sha }}
+      TESTED_SHA: ${{ inputs.tested_sha }}
+      TEST_RUN_ID: ${{ inputs.test_run_id }}
+      AAI_RUN_ID: ${{ inputs.aai_run_id }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: \${{ inputs.release_commit_sha }}
+          ref: ${{ inputs.release_commit_sha }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -129,12 +129,12 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: mod-release-\${{ needs.package.outputs.version }}
+          name: mod-release-${{ needs.package.outputs.version }}
           path: build/release/
 
       - name: Upload the exact tested ZIP to Factorio
         env:
-          FACTORIO_MOD_PORTAL_UPLOAD_API_KEY: \${{ secrets.FACTORIO_MOD_PORTAL_UPLOAD_API_KEY }}
+          FACTORIO_MOD_PORTAL_UPLOAD_API_KEY: ${{ secrets.FACTORIO_MOD_PORTAL_UPLOAD_API_KEY }}
         run: python scripts/release.py upload "build/release/pyColdChainLogistics_$VERSION.zip" --version "$VERSION"
 
       - name: Create or verify the matching GitHub Release
