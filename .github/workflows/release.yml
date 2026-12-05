@@ -95,6 +95,7 @@ jobs:
     permissions:
       contents: write
       actions: read
+      statuses: read
     env:
       VERSION: ${{ needs.package.outputs.version }}
       RELEASE_COMMIT_SHA: ${{ inputs.release_commit_sha }}
@@ -123,8 +124,14 @@ jobs:
           test_sha=$(jq -r '.headSha' <<< "$test_run")
           test_result=$(jq -r '.conclusion' <<< "$test_run")
           test_event=$(jq -r '.event' <<< "$test_run")
-          if [ "$test_sha" != "$TESTED_SHA" ] || [ "$test_result" != success ] || [ "$test_event" != pull_request ]; then
-            echo "::error::The Factorio regression pull-request check did not pass on the tested release commit."
+          if [ "$test_sha" != "$TESTED_SHA" ] || [ "$test_result" != success ] || [ "$test_event" != workflow_dispatch ]; then
+            echo "::error::The Factorio regression workflow-dispatch test did not pass on the tested release commit."
+            exit 1
+          fi
+
+          required_status=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TESTED_SHA/status" --jq '[.statuses[] | select(.context == "Factorio 2.1.25 regression tests")][0].state // empty')
+          if [ "$required_status" != success ]; then
+            echo "::error::The required Factorio commit status is not successful on the tested release commit."
             exit 1
           fi
 
@@ -132,8 +139,8 @@ jobs:
           aai_sha=$(jq -r '.headSha' <<< "$aai_run")
           aai_result=$(jq -r '.conclusion' <<< "$aai_run")
           aai_event=$(jq -r '.event' <<< "$aai_run")
-          if [ "$aai_sha" != "$TESTED_SHA" ] || [ "$aai_result" != success ] || [ "$aai_event" != pull_request ]; then
-            echo "::error::AAI compatibility pull-request check did not pass on the tested release commit."
+          if [ "$aai_sha" != "$TESTED_SHA" ] || [ "$aai_result" != success ] || [ "$aai_event" != workflow_dispatch ]; then
+            echo "::error::AAI compatibility workflow-dispatch test did not pass on the tested release commit."
             exit 1
           fi
 
