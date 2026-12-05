@@ -1,25 +1,13 @@
-"""Release packaging and upload checks; no test contacts the Mod Portal."""
+"""Test local release packaging, metadata and thermal translations."""
 
-import hashlib
 import json
-import os
 from pathlib import Path
+import re
 import tempfile
 import unittest
-from unittest.mock import Mock, patch
 import zipfile
 
-import requests
-
 import release
-
-
-def response(payload, status=200):
-    result = Mock()
-    result.status_code = status
-    result.ok = status < 400
-    result.json.return_value = payload
-    return result
 
 
 class ReleaseTests(unittest.TestCase):
@@ -64,160 +52,38 @@ class ReleaseTests(unittest.TestCase):
             release.release_info(self.info, self.changelog.replace(
                 f"Version: {self.version}", "Version: 999.999.999", 1))
 
-    @patch.dict(os.environ, {release.KEY_NAME: "test-key"})
-    @patch("requests.post")
-    @patch("requests.get")
-    def test_upload_existing_version(self, get, post):
-        get.return_value = response({"releases": [{
-            "version": self.version, "sha1": hashlib.sha1(self.archive.read_bytes()).hexdigest(),
-        }]})
-        release.upload(self.archive, self.version)
-        post.assert_not_called()
+    def test_required_thermal_files_and_locale_placeholders(self):
+        folder = f"{self.name}_{self.version}/"
+        required = {
+            "script/thermal.lua", "script/cold.lua",
+            "script/thermal-unlocks.lua", "script/legacy.lua",
+            "compatibility/thermal-prototypes.lua", "graphics/icon/cooling-unit.png",
+            *(f"graphics/icon/thermal-mk{i}.png" for i in range(1, 5)),
+        }
+        with zipfile.ZipFile(self.archive) as bundle:
+            self.assertTrue({folder + name for name in required} <= set(bundle.namelist()))
 
-    @patch("requests.post")
-    @patch("requests.get")
-    def test_reject_different_zip_for_existing_version(self, get, post):
-        get.return_value = response({"releases": [{"version": self.version, "sha1": "different"}]})
-        with self.assertRaisesRegex(ValueError, "already exists with a different ZIP"):
-            release.upload(self.archive, self.version)
-        post.assert_not_called()
+            def cold_strings(path):
+                contents = bundle.read(folder + path).decode("utf-8")
+                section = contents.split("[cold-chain]", 1)[1].split("\n[", 1)[0]
+                lines = [line.split("=", 1) for line in section.splitlines()
+                         if line.strip() and not line.startswith(";")]
+                self.assertEqual(len(lines), len({key for key, _ in lines}), path)
+                return {key: sorted(re.findall(r"__\d+__", value)) for key, value in lines}
 
-    @patch("requests.post")
-    @patch("requests.get")
-    def test_reject_older_version(self, get, post):
-        major = int(self.version.split(".")[0]) + 1
-        get.return_value = response({"releases": [{"version": f"{major}.0.0", "sha1": "different"}]})
-        with self.assertRaisesRegex(ValueError, "newer version"):
-            release.upload(self.archive, self.version)
-        post.assert_not_called()
-
-    @patch.dict(os.environ, {release.KEY_NAME: ""})
-    @patch("requests.post")
-    @patch("requests.get")
-    def test_missing_key_stops_upload(self, get, post):
-        get.return_value = response({"releases": []})
-        with self.assertRaisesRegex(ValueError, "Missing FACTORIO"):
-            release.upload(self.archive, self.version)
-        post.assert_not_called()
-
-    @patch.dict(os.environ, {release.KEY_NAME: "test-key"})
-    @patch("requests.post")
-    @patch("requests.get")
-    def test_upload_exact_artifact(self, get, post):
-        get.return_value = response({"releases": []})
-        url = "https://mods.factorio.com/upload/test"
-
-        def send(endpoint, **kwargs):
-            if endpoint.endswith("/init_upload"):
-                self.assertEqual(kwargs["headers"]["Authorization"], "Bearer test-key")
-                self.assertEqual(kwargs["files"]["mod"], (None, self.name))
-                return response({"upload_url": url})
-            self.assertEqual(endpoint, url)
-            self.assertNotIn("headers", kwargs)
-            filename, stream, content_type = kwargs["files"]["file"]
-            self.assertEqual(filename, self.archive.name)
-            self.assertEqual(content_type, "application/zip")
-            self.assertEqual(stream.read(), self.archive.read_bytes())
-            return response({"success": True})
-
-        post.side_effect = send
-        release.upload(self.archive, self.version)
-        self.assertEqual(post.call_count, 2)
-
-    @patch.dict(os.environ, {release.KEY_NAME: "test-key"})
-    @patch("requests.post")
-    @patch("requests.get")
-    def test_validate_upload_checks_permission_without_upload(self, get, post):
-        get.return_value = response({"releases": []})
-        post.return_value = response({"upload_url": "https://mods.factorio.com/upload/test"})
-
-        release.validate_upload(self.archive, self.version)
-
-        get.assert_called_once_with(f"{release.PORTAL}/api/mods/{self.name}", timeout=30)
-        post.assert_called_once_with(
-            f"{release.PORTAL}/api/v2/mods/releases/init_upload",
-            headers={"Authorization": "Bearer test-key"},
-            files={"mod": (None, self.name)},
-            timeout=30,
-            allow_redirects=False,
-        )
-
-    @patch.dict(os.environ, {release.KEY_NAME: ""})
-    @patch("requests.post")
-    @patch("requests.get")
-    def test_validate_upload_requires_key_when_new_upload_is_needed(self, get, post):
-        get.return_value = response({"releases": []})
-
-        with self.assertRaisesRegex(ValueError, "Missing FACTORIO_MOD_PORTAL_UPLOAD_API_KEY"):
-            release.validate_upload(self.archive, self.version)
-        post.assert_not_called()
-
-    @patch.dict(os.environ, {release.KEY_NAME: "test-key"})
-    @patch("requests.post")
-    @patch("requests.get")
-    def test_validate_upload_rejects_insufficient_permission(self, get, post):
-        get.return_value = response({"releases": []})
-        post.return_value = response({"error": "Forbidden"}, 403)
-
-        with self.assertRaisesRegex(ValueError, "Initialise upload failed.*Forbidden"):
-            release.validate_upload(self.archive, self.version)
-
-    @patch.dict(os.environ, {release.KEY_NAME: "test-key"})
-    @patch("requests.post")
-    @patch("requests.get")
-    def test_validate_upload_rejects_invalid_upload_url(self, get, post):
-        get.return_value = response({"releases": []})
-        post.return_value = response({"upload_url": "http://example.invalid/upload/test"})
-
-        with self.assertRaisesRegex(ValueError, "invalid upload URL"):
-            release.validate_upload(self.archive, self.version)
-
-    @patch.dict(os.environ, {release.KEY_NAME: "test-key"})
-    @patch("requests.post")
-    @patch("requests.get")
-    def test_validate_upload_hides_transport_details(self, get, post):
-        get.return_value = response({"releases": []})
-        post.side_effect = requests.Timeout("temporary upload URL and secret")
-
-        with self.assertRaisesRegex(ValueError, "^Mod Portal request failed"):
-            release.validate_upload(self.archive, self.version)
-
-    @patch.dict(os.environ, {release.KEY_NAME: ""})
-    @patch("requests.post")
-    @patch("requests.get")
-    def test_validate_upload_does_not_require_key_for_identical_published_release(self, get, post):
-        get.return_value = response({"releases": [{
-            "version": self.version,
-            "sha1": hashlib.sha1(self.archive.read_bytes()).hexdigest(),
-        }]})
-
-        release.validate_upload(self.archive, self.version)
-
-        post.assert_not_called()
-
-    @patch.dict(os.environ, {release.KEY_NAME: "test-key"})
-    @patch("requests.post")
-    @patch("requests.get")
-    def test_upload_error_stops_release(self, get, post):
-        get.return_value = response({"releases": []})
-        post.side_effect = [
-            response({"upload_url": "https://mods.factorio.com/upload/test"}),
-            response({"error": "InvalidModUpload"}, 400),
-        ]
-        with self.assertRaisesRegex(ValueError, "InvalidModUpload"):
-            release.upload(self.archive, self.version)
-
-    @patch.dict(os.environ, {release.KEY_NAME: "test-key"})
-    @patch("requests.post")
-    @patch("requests.get")
-    def test_transport_failure_does_not_print_upload_url(self, get, post):
-        get.return_value = response({"releases": []})
-        post.side_effect = [
-            response({"upload_url": "https://mods.factorio.com/upload/test"}),
-            requests.Timeout("temporary upload URL"),
-        ]
-        with self.assertRaisesRegex(ValueError, "^Mod Portal request failed"):
-            release.upload(self.archive, self.version)
+            english = cold_strings("locale/en/base.cfg")
+            required_keys = {
+                "refrigerated-variant", "freezing-variant", "refrigeration", "freezing",
+                "cooling-unit", "cooling-unit-description", "refrigeration-description",
+                "freezing-description", "freezing-warehouse", "freezing-unlock",
+                "temperature", "heating-required", "conditional-unlock", "conditional-recipe",
+                "loader-description",
+            }
+            self.assertTrue(required_keys <= english.keys())
+            for path in sorted((release.ROOT / "locale").glob("*/base.cfg")):
+                relative = path.relative_to(release.ROOT).as_posix()
+                with self.subTest(locale=relative):
+                    self.assertEqual(cold_strings(relative), english)
 
 
 if __name__ == "__main__":

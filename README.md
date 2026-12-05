@@ -187,7 +187,7 @@ Publish releases manually:
 
 4. Upload the generated `pyColdChainLogistics_<version>.zip` in `build/release/` to the [Factorio Mod Portal](https://mods.factorio.com/mod/pyColdChainLogistics/downloads).
 
-The build command also generates release notes for a manual GitHub release. It does not publish anything.
+The build command uses only Python's standard library and also generates release notes from `changelog.txt` for a manual GitHub release. It does not contact the Mod Portal or publish anything.
 
 ## Licence
 

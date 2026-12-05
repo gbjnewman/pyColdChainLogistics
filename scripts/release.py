@@ -1,22 +1,18 @@
 #!/usr/bin/env python3
-"""Prepare the Factorio release archive and optionally upload it to the Mod Portal."""
+"""Build and validate the Factorio release archive locally."""
 
 import argparse
 from datetime import date
 import hashlib
 import json
-import os
 from pathlib import Path
 import re
 import subprocess
-from urllib.parse import urlparse
 import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "build" / "release"
-PORTAL = "https://mods.factorio.com"
-KEY_NAME = "FACTORIO_MOD_PORTAL_UPLOAD_API_KEY"
 ROOT_FILES = {
     "info.json", "changelog.txt", "LICENSE.txt", "thumbnail.png",
     "settings.lua", "data.lua", "data-final-fixes.lua", "control.lua",
@@ -91,137 +87,14 @@ def prepare(root=ROOT, output=OUTPUT, expected_version=None):
     return archive
 
 
-def portal_response(response, step):
-    # Never print request headers or the temporary upload URL in an error.
-    try:
-        payload = response.json()
-    except ValueError:
-        raise ValueError(f"{step} returned invalid JSON (HTTP {response.status_code})") from None
-    if not 200 <= response.status_code < 300 or not isinstance(payload, dict) or payload.get("error"):
-        error = payload.get("error", "request failed") if isinstance(payload, dict) else "invalid response"
-        raise ValueError(f"{step} failed (HTTP {response.status_code}): {error}")
-    return payload
-
-
-def initialise_upload(name, key):
-    import requests
-
-    initial = portal_response(requests.post(
-        f"{PORTAL}/api/v2/mods/releases/init_upload",
-        headers={"Authorization": f"Bearer {key}"},
-        files={"mod": (None, name)}, timeout=30, allow_redirects=False,
-    ), "Initialise upload")
-    upload_url = initial.get("upload_url")
-    if not isinstance(upload_url, str):
-        raise ValueError("Mod Portal did not return an upload URL")
-    url = urlparse(upload_url)
-    if url.scheme != "https" or not url.hostname or url.username or url.password:
-        raise ValueError("Mod Portal returned an invalid upload URL")
-    return upload_url
-
-
-def release_archive(archive, expected_version=None):
-    # Verify the archive itself; publishing never rebuilds the preview package.
-    with zipfile.ZipFile(archive) as bundle:
-        if bundle.testzip() is not None:
-            raise ValueError("Corrupt release archive")
-        roots = {path.split("/")[0] for path in bundle.namelist()}
-        if len(roots) != 1:
-            raise ValueError("Release archive must contain exactly one mod directory")
-        folder = roots.pop()
-        info = json.loads(bundle.read(f"{folder}/info.json"))
-        changelog = bundle.read(f"{folder}/changelog.txt").decode("utf-8")
-    name, version, _ = release_info(info, changelog, expected_version)
-    if folder != f"{name}_{version}" or archive.name != f"{folder}.zip":
-        raise ValueError("Release archive name does not match info.json")
-    return name, version, hashlib.sha1(archive.read_bytes()).hexdigest()
-
-
-def prepare_upload(archive, expected_version=None):
-    import requests
-
-    name, version, digest = release_archive(archive, expected_version)
-    try:
-        releases = portal_response(
-            requests.get(f"{PORTAL}/api/mods/{name}", timeout=30),
-            "Mod Portal version check",
-        )["releases"]
-        for existing in releases:
-            if existing["version"] == version:
-                if existing.get("sha1") != digest:
-                    raise ValueError(
-                        f"Mod Portal version {version} already exists with a different ZIP"
-                    )
-                print(f"Mod Portal already has the identical {version} ZIP; skipping upload")
-                return name, version, None
-        if any(
-            tuple(map(int, existing["version"].split("."))) > tuple(map(int, version.split(".")))
-            for existing in releases
-        ):
-            raise ValueError(f"Mod Portal already has a newer version than {version}")
-
-        key = os.environ.get(KEY_NAME)
-        if not key:
-            raise ValueError(f"Missing {KEY_NAME}; create an Upload Mods API key first")
-        return name, version, initialise_upload(name, key)
-    except requests.RequestException:
-        raise ValueError("Mod Portal request failed; check the portal before retrying") from None
-
-
-def validate_upload(archive, expected_version=None):
-    # This performs the same portal/version/key checks as upload(), but
-    # deliberately discards the temporary URL without sending the ZIP.
-    _, version, upload_url = prepare_upload(archive, expected_version)
-    if upload_url is None:
-        print(f"PASS: Mod Portal already contains the identical {version} release; no upload needed.")
-    else:
-        print("PASS: Mod Portal upload credential and permission validated; no release file was uploaded.")
-
-
-def upload(archive, expected_version=None):
-    import requests
-
-    name, version, upload_url = prepare_upload(archive, expected_version)
-    if upload_url is None:
-        return
-
-    try:
-        with archive.open("rb") as file:
-            result = portal_response(requests.post(
-                upload_url,
-                files={"file": (archive.name, file, "application/zip")},
-                timeout=180,
-                allow_redirects=False,
-            ), "Upload release")
-        if result.get("success") is not True:
-            raise ValueError("Mod Portal did not confirm the upload")
-    except requests.RequestException:
-        raise ValueError("Mod Portal request failed; check the portal before retrying") from None
-    print(f"Mod Portal confirmed release {version}")
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     package = sub.add_parser("prepare", help="Build and validate a local ZIP; never publishes")
     package.add_argument("--version", help="Require this exact version in info.json")
-    preflight = sub.add_parser(
-        "validate-upload",
-        help="Check the Mod Portal release state and upload permission without uploading a release",
-    )
-    preflight.add_argument("archive", type=Path)
-    preflight.add_argument("--version", required=True)
-    publish = sub.add_parser("upload", help="Publish an existing ZIP to the Mod Portal")
-    publish.add_argument("archive", type=Path)
-    publish.add_argument("--version", required=True)
     args = parser.parse_args()
     try:
-        if args.command == "prepare":
-            prepare(expected_version=args.version)
-        elif args.command == "validate-upload":
-            validate_upload(args.archive, args.version)
-        else:
-            upload(args.archive, args.version)
+        prepare(expected_version=args.version)
     except (ValueError, KeyError, OSError, zipfile.BadZipFile, subprocess.CalledProcessError) as error:
         parser.exit(1, f"Release failed: {error}\n")
 
