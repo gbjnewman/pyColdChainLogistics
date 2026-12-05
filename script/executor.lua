@@ -78,13 +78,13 @@ end
 
 ---- Prototype cache ----
 
-local spoilable = {}   -- name -> boolean, for the probes' contents filter
+local preservable = {} -- item name -> whether preservation may extend its spoil tick
 local bay_bonus = {}   -- bay prototype -> quality name -> slots it grants
 
 function executor.init_cache()
     stack_handles = {}
     inv_handles = {}
-    spoilable = {}
+    preservable = {}
     bay_bonus = {}
     local worst_quality = 1
     local ok = pcall(function()
@@ -95,19 +95,41 @@ function executor.init_cache()
     end)
     if not ok then worst_quality = 1 end
 
-    -- The shortest spoil life in this game, quality-adjusted: the number the
-    -- config derives the discovery guarantee from. nil when nothing spoils.
+    -- The shortest eligible spoil life, quality-adjusted: the number the
+    -- config derives the discovery guarantee from. nil when nothing eligible spoils.
     local min_spoil
-    for _, proto in pairs(prototypes.item) do
+    for name, proto in pairs(prototypes.item) do
         local ticks = proto.get_spoil_ticks()
-        if ticks > 0 and (not min_spoil or ticks < min_spoil) then
-            min_spoil = ticks
+        if ticks > 0 then
+            local subgroup = proto.subgroup
+            local can_preserve = not (subgroup and subgroup.name == "py-nuclear")
+            preservable[name] = can_preserve
+            if can_preserve and (not min_spoil or ticks < min_spoil) then
+                min_spoil = ticks
+            end
         end
     end
     if min_spoil and worst_quality < 1 then
         min_spoil = floor(min_spoil * worst_quality)
     end
     config.set_min_spoil(min_spoil)
+end
+
+--- Whether an item is eligible for preservation.
+-- Pyanodons uses spoilage for nuclear decay as well as biological degradation;
+-- items in its py-nuclear subgroup must keep their natural decay rate.
+-- Spoilable prototypes are cached at load. The platform probe also sees
+-- ordinary items, so it lazily caches those negative results when encountered.
+local function item_is_preservable(name)
+    local can_preserve = preservable[name]
+    if can_preserve == nil then
+        local proto = prototypes.item[name]
+        local subgroup = proto and proto.subgroup
+        can_preserve = proto ~= nil and proto.get_spoil_ticks() > 0
+            and not (subgroup and subgroup.name == "py-nuclear")
+        preservable[name] = can_preserve
+    end
+    return can_preserve
 end
 
 ---- Preserving stacks ----
@@ -189,7 +211,7 @@ local function walk(inv, stacks, from, to, recover, tick, cap,
 
         if stack.valid_for_read then
             local spoils_at = stack.spoil_tick
-            if spoils_at > 0 then
+            if spoils_at > 0 and item_is_preservable(stack.name) then
                 local previous = slot_state and slot_state[i]
                 local unchanged = not slot_state or
                     (slot_state_ready and previous
@@ -687,7 +709,7 @@ local function process_inserter(entry, tick)
 
     if held and held.valid_for_read then
         local spoil_tick = held.spoil_tick
-        if spoil_tick > 0 then
+        if spoil_tick > 0 and item_is_preservable(held.name) then
             spoils_at = spoil_tick
             local previous = entry.stack_state
             unchanged = entry.stack_state_ready and previous
@@ -755,7 +777,7 @@ local function process_loader(entry, tick)
         for index = 1, count do
             local stack = line[index]
             local spoils_at = stack.valid_for_read and stack.spoil_tick or 0
-            if spoils_at > 0 then
+            if spoils_at > 0 and item_is_preservable(stack.name) then
                 local position = line.get_item_position(index)
                 local quality = stack.quality.name
                 local state = previous[index]
@@ -912,7 +934,7 @@ local function check_probe(probe, tick)
     if probe.surface then
         -- The platform hub: plates and ore churn through it constantly, so a
         -- raw count would fire every window. One get_contents call instead,
-        -- summing only names that can spoil.
+        -- summing only names eligible for preservation.
         local target = scheduler.entry_for(scheduler.platform_key(probe.surface))
         if not target then return false end
         local inv = contents_of(target)
@@ -922,12 +944,9 @@ local function check_probe(probe, tick)
             for i = 1, #contents do
                 local item = contents[i]
                 local name = item.name
-                local can_spoil = spoilable[name]
-                if can_spoil == nil then
-                    can_spoil = prototypes.item[name].get_spoil_ticks() > 0
-                    spoilable[name] = can_spoil
+                if item_is_preservable(name) then
+                    count = count + item.count
                 end
-                if can_spoil then count = count + item.count end
             end
         end
         if count and probe.baseline and count > probe.baseline then
