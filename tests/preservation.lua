@@ -1136,6 +1136,39 @@ describe("preservation runtime", function()
         end)
     end)
 
+    test("probe pacing stays within the speed-adjusted slot budget", function()
+        local previous_speed = game.speed
+        local previous_probes = storage.probes
+        local previous_window = config.reaction_window
+        local ok, err = pcall(function()
+            game.speed = 8
+            config.reaction_window = config.PERIOD_MIN
+            storage.probes = {}
+
+            local probe_count = math.ceil(config.SLOT_BUDGET * 5)
+            for i = 1, probe_count do
+                storage.probes[i] = false
+            end
+
+            local budget = config.SLOT_BUDGET / game.speed
+            local window = scheduler.probe_window()
+            local probe_cost = #storage.probes / window
+            assert(probe_cost <= budget * 0.25 + 1e-9,
+                "Probe work exceeded one quarter of the speed-adjusted slot budget")
+            assert(budget - probe_cost > 0,
+                "Probe work exhausted the speed-adjusted slot budget")
+
+            local period = scheduler.global_period()
+            assert(period == period and period >= config.PERIOD_MIN and period <= config.PERIOD_MAX,
+                "The scheduler produced an invalid refresh period at accelerated game speed")
+        end)
+
+        game.speed = previous_speed
+        config.reaction_window = previous_window
+        storage.probes = previous_probes
+        assert(ok, err)
+    end)
+
     test("scheduler workload stays bounded with 50 refrigerators and 10 powered warehouses", function()
         local unit_numbers = {}
         local expected_slots = 0

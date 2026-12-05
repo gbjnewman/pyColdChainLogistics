@@ -147,17 +147,17 @@ def first_changelog_version(changelog):
     return match.group(1) if match else None
 
 
-def detect_release_state(current, published, changelog, tag_exists, resume_completed=False):
+def detect_release_state(current, published, changelog, tag_exists, pending_merged_release=False):
     if first_changelog_version(changelog) != current:
         return None
 
     current_parts = version_parts(current)
     published_parts = version_parts(published)
 
-    if resume_completed and tag_exists and current_parts == published_parts:
-        return "already-published"
+    if current_parts < published_parts:
+        return None
 
-    if current_parts > published_parts or not tag_exists:
+    if current_parts > published_parts or not tag_exists or pending_merged_release:
         return "pending"
 
     return None
@@ -206,9 +206,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("bump", choices=("patch", "minor", "major"))
     parser.add_argument(
-        "--resume-completed",
+        "--pending-merged-release",
         action="store_true",
-        help="treat a completed release as a successful workflow retry",
+        help="resume a release already merged to main but not fully published",
     )
     args = parser.parse_args()
     try:
@@ -222,7 +222,7 @@ def main():
             published,
             changelog,
             tag_exists,
-            resume_completed=args.resume_completed,
+            pending_merged_release=args.pending_merged_release,
         )
         if state:
             version = current

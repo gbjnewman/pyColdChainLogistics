@@ -161,6 +161,17 @@ end
 
 ---- Scheduling ----
 
+-- The slot budget is expressed in normal-speed ticks. At accelerated game
+-- speed each map tick represents less real time, so both inventory walks and
+-- probes must share the same reduced per-tick budget.
+local function slot_budget_per_tick()
+    local budget = config.SLOT_BUDGET
+    if game.speed > 1 then
+        budget = budget / game.speed
+    end
+    return budget
+end
+
 --- How long a full pass should take at this workload.
 --
 -- Three regimes joined smoothly: pinned at PERIOD_MIN while the cost is
@@ -178,9 +189,7 @@ end
 -- tick; guarded at 1 so slow motion does not shorten the period and waste CPU.
 function scheduler.global_period()
     local work = storage.total_work
-    local speed = game.speed
-    local slot_budget = config.SLOT_BUDGET
-    local budget = speed > 1 and slot_budget / speed or slot_budget
+    local budget = slot_budget_per_tick()
 
     -- Probes spend a fixed share of the budget (capped at a quarter by
     -- probe_window); the walks adapt their period to what remains, so adding
@@ -254,12 +263,12 @@ end
 
 --- How often each probe asks its one cheap question. The user's reaction
 -- window, widened so that all probes together never spend more than a quarter
--- of the slot budget - the closed loop that keeps ten thousand containers
--- from starving the walks that do the real preserving.
+-- of the speed-adjusted slot budget - the closed loop that keeps ten thousand
+-- containers from starving the walks that do the real preserving.
 function scheduler.probe_window()
     local window = config.reaction_window
     local probes = storage.probes
-    local by_budget = (probes and #probes or 0) / (0.25 * config.SLOT_BUDGET)
+    local by_budget = (probes and #probes or 0) / (0.25 * slot_budget_per_tick())
     if by_budget > window then window = by_budget end
     return math.ceil(window)
 end

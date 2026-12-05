@@ -80,10 +80,11 @@ jobs:
           echo "PASS: merged release ZIP matches the tested candidate ($sha256)."
 
       - name: Store the verified release ZIP and notes
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: mod-release-${{ steps.package.outputs.version }}
           path: build/release/
+          overwrite: true
           if-no-files-found: error
 
   publish:
@@ -136,15 +137,10 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8.0.1
         with:
           name: mod-release-${{ needs.package.outputs.version }}
           path: build/release/
-
-      - name: Upload the exact tested ZIP to Factorio
-        env:
-          FACTORIO_MOD_PORTAL_UPLOAD_API_KEY: ${{ secrets.FACTORIO_MOD_PORTAL_UPLOAD_API_KEY }}
-        run: python scripts/release.py upload "build/release/pyColdChainLogistics_$VERSION.zip" --version "$VERSION"
 
       - name: Create or verify the matching GitHub Release
         run: |
@@ -153,23 +149,33 @@ jobs:
           archive="build/release/pyColdChainLogistics_$VERSION.zip"
           expected_digest="sha256:$(sha256sum "$archive" | awk '{print $1}')"
 
+          existing_tag=$(git ls-remote --tags origin "refs/tags/$tag" | awk 'NR == 1 {print $1}')
           if gh release view "$tag" --json assets > "$RUNNER_TEMP/release.json" 2>/dev/null; then
-            asset_digest=$(jq -r --arg name "$(basename "$archive")" '[.assets[] | select(.name == $name)][0].digest // empty' "$RUNNER_TEMP/release.json")
-            if [ -z "$asset_digest" ]; then
-              gh release upload "$tag" "$archive"
-            elif [ "$asset_digest" != "$expected_digest" ]; then
-              echo "::error::The existing GitHub Release has different or unverifiable ZIP contents."
+            if [ -z "$existing_tag" ]; then
+              echo "::error::An existing GitHub Release has no matching Git tag."
               exit 1
             fi
-          else
-            existing_tag=$(git ls-remote --tags origin "refs/tags/$tag" | awk 'NR == 1 {print $1}')
-            if [ -n "$existing_tag" ]; then
-              git fetch origin "refs/tags/$tag:refs/tags/$tag"
-              tag_commit=$(git rev-parse "$tag^{commit}")
-              if [ "$tag_commit" != "$RELEASE_COMMIT_SHA" ]; then
-                echo "::error::Existing Git tag $tag points to a different commit."
+            git fetch origin "refs/tags/$tag:refs/tags/$tag"
+            tag_commit=$(git rev-parse "$tag^{commit}")
+            if [ "$tag_commit" != "$RELEASE_COMMIT_SHA" ]; then
+              echo "::error::Existing Git tag $tag points to a different commit."
+              exit 1
+            fi
+            asset_json=$(jq -c --arg name "$(basename "$archive")" '[.assets[] | select(.name == $name)][0] // empty' "$RUNNER_TEMP/release.json")
+            if [ -z "$asset_json" ]; then
+              gh release upload "$tag" "$archive"
+            else
+              asset_digest=$(jq -r '.digest // empty' <<< "$asset_json")
+              if [ -z "$asset_digest" ]; then
+                echo "::error::The existing GitHub Release ZIP has no verifiable digest; refusing to replace it."
+                exit 1
+              elif [ "$asset_digest" != "$expected_digest" ]; then
+                echo "::error::The existing GitHub Release has different ZIP contents."
                 exit 1
               fi
+            fi
+          else
+            if [ -n "$existing_tag" ]; then
               gh release create "$tag" "$archive" --verify-tag --title "$tag" --notes-file build/release/release-notes.md
             else
               gh release create "$tag" "$archive" --target "$RELEASE_COMMIT_SHA" --title "$tag" --notes-file build/release/release-notes.md
@@ -189,4 +195,12 @@ jobs:
             echo "::error::GitHub Release ZIP checksum verification failed."
             exit 1
           fi
-          echo "PASS: Factorio and GitHub contain the same verified $VERSION ZIP."
+          echo "PASS: GitHub Release contains the verified $VERSION ZIP."
+
+      - name: Upload the exact tested ZIP to Factorio
+        env:
+          FACTORIO_MOD_PORTAL_UPLOAD_API_KEY: ${{ secrets.FACTORIO_MOD_PORTAL_UPLOAD_API_KEY }}
+        run: |
+          set -euo pipefail
+          python scripts/release.py upload "build/release/pyColdChainLogistics_$VERSION.zip" --version "$VERSION"
+          echo "PASS: Factorio Mod Portal accepted version $VERSION."

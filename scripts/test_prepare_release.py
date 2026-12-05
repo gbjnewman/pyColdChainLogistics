@@ -68,7 +68,7 @@ class PrepareReleaseTests(unittest.TestCase):
             "pending",
         )
 
-    def test_completed_release_retry_does_not_start_another_release(self):
+    def test_pending_release_resumes_after_portal_upload_and_github_tag(self):
         changelog = f"{SEPARATOR}\nVersion: 1.2.4\nDate: 2026-11-29\n"
         self.assertEqual(
             detect_release_state(
@@ -76,9 +76,30 @@ class PrepareReleaseTests(unittest.TestCase):
                 "1.2.4",
                 changelog,
                 tag_exists=True,
-                resume_completed=True,
+                pending_merged_release=True,
             ),
-            "already-published",
+            "pending",
+        )
+
+    def test_retry_before_merge_does_not_mistake_previous_release_for_completed(self):
+        self.assertIsNone(
+            detect_release_state(
+                PREVIOUS,
+                PREVIOUS,
+                OLD_CHANGELOG,
+                tag_exists=True,
+            ),
+        )
+
+    def test_portal_ahead_is_not_resumed_as_a_pending_release(self):
+        self.assertIsNone(
+            detect_release_state(
+                PREVIOUS,
+                "1.2.4",
+                OLD_CHANGELOG,
+                tag_exists=True,
+                pending_merged_release=True,
+            ),
         )
 
     def test_mismatched_changelog_is_not_treated_as_a_pending_release(self):

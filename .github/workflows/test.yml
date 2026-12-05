@@ -193,13 +193,14 @@ jobs:
 
       - name: Upload Factorio logs and test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: factorio-test-results
           path: |
             factorio-test-data-dir/
             factorio-test-no-space-age-data-dir/
             factorio-test-pyindustry-data-dir/
+          overwrite: true
           if-no-files-found: warn
 
   py:
@@ -296,11 +297,12 @@ jobs:
         run: bash scripts/test_release_upgrade.sh "$PWD/factorio-test-$PY_CONFIG-data-dir"
       - name: Upload Py reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: factorio-test-${{ matrix.config }}-results
           path: |
             factorio-test-${{ matrix.config }}-data-dir/*.log
             factorio-test-${{ matrix.config }}-data-dir/progression-report.txt
             factorio-test-${{ matrix.config }}-data-dir/decay-report.txt
+          overwrite: true
           if-no-files-found: warn
