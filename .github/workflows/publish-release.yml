@@ -396,12 +396,34 @@ jobs:
           if [[ "$RELEASE_STATE" == "pending" ]]; then
             MERGE_SHA="$(gh pr view "$PR_NUMBER" --json mergeCommit --jq '.mergeCommit.oid')"
           else
-            PR_DATA="$(gh pr view "$PR_NUMBER" --json state,headRefName,baseRefName,headRefOid)"
-            if [[ "$(jq -r '.state' <<< "$PR_DATA")" != OPEN ||
-                  "$(jq -r '.headRefName' <<< "$PR_DATA")" != "$RELEASE_BRANCH" ||
-                  "$(jq -r '.baseRefName' <<< "$PR_DATA")" != main ||
-                  "$(jq -r '.headRefOid' <<< "$PR_DATA")" != "$RELEASE_SHA" ]]; then
-              echo "::error::The release PR does not match the tested candidate."
+            merge_state=""
+            for attempt in $(seq 1 60); do
+              PR_DATA="$(gh pr view "$PR_NUMBER" --json state,headRefName,baseRefName,headRefOid,mergeStateStatus)"
+              if [[ "$(jq -r '.state' <<< "$PR_DATA")" != OPEN ||
+                    "$(jq -r '.headRefName' <<< "$PR_DATA")" != "$RELEASE_BRANCH" ||
+                    "$(jq -r '.baseRefName' <<< "$PR_DATA")" != main ||
+                    "$(jq -r '.headRefOid' <<< "$PR_DATA")" != "$RELEASE_SHA" ]]; then
+                echo "::error::The release PR no longer matches the tested candidate."
+                exit 1
+              fi
+
+              merge_state="$(jq -r '.mergeStateStatus' <<< "$PR_DATA")"
+              if [[ "$merge_state" == "CLEAN" || "$merge_state" == "HAS_HOOKS" ]]; then
+                echo "GitHub reports the release PR as mergeable ($merge_state)."
+                break
+              fi
+              if [[ "$merge_state" == "BEHIND" || "$merge_state" == "DIRTY" || "$merge_state" == "DRAFT" ]]; then
+                echo "::error::The release PR cannot be merged: $merge_state."
+                gh pr view "$PR_NUMBER" --json mergeStateStatus,statusCheckRollup
+                exit 1
+              fi
+              echo "Waiting for GitHub to recognise the passing required status ($merge_state; $attempt/60)."
+              sleep 10
+            done
+
+            if [[ "$merge_state" != "CLEAN" && "$merge_state" != "HAS_HOOKS" ]]; then
+              echo "::error::Timed out waiting for GitHub to mark the release PR mergeable (last state: $merge_state)."
+              gh pr view "$PR_NUMBER" --json mergeStateStatus,statusCheckRollup
               exit 1
             fi
 
@@ -431,7 +453,6 @@ jobs:
 
           echo "sha=$MERGE_SHA" >> "$GITHUB_OUTPUT"
           echo "PASS: tested release tree is on protected main ($MERGE_SHA)." >> "$GITHUB_STEP_SUMMARY"
-
   publish:
     name: Publish the verified release
     needs: prepare_validate_merge
