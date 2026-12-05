@@ -161,6 +161,17 @@ end
 
 ---- Scheduling ----
 
+-- The slot budget is expressed in normal-speed ticks. At accelerated game
+-- speed each map tick represents less real time, so both inventory walks and
+-- probes must share the same reduced per-tick budget.
+local function slot_budget_per_tick()
+    local budget = config.SLOT_BUDGET
+    if game.speed > 1 then
+        budget = budget / game.speed
+    end
+    return budget
+end
+
 --- How long a full pass should take at this workload.
 --
 -- Three regimes joined smoothly: pinned at PERIOD_MIN while the cost is
@@ -249,17 +260,6 @@ end
 -- The probe ring itself lives in the executor (it is all inventory
 -- crossings); only its pacing arithmetic belongs here, next to the budget
 -- it is charged against.
-
--- The slot budget is expressed in normal-speed ticks. At accelerated game
--- speed each map tick represents less real time, so both inventory walks and
--- probes must share the same reduced per-tick budget.
-local function slot_budget_per_tick()
-    local budget = config.SLOT_BUDGET
-    if game.speed > 1 then
-        budget = budget / game.speed
-    end
-    return budget
-end
 
 --- How often each probe asks its one cheap question. The user's reaction
 -- window, widened so that all probes together never spend more than a quarter
