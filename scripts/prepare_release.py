@@ -115,13 +115,22 @@ def changelog_item(subject):
 
 def changes_since(root, baseline):
     changes = {category: [] for category in CATEGORIES}
-    for line in git(root, "log", "--first-parent", "--reverse", "--format=%H%x00%s",
-                    f"{baseline}..HEAD").splitlines():
-        commit, subject = line.split("\0", 1)
-        if runtime_change(root, commit):
-            category, item = changelog_item(subject)
-            if item not in changes[category]:
-                changes[category].append(item)
+    commits = git(root, "log", "--first-parent", "--reverse", "--format=%H",
+                  f"{baseline}..HEAD").splitlines()
+    for commit in commits:
+        if not runtime_change(root, commit):
+            continue
+        message = git(root, "show", "-s", "--format=%B", commit)
+        lines = message.splitlines()
+        subject = lines[0].strip() if lines else ""
+        # GitHub merge commits put the pull request's actual title in the
+        # first body line. Use it instead of the generated "Merge pull request"
+        # subject so release notes remain player-facing with either merge style.
+        if re.match(r"^Merge pull request #\d+ from \S+", subject):
+            subject = next((line.strip() for line in lines[1:] if line.strip()), subject)
+        category, item = changelog_item(subject)
+        if item not in changes[category]:
+            changes[category].append(item)
     return changes
 
 
