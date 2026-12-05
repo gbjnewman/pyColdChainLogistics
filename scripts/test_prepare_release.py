@@ -121,6 +121,25 @@ class PrepareReleaseTests(unittest.TestCase):
         self.assertNotIn("Document testing", generated)
         self.assertNotIn("Expand test coverage", generated)
 
+    def test_changelog_uses_pull_request_title_from_merge_commit(self):
+        self.git("switch", "-c", "feature")
+        self.write("script/executor.lua", "-- exclude nuclear decay from preservation\n")
+        self.commit("Exclude Py nuclear subgroup items from preservation")
+        self.git("switch", "main")
+        self.git(
+            "merge", "--no-ff", "feature",
+            "-m", "Merge pull request #34 from owner/feature",
+            "-m", "Exclude Py nuclear subgroup items from preservation",
+        )
+
+        prepare_next(self.root, "patch", PREVIOUS, DATE)
+        changelog = (self.root / "changelog.txt").read_text()
+        self.assertIn(
+            "Changes:\n    - Exclude Py nuclear subgroup items from preservation.",
+            changelog,
+        )
+        self.assertNotIn("Merge pull request", changelog)
+
     def test_pending_release_is_preserved(self):
         before = [(self.root / path).read_bytes() for path in ("info.json", "changelog.txt")]
         self.assertEqual(prepare_next(self.root, "major", "1.2.2", DATE), PREVIOUS)
