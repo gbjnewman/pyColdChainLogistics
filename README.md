@@ -124,12 +124,12 @@ factorio-test run --factorio-path "%USERPROFILE%\factorio-dev\bin\x64\factorio.e
 
 The first run may need to download Factorio Test from the Mod Portal. If it is not already installed or cached, provide your Factorio account username and account token through the **FACTORIO_USERNAME** and **FACTORIO_TOKEN** environment variables. The account token is not the Mod Portal edit API key.
 
-The **Factorio Tests** GitHub Actions workflow runs on pushes, pull requests, and manual dispatch. To let it download the test framework, add these two repository secrets under **Settings → Secrets and variables → Actions**:
+The **Factorio Tests** workflow runs on pushes to `main`, pull requests targeting `main`, and manual dispatch. **AAI Loader Compatibility** runs on pull requests targeting `main` and manual dispatch. To let it download the test framework, add these two repository secrets under **Settings → Secrets and variables → Actions**:
 
 - **FACTORIO_USERNAME** — your Factorio account username.
 - **FACTORIO_TOKEN** — your Factorio account token from [factorio.com/profile](https://factorio.com/profile).
 
-These are download credentials only. They are separate from **FACTORIO_MOD_PORTAL_EDIT_API_KEY**, which is used by the Mod Portal information workflow. Each workflow run also publishes a summary with the counts and individual results of the tests. Test logs and the JSON test report are uploaded as a workflow artifact.
+These are download credentials only. They are separate from **FACTORIO_MOD_PORTAL_EDIT_API_KEY**, which is used by the Mod Portal information workflow. CI requires complete test reports with no skipped or unfinished tests. The workflows retain test results, diagnostic logs and benchmark reports, not downloaded mods or generated saves.
 
 All five configurations create saves using the actual 1.0.2, 1.1.0 and 1.2.0 sources, upgrade to the candidate and reload. The 1.2.0 fixture checks that previously earned Mk research and ordinary recipe unlocks grant new storage recipes without granting unearned tiers or losing equipment/requests. These tests assert legacy identities, configured rates, inventory contents, spoil ticks, quality, requests, trains, blueprints, charge and earned research. A new partially cooled freezer is included in the reload. Full Py and PyHardMode also run actual native cooling, outage and recovery cycles. The Space Age benchmark compares the tagged 1.1.0 scheduler and current scheduler using identical fully loaded 50/10 and 200/40 refrigerator/warehouse workloads, plus matched new-freezer workloads at both sizes and equal equipment counts for each new tier. Logs and artifacts report actual slot work per tick, queue size, refresh latency, native scheduler and power-pass profiler time, and one thermal state per freezer.
 
