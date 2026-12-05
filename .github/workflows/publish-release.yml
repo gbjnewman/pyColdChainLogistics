@@ -139,16 +139,6 @@ jobs:
           echo "sha=$RELEASE_SHA" >> "$GITHUB_OUTPUT"
           echo "Release candidate: $RELEASE_VERSION ($RELEASE_SHA)" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Dispatch Factorio and AAI tests on the exact candidate
-        if: steps.release.outputs.state != 'already-published'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_REF: ${{ steps.branch.outputs.ref }}
-        run: |
-          set -euo pipefail
-          gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/test.yml/dispatches" -f ref="$RELEASE_REF"
-          gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/aai-compatibility.yml/dispatches" -f ref="$RELEASE_REF"
-
       - name: Build and audit the candidate ZIP
         id: package
         if: steps.release.outputs.state != 'already-published'
@@ -164,28 +154,111 @@ jobs:
           echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
           echo "PASS: candidate ZIP built and audited ($sha256)." >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Wait for Factorio and AAI tests on the exact candidate
+      - name: Create or recover the release pull request
+        id: pull_request
+        if: steps.release.outputs.state != 'already-published'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_PR_TOKEN: ${{ secrets.RELEASE_PR_TOKEN }}
+          RELEASE_STATE: ${{ steps.release.outputs.state }}
+          RELEASE_BRANCH: ${{ steps.branch.outputs.ref }}
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+          RELEASE_SHA: ${{ steps.branch.outputs.sha }}
+        run: |
+          set -euo pipefail
+
+          if [[ -z "$RELEASE_PR_TOKEN" ]]; then
+            echo "::error::Add the RELEASE_PR_TOKEN repository secret. Use a fine-grained token restricted to this repository with Contents: read and Pull requests: read/write. It is used only to create or reopen the release PR so GitHub will run its required pull_request checks."
+            exit 1
+          fi
+
+          if [[ "$RELEASE_STATE" == "pending" ]]; then
+            PR_NUMBER="$(GH_TOKEN="$RELEASE_PR_TOKEN" gh pr list --state merged --head "$RELEASE_BRANCH" --base main --json number --jq '.[0].number // empty')"
+            if [[ -z "$PR_NUMBER" ]]; then
+              echo "::error::The pending release has no merged release PR."
+              exit 1
+            fi
+            PR_DATA="$(GH_TOKEN="$RELEASE_PR_TOKEN" gh pr view "$PR_NUMBER" --json state,headRefName,baseRefName,headRefOid,mergedAt)"
+            if [[ "$(jq -r '.headRefName' <<< "$PR_DATA")" != "$RELEASE_BRANCH" ||
+                  "$(jq -r '.baseRefName' <<< "$PR_DATA")" != main ||
+                  "$(jq -r '.headRefOid' <<< "$PR_DATA")" != "$RELEASE_SHA" ||
+                  "$(jq -r '.mergedAt // empty' <<< "$PR_DATA")" == "" ]]; then
+              echo "::error::The merged release PR does not match the pending candidate."
+              exit 1
+            fi
+            MIN_RUN_TIME=""
+          else
+            PR_NUMBER="$(GH_TOKEN="$RELEASE_PR_TOKEN" gh pr list --state all --head "$RELEASE_BRANCH" --base main --json number --jq '.[0].number // empty')"
+            if [[ -z "$PR_NUMBER" ]]; then
+              MIN_RUN_TIME="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+              PR_URL="$(GH_TOKEN="$RELEASE_PR_TOKEN" gh pr create \
+                --base main \
+                --head "$RELEASE_BRANCH" \
+                --title "Release v$RELEASE_VERSION [mod-portal-release]" \
+                --body "Automated release of version $RELEASE_VERSION. The candidate ZIP has been built and audited. Required pull-request checks must pass before this release is merged.")"
+              PR_NUMBER="${PR_URL##*/}"
+            else
+              PR_DATA="$(GH_TOKEN="$RELEASE_PR_TOKEN" gh pr view "$PR_NUMBER" --json state,headRefName,baseRefName,headRefOid,mergedAt)"
+              if [[ "$(jq -r '.headRefName' <<< "$PR_DATA")" != "$RELEASE_BRANCH" ||
+                    "$(jq -r '.baseRefName' <<< "$PR_DATA")" != main ||
+                    "$(jq -r '.headRefOid' <<< "$PR_DATA")" != "$RELEASE_SHA" ||
+                    "$(jq -r '.mergedAt // empty' <<< "$PR_DATA")" != "" ]]; then
+                echo "::error::The existing release PR does not match the tested candidate."
+                exit 1
+              fi
+
+              PR_STATE="$(jq -r '.state' <<< "$PR_DATA")"
+              if [[ "$PR_STATE" != OPEN ]]; then
+                MIN_RUN_TIME="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+                GH_TOKEN="$RELEASE_PR_TOKEN" gh pr reopen "$PR_NUMBER"
+              else
+                TEST_RUNS="$(gh run list --workflow test.yml --branch "$RELEASE_BRANCH" --event pull_request --limit 20 --json headSha,event,status,conclusion)"
+                AAI_RUNS="$(gh run list --workflow aai-compatibility.yml --branch "$RELEASE_BRANCH" --event pull_request --limit 20 --json headSha,event,status,conclusion)"
+                HAS_TEST_RUN="$(jq -r --arg sha "$RELEASE_SHA" '([.[] | select(.headSha == $sha and .event == "pull_request")][0] // {}) as $r | ($r.status != null and ($r.status != "completed" or $r.conclusion == "success"))' <<< "$TEST_RUNS")"
+                HAS_AAI_RUN="$(jq -r --arg sha "$RELEASE_SHA" '([.[] | select(.headSha == $sha and .event == "pull_request")][0] // {}) as $r | ($r.status != null and ($r.status != "completed" or $r.conclusion == "success"))' <<< "$AAI_RUNS")"
+                if [[ "$HAS_TEST_RUN" != true || "$HAS_AAI_RUN" != true ]]; then
+                  MIN_RUN_TIME="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+                  GH_TOKEN="$RELEASE_PR_TOKEN" gh pr close "$PR_NUMBER"
+                  GH_TOKEN="$RELEASE_PR_TOKEN" gh pr reopen "$PR_NUMBER"
+                else
+                  MIN_RUN_TIME=""
+                fi
+              fi
+            fi
+          fi
+
+          echo "number=$PR_NUMBER" >> "$GITHUB_OUTPUT"
+          echo "min_run_time=$MIN_RUN_TIME" >> "$GITHUB_OUTPUT"
+          echo "Release PR #$PR_NUMBER is ready for pull-request validation." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Wait for Factorio and AAI pull-request checks on the exact candidate
         id: tests
         if: steps.release.outputs.state != 'already-published'
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_REF: ${{ steps.branch.outputs.ref }}
           RELEASE_SHA: ${{ steps.branch.outputs.sha }}
+          MIN_RUN_TIME: ${{ steps.pull_request.outputs.min_run_time }}
         run: |
           set -euo pipefail
 
           wait_for_run() {
             workflow="$1"
             for attempt in $(seq 1 90); do
-              runs="$(gh run list --workflow "$workflow" --branch "$RELEASE_REF" --event workflow_dispatch --limit 20 --json databaseId,headSha,status,conclusion,url)"
-              run_id="$(jq -r --arg sha "$RELEASE_SHA" '[.[] | select(.headSha == $sha)][0].databaseId // empty' <<< "$runs")"
+              runs="$(gh run list --workflow "$workflow" --branch "$RELEASE_REF" --event pull_request --limit 20 --json databaseId,headSha,event,createdAt,status,conclusion,url)"
+              run_id="$(jq -r --arg sha "$RELEASE_SHA" --arg since "$MIN_RUN_TIME" '[.[] | select(.headSha == $sha and .event == "pull_request" and ($since == "" or .createdAt >= $since))][0].databaseId // empty' <<< "$runs")"
               if [[ -n "$run_id" ]]; then
-                run="$(gh run view "$run_id" --json status,conclusion,url)"
+                run="$(gh run view "$run_id" --json status,conclusion,url,event,headSha)"
                 status="$(jq -r '.status' <<< "$run")"
                 conclusion="$(jq -r '.conclusion // empty' <<< "$run")"
                 if [[ "$status" == completed ]]; then
                   if [[ "$conclusion" != success ]]; then
-                    echo "::error::$workflow failed: $(jq -r '.url' <<< "$run")"
+                    echo "::error::$workflow failed on the release PR: $(jq -r '.url' <<< "$run")"
+                    return 1
+                  fi
+                  if [[ "$(jq -r '.headSha' <<< "$run")" != "$RELEASE_SHA" ||
+                        "$(jq -r '.event' <<< "$run")" != pull_request ]]; then
+                    echo "::error::$workflow did not validate the exact release PR commit."
                     return 1
                   fi
                   echo "$run_id"
@@ -194,7 +267,7 @@ jobs:
               fi
               sleep 10
             done
-            echo "::error::Timed out waiting for $workflow on $RELEASE_SHA."
+            echo "::error::Timed out waiting for the $workflow pull-request check on $RELEASE_SHA."
             return 1
           }
 
@@ -202,7 +275,7 @@ jobs:
           aai_run_id="$(wait_for_run aai-compatibility.yml)"
           echo "test_run_id=$test_run_id" >> "$GITHUB_OUTPUT"
           echo "aai_run_id=$aai_run_id" >> "$GITHUB_OUTPUT"
-          echo "PASS: Factorio regression and AAI compatibility tests passed."
+          echo "PASS: Factorio regression and AAI compatibility pull-request checks passed."
 
       - name: Merge the tested release into protected main
         id: merge
@@ -213,29 +286,14 @@ jobs:
           RELEASE_BRANCH: ${{ steps.release.outputs.branch }}
           RELEASE_VERSION: ${{ steps.release.outputs.version }}
           RELEASE_SHA: ${{ steps.branch.outputs.sha }}
+          PR_NUMBER: ${{ steps.pull_request.outputs.number }}
         run: |
           set -euo pipefail
           git fetch origin main
 
           if [[ "$RELEASE_STATE" == "pending" ]]; then
-            PR_NUMBER="$(gh pr list --state merged --head "$RELEASE_BRANCH" --base main --json number --jq '.[0].number // empty')"
-            if [[ -n "$PR_NUMBER" ]]; then
-              MERGE_SHA="$(gh pr view "$PR_NUMBER" --json mergeCommit --jq '.mergeCommit.oid')"
-            else
-              echo "::error::The pending release has no merged PR."
-              exit 1
-            fi
+            MERGE_SHA="$(gh pr view "$PR_NUMBER" --json mergeCommit --jq '.mergeCommit.oid')"
           else
-            PR_NUMBER="$(gh pr list --state open --head "$RELEASE_BRANCH" --base main --json number --jq '.[0].number // empty')"
-            if [[ -z "$PR_NUMBER" ]]; then
-              PR_URL="$(gh pr create \
-                --base main \
-                --head "$RELEASE_BRANCH" \
-                --title "Release v$RELEASE_VERSION [mod-portal-release]" \
-                --body "Automated release of version $RELEASE_VERSION. Factorio regression tests, AAI compatibility tests, release script tests and ZIP audit have passed. This PR is merged automatically after the required branch check passes.")"
-              PR_NUMBER="${PR_URL##*/}"
-            fi
-
             PR_DATA="$(gh pr view "$PR_NUMBER" --json state,headRefName,baseRefName,headRefOid)"
             if [[ "$(jq -r '.state' <<< "$PR_DATA")" != OPEN ||
                   "$(jq -r '.headRefName' <<< "$PR_DATA")" != "$RELEASE_BRANCH" ||
@@ -248,7 +306,7 @@ jobs:
             gh pr merge "$PR_NUMBER" \
               --merge \
               --subject "Release v$RELEASE_VERSION [mod-portal-release]" \
-              --body "Automatically merged after all release checks passed."
+              --body "Automatically merged after all required pull-request checks passed."
             MERGE_SHA="$(gh pr view "$PR_NUMBER" --json mergeCommit --jq '.mergeCommit.oid')"
           fi
 
