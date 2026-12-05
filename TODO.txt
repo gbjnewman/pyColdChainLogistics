@@ -130,7 +130,75 @@ Results: all five configurations, 33 standard regression tests and ten historica
 - [x] **Remove obsolete release-workflow exclusions from `.gitignore`.** Removed the old release scratch-file exclusions; the current Mod Portal workflow uses only repository files and GitHub Actions secrets.
 - [x] **Delete merged feature branch refs.** Deleted all merged feature branches; retained only `main` and `archive/pyccl-legacy-2025-03`.
 
+## Remaining work — repository audit
+
+**Current baseline:** PR #39 (scheduler budget and release recovery), PR #40 (dynamic Py nuclear subgroup regression coverage) and PR #41 (artifact action and CI trigger maintenance) are merged. The latest main-branch Factorio regression and both Py progression jobs passed. The following blocks are the remaining audit and validation work; they are not a proposal to redesign working systems.
+
+Use generated test worlds and known release sources, not the maintainer's personal save. Reproduce defects and establish their cause before changing code. Do not change gameplay behaviour merely to make a test pass.
+
+### Block 1 — Reconcile the pending release and verify release recovery
+
+- [ ] **Resolve stale release PR #37.** Its `release/v1.3.1` branch is 16 commits behind main and must not be merged as-is. Establish whether v1.3.1 was actually published by checking the GitHub release/tag and Mod Portal state. Then safely close/retire the stale candidate or regenerate it from current main if a release is still required. Do not create a duplicate publication.
+- [ ] **Exercise release-workflow recovery paths.** Validate retries after candidate preparation, failed PR checks, merge-before-publish, successful Mod Portal upload with failed cleanup, and repeated manual dispatch. Confirm the workflow resumes the correct version, never mistakes an old tag for a completed upload, verifies the exact tested ZIP digest, and does not create duplicate PRs, tags, assets or uploads. Keep publication explicitly manual.
+- [ ] **Verify release credentials and permissions.** Confirm the fine-grained `RELEASE_PR_TOKEN` scope and built-in `GITHUB_TOKEN` permissions are sufficient for each operation and no broader repository setting is required.
+
+**Completion:** one unambiguous release state; stale candidate safely retired or replaced; retry paths are idempotent; no publication occurs without an explicit release run.
+
+### Block 2 — Audit CI and test-harness integrity
+
+- [ ] **Audit the workflows and test harness.** Check workflow triggers, branch filters, action versions, permissions, secrets, artifact upload/download, pinned Factorio/mod versions, generated-world setup and cleanup. Confirm pull requests and main receive the intended checks without duplicate runs.
+- [ ] **Check that tests prove runtime behaviour.** Review assertions and fixtures for false positives, skipped cases, invalid assumptions and tests that only inspect prototypes when runtime behaviour is required. Confirm failures propagate to the workflow result and useful logs/artifacts are retained.
+- [ ] **Close material coverage gaps found by the audit.** Add regression tests only for verified gaps; retain deterministic correctness/workload assertions and avoid hardware-dependent timing thresholds.
+
+**Completion:** every required check runs on the intended events, fails when its invariant is broken, and reports enough evidence to diagnose a failure.
+
+### Block 3 — Audit preservation runtime and scheduler
+
+- [ ] **Trace the complete item/stack lifecycle.** Review registration, observation, signature changes and removal for ordinary and logistic inventories, inserter-held stacks, AAI loader lines, cargo wagons and allocated Space Age platform slots. Include player, robot, train, script and other supported transfer paths, plus build/mine/rotate/upgrade, force changes and save/load.
+- [ ] **Verify scheduler invariants.** Audit queue construction/rebuild, chunk accounting, slot budgets, accelerated game speed, probe pacing, adaptive intervals, count-neutral replacement handling and `SKIP_DRIFT`. Confirm that work remains bounded and that no entity or inventory class can be starved or receive recovery for an unobserved interval.
+- [ ] **Fix only reproducible defects.** Add the smallest regression that demonstrates each confirmed root cause; do not replace the scheduler architecture without evidence that the current design cannot meet its invariants.
+
+**Completion:** every supported storage/transport path has a documented observation and invalidation path, with regression coverage for any identified edge case.
+
+### Block 4 — Audit powered freezing and thermal state
+
+- [ ] **Trace thermal charge and spoilage recovery.** Verify cold accumulation, warming, temperature-to-spoilage interpolation, energy-buffer behaviour, sampling and chunk consumption across the full operating range.
+- [ ] **Verify power and lifecycle transitions.** Test power loss/restoration, insufficient power, entity removal/replacement, configuration changes, save/load and upgrades. Confirm no recovery is credited across an observed outage, no charge is lost or duplicated, and all chunks use the same building thermal state.
+- [ ] **Check power reporting against actual demand.** Confirm the visible electrical demand and measured energy use agree for the freezer and its supporting entities in the relevant operating states.
+
+**Completion:** thermal and energy invariants are covered by generated-world runtime tests, including complete charge, discharge and restoration cycles.
+
+### Block 5 — Audit mod compatibility, progression and migrations
+
+- [ ] **Reconcile the supported compatibility matrix.** Audit final loaded prototypes, recipes, technology prerequisites, capacities and optional-mod behaviour for base Factorio, Space Age, standalone PyIndustry, Full Py, PyHardMode and the six AAI configurations. Identify any other compatibility still claimed by the mod (including Tiberium or Cold Chain Rework, if retained) and either test it or correct the support claim.
+- [ ] **Verify progression and force state.** Check both research orders, late ordinary-equipment unlocks, recipe/technology resets, force creation/merge/reset, optional dependency absence and graphics-only modes. Confirm no refrigerated variant is craftable before both required gates are met.
+- [ ] **Audit historical save support.** Test migrations from the actual release sources the mod claims to support. The current fixtures do not directly cover releases earlier than 1.0.2; establish the supported upgrade boundary and add generated upgrade/reload fixtures where needed. Do not use a personal save.
+
+**Completion:** every advertised configuration and supported upgrade path has a clear test result; unsupported combinations are not implied to be supported.
+
+### Block 6 — Decide temperature- and time-dependent item semantics
+
+- [ ] **Classify non-biological transformations.** Assess hot materials entering refrigerators/freezers (including red-hot coke cooling into coke), time crystals, erbium oxide and acetaldehyde becoming a barrel. Determine whether refrigeration should slow, stop, ignore or otherwise affect each transformation.
+- [ ] **Check consistency across logistics.** For each case, establish the intended behaviour in storage, inserters, wagons, AAI loaders and Space Age platform cargo. Record the decision and its rationale before implementation.
+- [ ] **Implement only after the behaviour is agreed and tested.** Do not change these transformations as a side effect of broadening preservation eligibility.
+
+**Completion:** each identified transformation has an explicit expected behaviour and regression coverage. No speculative changes.
+
+### Block 7 — Validate performance and practical gameplay scale
+
+- [ ] **Extend generated stress workloads where they add evidence.** Go beyond the existing 50/10 and 200/40 refrigerator/warehouse comparisons and 100/1,000 AAI loader workloads only where the audit identifies a meaningful scale gap. Include mixed tiers and accelerated game speed where relevant.
+- [ ] **Measure the right performance properties.** Record work units per tick, queue size, maximum refresh delay, memory and profiler time for scheduler and thermal sampling. Compare equivalent workloads against the current baseline; do not use machine-specific absolute timing as a pass/fail gate.
+- [ ] **Assess practical routes and whole-factory impact.** Use generated representative factories to assess belt/train dwell behaviour and overall UPS. Keep synthetic scheduler benchmarks distinct from whole-factory measurements; do not use the maintainer's personal save.
+
+**Completion:** documented measurements identify the workload, configuration and limits; any optimisation is justified by a reproducible regression or material bottleneck.
+
+### Block 8 — Reconcile documentation and release contents
+
+- [ ] **Audit user-facing documentation.** Check README, changelog, in-game descriptions/tooltips, all locales and the Mod Portal listing against the actual implementation, supported configurations and known limitations. Keep the writing concise and intended for players.
+- [ ] **Audit the release package.** Verify version metadata, changelog entries, locale keys/placeholders, required assets and scripts, and exclusion of tests/development files. Confirm the packaged ZIP matches the artifact tested by CI.
+
+**Completion:** repository documentation, in-game text, Mod Portal information and the tested release ZIP describe the same behaviour and version.
+
 ## Preservation eligibility
 
-- [x] **Exclude Pyanodons nuclear materials from preservation.** Items in the `py-nuclear` subgroup are not slowed or frozen by refrigerators, inserters, wagons, warehouses, loaders or platform storage. Eligibility is cached from loaded item prototypes. Existing stacks whose spoil ticks were already extended before upgrading retain their current deadlines; the original deadlines cannot be reconstructed reliably.
-- [ ] **Review other temperature- and time-dependent item behaviour.** Assess which non-biological transformations should interact with refrigeration or freezing. Include hot materials placed into refrigerators/freezers (for example, red-hot coke cooling into coke: should refrigeration slow that cooling, reject the item or affect the cooling system?), and other transformations such as time crystals, erbium oxide and acetaldehyde becoming a barrel. Decide the intended behaviour for each case and keep it consistent across storage, inserters, wagons, loaders and platform cargo. Do not change these behaviours until each case has been assessed.
+- [x] **Exclude Pyanodons nuclear materials from preservation.** Items in the `py-nuclear` subgroup are not slowed or frozen by refrigerators, inserters, wagons, warehouses, loaders or platform storage. Eligibility is cached from loaded item prototypes. The regression test discovers all spoilable items in the subgroup (21 in the current tested Py data) rather than relying only on a fixed list. Existing stacks whose spoil ticks were already extended before upgrading retain their current deadlines; the original deadlines cannot be reconstructed reliably.
