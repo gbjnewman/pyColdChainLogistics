@@ -293,7 +293,7 @@ local function cold_trial()
         generator.energy = generator.electric_buffer_size
         trial = {start = game.tick, freezer = freezer, proxy = proxy, entry = entry,
             pole = pole, generator = generator, capacity = capacity, maintenance = maintenance,
-            stack = inv[#inv]}
+            stack = inv[#inv], nuclear_stack = inv[#inv - 1]}
         return
     end
     local t = trial
@@ -302,6 +302,17 @@ local function cold_trial()
     local charge_ticks = math.ceil(t.capacity / (2 * t.maintenance) * 60)
     local warm_ticks = math.ceil(t.capacity / t.maintenance * 60)
     local outage_tick = charge_ticks + 120
+    if t.nuclear_deadline and not t.nuclear_elapsed then
+        if t.nuclear_stack.valid_for_read and t.nuclear_stack.name == "pu-239" then
+            assert(t.nuclear_stack.spoil_tick == t.nuclear_deadline,
+                "Powered freezing extended a Py nuclear decay deadline")
+        else
+            t.nuclear_elapsed = game.tick - t.nuclear_inserted
+            assert(math.abs(t.nuclear_elapsed - REMAINING) <= 1,
+                "Py nuclear item in a fully cold freezer did not decay naturally")
+            log("PY-DECAY COLD EXCLUSION PASS: nuclear decay continued at full cold")
+        end
+    end
     if elapsed == 60 then
         t.charge = t.proxy.energy
         assert(math.abs(t.charge - t.maintenance * 2) < t.maintenance * 0.15,
@@ -312,6 +323,10 @@ local function cold_trial()
         assert(t.entry.cold_state.level >= 0.999)
         assert(t.stack.set_stack{name = ITEM_NAMES[1], count = 1})
         t.stack.spoil_tick = game.tick + REMAINING
+        assert(t.nuclear_stack.set_stack{name = "pu-239", count = 1})
+        t.nuclear_stack.spoil_tick = game.tick + REMAINING
+        t.nuclear_deadline = t.nuclear_stack.spoil_tick
+        t.nuclear_inserted = game.tick
     elseif elapsed == outage_tick then
         assert(t.proxy.energy >= t.capacity * 0.999 and t.entry.cold_state.level >= 0.999)
         t.baseline = t.stack.spoil_tick
@@ -336,6 +351,7 @@ local function cold_trial()
         t.generator.power_usage = 0
         t.generator.energy = t.generator.electric_buffer_size
     elseif elapsed == outage_tick + warm_ticks + 120 then
+        assert(t.nuclear_elapsed, "Nuclear item was not observed decaying in the freezer")
         assert(t.entry.cold_state.level > 0 and t.entry.cold_state.level < 0.02,
             "Freezer did not resume cooling after an outage")
         log(("PY-DECAY COLD PASS: capacity=%g J charge=%g J/s loss=%g J/s charge_ticks=%d warm_ticks=%d restored_temperature=%.3fC"):format(
