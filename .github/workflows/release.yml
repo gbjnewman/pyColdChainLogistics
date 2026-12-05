@@ -131,9 +131,12 @@ jobs:
 
           required_status_record=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TESTED_SHA/status" --jq '[.statuses[] | select(.context == "Factorio 2.1.25 regression tests")][0] // {}')
           required_status=$(jq -r '.state // empty' <<< "$required_status_record")
-          required_status_creator=$(jq -r '.creator.login // empty' <<< "$required_status_record")
-          if [ "$required_status" != success ] || [ "$required_status_creator" != "github-actions[bot]" ]; then
-            echo "::error::The required Factorio commit status is not successful from the GitHub Actions identity on the tested release commit."
+          # GitHub App commit statuses expose their integration through avatar_url, not creator.login.
+          # The protected-main ruleset pins this required context to GitHub Actions integration 15368.
+          required_status_app_avatar=$(jq -r '.avatar_url // empty' <<< "$required_status_record")
+          required_status_app_id=$(sed -nE 's#^https://avatars\.githubusercontent\.com/in/([0-9]+)(\?.*)?$#\1#p' <<< "$required_status_app_avatar")
+          if [ "$required_status" != success ] || [ "$required_status_app_id" != "15368" ]; then
+            echo "::error::The required Factorio commit status is not successful from GitHub Actions integration 15368 on the tested release commit."
             exit 1
           fi
 
