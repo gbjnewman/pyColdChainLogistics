@@ -126,6 +126,53 @@ class ReleaseTests(unittest.TestCase):
 
     @patch.dict(os.environ, {release.KEY_NAME: "test-key"})
     @patch("requests.post")
+    def test_validate_upload_credentials_checks_permission_without_upload(self, post):
+        post.return_value = response({"upload_url": "https://mods.factorio.com/upload/test"})
+
+        release.validate_upload_credentials()
+
+        post.assert_called_once_with(
+            f"{release.PORTAL}/api/v2/mods/releases/init_upload",
+            headers={"Authorization": "Bearer test-key"},
+            files={"mod": (None, self.name)},
+            timeout=30,
+            allow_redirects=False,
+        )
+
+    @patch.dict(os.environ, {release.KEY_NAME: ""})
+    @patch("requests.post")
+    def test_validate_upload_credentials_requires_key(self, post):
+        with self.assertRaisesRegex(ValueError, "Missing FACTORIO_MOD_PORTAL_UPLOAD_API_KEY"):
+            release.validate_upload_credentials()
+        post.assert_not_called()
+
+    @patch.dict(os.environ, {release.KEY_NAME: "test-key"})
+    @patch("requests.post")
+    def test_validate_upload_credentials_rejects_insufficient_permission(self, post):
+        post.return_value = response({"error": "Forbidden"}, 403)
+
+        with self.assertRaisesRegex(ValueError, "Initialise upload failed.*Forbidden"):
+            release.validate_upload_credentials()
+
+    @patch.dict(os.environ, {release.KEY_NAME: "test-key"})
+    @patch("requests.post")
+    def test_validate_upload_credentials_rejects_invalid_upload_url(self, post):
+        post.return_value = response({"upload_url": "http://example.invalid/upload/test"})
+
+        with self.assertRaisesRegex(ValueError, "invalid upload URL"):
+            release.validate_upload_credentials()
+
+    @patch.dict(os.environ, {release.KEY_NAME: "test-key"})
+    @patch("requests.post")
+    def test_validate_upload_credentials_hides_transport_details(self, post):
+        post.side_effect = requests.Timeout("temporary upload URL and secret")
+
+        with self.assertRaisesRegex(ValueError, "^Mod Portal credential check request failed"):
+            release.validate_upload_credentials()
+
+
+    @patch.dict(os.environ, {release.KEY_NAME: "test-key"})
+    @patch("requests.post")
     @patch("requests.get")
     def test_upload_error_stops_release(self, get, post):
         get.return_value = response({"releases": []})
