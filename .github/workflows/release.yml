@@ -161,12 +161,18 @@ jobs:
               echo "::error::Existing Git tag $tag points to a different commit."
               exit 1
             fi
-            asset_digest=$(jq -r --arg name "$(basename "$archive")" '[.assets[] | select(.name == $name)][0].digest // empty' "$RUNNER_TEMP/release.json")
-            if [ -z "$asset_digest" ]; then
+            asset_json=$(jq -c --arg name "$(basename "$archive")" '[.assets[] | select(.name == $name)][0] // empty' "$RUNNER_TEMP/release.json")
+            if [ -z "$asset_json" ]; then
               gh release upload "$tag" "$archive"
-            elif [ "$asset_digest" != "$expected_digest" ]; then
-              echo "::error::The existing GitHub Release has different or unverifiable ZIP contents."
-              exit 1
+            else
+              asset_digest=$(jq -r '.digest // empty' <<< "$asset_json")
+              if [ -z "$asset_digest" ]; then
+                echo "::error::The existing GitHub Release ZIP has no verifiable digest; refusing to replace it."
+                exit 1
+              elif [ "$asset_digest" != "$expected_digest" ]; then
+                echo "::error::The existing GitHub Release has different ZIP contents."
+                exit 1
+              fi
             fi
           else
             if [ -n "$existing_tag" ]; then
