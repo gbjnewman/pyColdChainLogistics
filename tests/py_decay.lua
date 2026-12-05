@@ -78,9 +78,14 @@ local function begin()
 
     local surface = game.surfaces.nauvis
     local fridge = create(surface, "refrigerater", 0)
-    local ordinary = create(surface, "steel-chest", 8)
+    -- The PyHardMode steel chest has only 20 slots; the full nuclear
+    -- subgroup matrix needs more. Use ordinary, unpowered Py storage as the
+    -- natural-decay control so every item has a corresponding control stack.
+    local ordinary = create(surface, "py-warehouse-basic", 8)
     local start = game.tick
     local warm = ordinary.get_inventory(defines.inventory.chest)
+    assert(#warm >= #TEST_ITEMS,
+        "Natural-decay control inventory is too small for the Py decay matrix")
     local cases = {}
     local function insert_stack(stack, name)
         assert(stack.set_stack{name = name, count = 1}, "Cannot insert " .. name)
