@@ -54,15 +54,10 @@ jobs:
       - name: Install release tooling
         run: python -m pip install -r scripts/requirements.txt
 
-      - name: Validate Mod Portal upload credential
+      - name: Validate Mod Portal upload credential and permission
         env:
           FACTORIO_MOD_PORTAL_UPLOAD_API_KEY: ${{ secrets.FACTORIO_MOD_PORTAL_UPLOAD_API_KEY }}
-        run: |
-          set -euo pipefail
-          if [[ -z "$FACTORIO_MOD_PORTAL_UPLOAD_API_KEY" ]]; then
-            echo "::error::Missing FACTORIO_MOD_PORTAL_UPLOAD_API_KEY. Configure an API key with ModPortal: Upload Mods permission."
-            exit 1
-          fi
+        run: python scripts/release.py validate-credentials
 
       - name: Detect an incomplete merged release
         id: pending_release
