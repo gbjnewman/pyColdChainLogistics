@@ -268,26 +268,34 @@ jobs:
 
           dispatch_if_needed() {
             workflow="$1"
+            output_name="$2"
             runs="$(gh run list --workflow "$workflow" --branch "$RELEASE_REF" --event workflow_dispatch --limit 20 --json databaseId,headSha,event,createdAt,status,conclusion)"
             latest="$(jq -c --arg sha "$RELEASE_SHA" --arg created "$PR_CREATED_AT" '[.[] | select(.headSha == $sha and .event == "workflow_dispatch" and .createdAt >= $created)][0] // empty' <<< "$runs")"
+            dispatch=false
             if [[ -z "$latest" ]]; then
-              echo "Dispatching $workflow for $RELEASE_SHA."
-              gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/dispatches" -f ref="$RELEASE_REF"
-              return
+              dispatch=true
+            else
+              status="$(jq -r '.status' <<< "$latest")"
+              conclusion="$(jq -r '.conclusion // empty' <<< "$latest")"
+              if [[ "$status" == completed && "$conclusion" != success ]]; then
+                dispatch=true
+              else
+                echo "Reusing the existing $workflow run for $RELEASE_SHA ($status/$conclusion)."
+              fi
             fi
 
-            status="$(jq -r '.status' <<< "$latest")"
-            conclusion="$(jq -r '.conclusion // empty' <<< "$latest")"
-            if [[ "$status" == completed && "$conclusion" != success ]]; then
-              echo "Previous $workflow run failed; dispatching a fresh run."
+            if [[ "$dispatch" == true ]]; then
+              since="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+              echo "Dispatching $workflow for $RELEASE_SHA."
+              echo "${output_name}_since=$since" >> "$GITHUB_OUTPUT"
               gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/dispatches" -f ref="$RELEASE_REF"
             else
-              echo "Reusing the existing $workflow run for $RELEASE_SHA ($status/$conclusion)."
+              echo "${output_name}_since=$PR_CREATED_AT" >> "$GITHUB_OUTPUT"
             fi
           }
 
-          dispatch_if_needed test.yml
-          dispatch_if_needed aai-compatibility.yml
+          dispatch_if_needed test.yml test
+          dispatch_if_needed aai-compatibility.yml aai
 
       - name: Wait for Factorio and AAI tests on the exact candidate
         id: tests
@@ -296,15 +304,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_REF: ${{ steps.branch.outputs.ref }}
           RELEASE_SHA: ${{ steps.branch.outputs.sha }}
-          PR_CREATED_AT: ${{ steps.pull_request.outputs.created_at }}
+          TEST_SINCE: ${{ steps.dispatch.outputs.test_since }}
+          AAI_SINCE: ${{ steps.dispatch.outputs.aai_since }}
         run: |
           set -euo pipefail
 
           wait_for_run() {
             workflow="$1"
+            since="$2"
             for attempt in $(seq 1 90); do
               runs="$(gh run list --workflow "$workflow" --branch "$RELEASE_REF" --event workflow_dispatch --limit 20 --json databaseId,headSha,event,createdAt,status,conclusion,url)"
-              run_id="$(jq -r --arg sha "$RELEASE_SHA" --arg created "$PR_CREATED_AT" '[.[] | select(.headSha == $sha and .event == "workflow_dispatch" and .createdAt >= $created)][0].databaseId // empty' <<< "$runs")"
+              run_id="$(jq -r --arg sha "$RELEASE_SHA" --arg created "$since" '[.[] | select(.headSha == $sha and .event == "workflow_dispatch" and .createdAt >= $created)][0].databaseId // empty' <<< "$runs")"
               if [[ -n "$run_id" ]]; then
                 run="$(gh run view "$run_id" --json status,conclusion,url,event,headSha)"
                 status="$(jq -r '.status' <<< "$run")"
@@ -329,8 +339,8 @@ jobs:
             return 1
           }
 
-          test_run_id="$(wait_for_run test.yml)"
-          aai_run_id="$(wait_for_run aai-compatibility.yml)"
+          test_run_id="$(wait_for_run test.yml "$TEST_SINCE")"
+          aai_run_id="$(wait_for_run aai-compatibility.yml "$AAI_SINCE")"
           echo "test_run_id=$test_run_id" >> "$GITHUB_OUTPUT"
           echo "aai_run_id=$aai_run_id" >> "$GITHUB_OUTPUT"
           echo "PASS: Factorio regression and AAI compatibility tests passed on the exact candidate."
