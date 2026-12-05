@@ -264,7 +264,7 @@ class ReleaseTests(unittest.TestCase):
         status_check = workflow[start:end]
 
         self.assertIn(".avatar_url // empty", status_check)
-        self.assertIn(r"https://avatars\\.githubusercontent\\.com/in/([0-9]+)", status_check)
+        self.assertIn(r"https://avatars\.githubusercontent\.com/in/([0-9]+)", status_check)
         self.assertIn('"15368"', status_check)
         self.assertNotIn(".creator.login", status_check)
 
