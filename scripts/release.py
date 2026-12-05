@@ -120,29 +120,7 @@ def initialise_upload(name, key):
     return upload_url
 
 
-def validate_upload_credentials():
-    import requests
-
-    info = json.loads((ROOT / "info.json").read_text(encoding="utf-8"))
-    name = info.get("name")
-    if name != "pyColdChainLogistics":
-        raise ValueError("Unexpected mod name in info.json")
-    key = os.environ.get(KEY_NAME)
-    if not key:
-        raise ValueError(f"Missing {KEY_NAME}; create an Upload Mods API key first")
-
-    try:
-        # init_upload validates the key and Upload Mods permission. Discard the
-        # temporary URL: this preflight never sends a release archive.
-        initialise_upload(name, key)
-    except requests.RequestException:
-        raise ValueError("Mod Portal credential check request failed; no release was uploaded") from None
-    print("PASS: Mod Portal upload credential and permission validated; no release file was uploaded.")
-
-
-def upload(archive, expected_version=None):
-    import requests
-
+def release_archive(archive, expected_version=None):
     # Verify the archive itself; publishing never rebuilds the preview package.
     with zipfile.ZipFile(archive) as bundle:
         if bundle.testzip() is not None:
@@ -156,31 +134,64 @@ def upload(archive, expected_version=None):
     name, version, _ = release_info(info, changelog, expected_version)
     if folder != f"{name}_{version}" or archive.name != f"{folder}.zip":
         raise ValueError("Release archive name does not match info.json")
+    return name, version, hashlib.sha1(archive.read_bytes()).hexdigest()
 
-    # An interrupted release can be retried without uploading an existing
-    # version again. Never silently accept a different archive for that version.
-    digest = hashlib.sha1(archive.read_bytes()).hexdigest()
+
+def prepare_upload(archive, expected_version=None):
+    import requests
+
+    name, version, digest = release_archive(archive, expected_version)
     try:
-        releases = portal_response(requests.get(f"{PORTAL}/api/mods/{name}", timeout=30),
-                                   "Mod Portal version check")["releases"]
-        for release in releases:
-            if release["version"] == version:
-                if release.get("sha1") != digest:
-                    raise ValueError(f"Mod Portal version {version} already exists with a different ZIP")
+        releases = portal_response(
+            requests.get(f"{PORTAL}/api/mods/{name}", timeout=30),
+            "Mod Portal version check",
+        )["releases"]
+        for existing in releases:
+            if existing["version"] == version:
+                if existing.get("sha1") != digest:
+                    raise ValueError(
+                        f"Mod Portal version {version} already exists with a different ZIP"
+                    )
                 print(f"Mod Portal already has the identical {version} ZIP; skipping upload")
-                return
-        if any(tuple(map(int, release["version"].split("."))) > tuple(map(int, version.split(".")))
-               for release in releases):
+                return name, version, None
+        if any(
+            tuple(map(int, existing["version"].split("."))) > tuple(map(int, version.split(".")))
+            for existing in releases
+        ):
             raise ValueError(f"Mod Portal already has a newer version than {version}")
 
         key = os.environ.get(KEY_NAME)
         if not key:
             raise ValueError(f"Missing {KEY_NAME}; create an Upload Mods API key first")
-        upload_url = initialise_upload(name, key)
+        return name, version, initialise_upload(name, key)
+    except requests.RequestException:
+        raise ValueError("Mod Portal request failed; check the portal before retrying") from None
+
+
+def validate_upload(archive, expected_version=None):
+    # This performs the same portal/version/key checks as upload(), but
+    # deliberately discards the temporary URL without sending the ZIP.
+    _, version, upload_url = prepare_upload(archive, expected_version)
+    if upload_url is None:
+        print(f"PASS: Mod Portal already contains the identical {version} release; no upload needed.")
+    else:
+        print("PASS: Mod Portal upload credential and permission validated; no release file was uploaded.")
+
+
+def upload(archive, expected_version=None):
+    import requests
+
+    name, version, upload_url = prepare_upload(archive, expected_version)
+    if upload_url is None:
+        return
+
+    try:
         with archive.open("rb") as file:
             result = portal_response(requests.post(
-                upload_url, files={"file": (archive.name, file, "application/zip")},
-                timeout=180, allow_redirects=False,
+                upload_url,
+                files={"file": (archive.name, file, "application/zip")},
+                timeout=180,
+                allow_redirects=False,
             ), "Upload release")
         if result.get("success") is not True:
             raise ValueError("Mod Portal did not confirm the upload")
@@ -194,10 +205,12 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True)
     package = sub.add_parser("prepare", help="Build and validate a local ZIP; never publishes")
     package.add_argument("--version", help="Require this exact version in info.json")
-    validate = sub.add_parser(
-        "validate-credentials",
-        help="Check the Mod Portal upload key and permission without uploading a release",
+    preflight = sub.add_parser(
+        "validate-upload",
+        help="Check the Mod Portal release state and upload permission without uploading a release",
     )
+    preflight.add_argument("archive", type=Path)
+    preflight.add_argument("--version", required=True)
     publish = sub.add_parser("upload", help="Publish an existing ZIP to the Mod Portal")
     publish.add_argument("archive", type=Path)
     publish.add_argument("--version", required=True)
@@ -205,8 +218,8 @@ def main():
     try:
         if args.command == "prepare":
             prepare(expected_version=args.version)
-        elif args.command == "validate-credentials":
-            validate_upload_credentials()
+        elif args.command == "validate-upload":
+            validate_upload(args.archive, args.version)
         else:
             upload(args.archive, args.version)
     except (ValueError, KeyError, OSError, zipfile.BadZipFile, subprocess.CalledProcessError) as error:
