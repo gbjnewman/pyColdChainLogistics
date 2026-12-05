@@ -232,7 +232,7 @@ jobs:
                 --base main \
                 --head "$RELEASE_BRANCH" \
                 --title "Release v$RELEASE_VERSION [mod-portal-release]" \
-                --body "Automated release of version $RELEASE_VERSION. Factorio regression tests, AAI compatibility tests, release script tests and ZIP audit have passed. This PR is merged automatically after the required branch check passes.")
+                --body "Automated release of version $RELEASE_VERSION. Factorio regression tests, AAI compatibility tests, release script tests and ZIP audit have passed. This PR is merged automatically after the required branch check passes.")"
               PR_NUMBER="${PR_URL##*/}"
             fi
 
