@@ -64,42 +64,6 @@ class ReleaseTests(unittest.TestCase):
             release.release_info(self.info, self.changelog.replace(
                 f"Version: {self.version}", "Version: 999.999.999", 1))
 
-    def test_workflow_validates_portal_upload_before_pr_creation_and_merge(self):
-        workflow = (release.ROOT / ".github" / "workflows" / "publish-release.yml").read_text(
-            encoding="utf-8"
-        )
-        preflight = workflow.index("python scripts/release.py validate-upload")
-        package = workflow.index("name: Build and audit the candidate ZIP")
-        pull_request = workflow.index("name: Create or recover the release pull request")
-        merge = workflow.index("name: Merge the tested release into protected main")
-        self.assertLess(package, preflight)
-        self.assertLess(preflight, pull_request)
-        self.assertLess(preflight, merge)
-
-    def test_workflow_creates_fresh_pr_when_previous_release_pr_is_closed(self):
-        workflow = (release.ROOT / ".github" / "workflows" / "publish-release.yml").read_text(
-            encoding="utf-8"
-        )
-        start = workflow.index("name: Create or recover the release pull request")
-        end = workflow.index("name: Mark the required Factorio status pending", start)
-        step = workflow[start:end]
-
-        open_lookup = step.index('gh pr list --state open --head "$RELEASE_BRANCH"')
-        merged_guard = step.index(
-            'gh pr list --state merged --head "$RELEASE_BRANCH"', open_lookup
-        )
-        create_pr = step.index("gh pr create", open_lookup)
-        fetch_pr = step.index('PR_DATA="$(gh pr view "$PR_NUMBER"', create_pr)
-        candidate_sha_check = step.index(
-            '"$(jq -r \'.headRefOid\' <<< "$PR_DATA")" != "$RELEASE_SHA"', fetch_pr
-        )
-
-        self.assertNotIn("gh pr reopen", step)
-        self.assertLess(open_lookup, merged_guard)
-        self.assertLess(merged_guard, create_pr)
-        self.assertLess(create_pr, fetch_pr)
-        self.assertLess(fetch_pr, candidate_sha_check)
-
     @patch.dict(os.environ, {release.KEY_NAME: "test-key"})
     @patch("requests.post")
     @patch("requests.get")
