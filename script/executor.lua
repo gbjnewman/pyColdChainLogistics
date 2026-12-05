@@ -100,12 +100,13 @@ function executor.init_cache()
     local min_spoil
     for name, proto in pairs(prototypes.item) do
         local ticks = proto.get_spoil_ticks()
-        local subgroup = proto.subgroup
-        local can_preserve = ticks > 0
-            and not (subgroup and subgroup.name == "py-nuclear")
-        preservable[name] = can_preserve
-        if can_preserve and (not min_spoil or ticks < min_spoil) then
-            min_spoil = ticks
+        if ticks > 0 then
+            local subgroup = proto.subgroup
+            local can_preserve = not (subgroup and subgroup.name == "py-nuclear")
+            preservable[name] = can_preserve
+            if can_preserve and (not min_spoil or ticks < min_spoil) then
+                min_spoil = ticks
+            end
         end
     end
     if min_spoil and worst_quality < 1 then
@@ -117,8 +118,8 @@ end
 --- Whether an item is eligible for preservation.
 -- Pyanodons uses spoilage for nuclear decay as well as biological degradation;
 -- items in its py-nuclear subgroup must keep their natural decay rate.
--- The complete cache is built once from loaded prototypes. The fallback is
--- defensive for an unexpected name and applies the same Py nuclear rule.
+-- Spoilable prototypes are cached at load. The platform probe also sees
+-- ordinary items, so it lazily caches those negative results when encountered.
 local function item_is_preservable(name)
     local can_preserve = preservable[name]
     if can_preserve == nil then
