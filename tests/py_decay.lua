@@ -61,6 +61,7 @@ end
 local function begin()
     assert(settings.startup["py-enable-decay"].value, "Py decay must be enabled")
     if rate_index == 1 then
+        log("PY-DECAY configuration: " .. (script.active_mods["pyhardmode"] and "pyhard" or "py"))
         research_test.run()
         storage_test.run()
         log("PY-DECAY storage matrix PASS")
@@ -485,5 +486,8 @@ script.on_nth_tick(1, function()
         if state then observe() else begin() end
     end
     mixed_route()
-    if decay_done and trial.done and route.done then script.finish_test(true) end
+    if decay_done and trial.done and route.done then
+        log("PY-DECAY COMPLETE PASS")
+        script.finish_test(true)
+    end
 end)

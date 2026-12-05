@@ -144,11 +144,10 @@ Use generated test worlds and known release sources, not the maintainer's person
 
 ### Block 2 — Audit CI and test-harness integrity
 
-- [ ] **Audit the workflows and test harness.** Check workflow triggers, branch filters, action versions, permissions, secrets, artifact upload/download, pinned Factorio/mod versions, generated-world setup and cleanup. Confirm pull requests and main receive the intended checks without duplicate runs.
-- [ ] **Check that tests prove runtime behaviour.** Review assertions and fixtures for false positives, skipped cases, invalid assumptions and tests that only inspect prototypes when runtime behaviour is required. Confirm failures propagate to the workflow result and useful logs/artifacts are retained.
-- [ ] **Close material coverage gaps found by the audit.** Add regression tests only for verified gaps; retain deterministic correctness/workload assertions and avoid hardware-dependent timing thresholds.
-
-**Completion:** every required check runs on the intended events, fails when its invariant is broken, and reports enough evidence to diagnose a failure.
+- [x] **Audit the workflows and test harness.** Factorio Tests runs on main pushes, main-targeted pull requests and manual dispatch; AAI runs on main-targeted pull requests and manual dispatch. Obsolete concurrent runs are cancelled. Factorio 2.1.25, CLI 3.7.0, frozen mod locks, AAI 0.3.0 hash and historical source commits are pinned. Retain diagnostic logs/reports, not downloaded mods or generated saves. Disposable historical sources and server processes are cleaned up on exit.
+- [x] **Check that tests prove runtime behaviour.** The three standard configurations must report at least 30/4/4 completed tests, no failures, skips, TODOs or describe errors. Native Py and AAI cases require their actual configuration and completion markers. An intentional skipped test returned success from the pinned CLI but failed the new required report validator; the skip was removed.
+- [x] **Close material harness gaps.** Test the validator's negative cases, require fresh results, and retain the existing runtime, migration and deterministic workload assertions. No gameplay changes.
+- [ ] **Make all CI checks mandatory in the main ruleset.** The ruleset currently requires only the core regression job; Full Py, PyHardMode and all six AAI checks must also pass before merging. Administrative access is needed to change the ruleset; until then, verify every check before merging.
 
 ### Block 3 — Audit preservation runtime and scheduler
 
