@@ -53,26 +53,44 @@ jobs:
       - name: Install release tooling
         run: python -m pip install -r scripts/requirements.txt
 
+      - name: Detect an incomplete merged release
+        id: pending_release
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          current_version="$(jq -r '.version' info.json)"
+          release_branch="release/v$current_version"
+          remote_sha="$(git ls-remote --heads origin "refs/heads/$release_branch" | awk 'NR == 1 {print $1}')"
+          pending=false
+
+          if [[ -n "$remote_sha" ]]; then
+            git fetch origin "refs/heads/$release_branch:refs/remotes/origin/$release_branch"
+            branch_version="$(git show "origin/$release_branch:info.json" | jq -r '.version')"
+            branch_changelog_version="$(git show "origin/$release_branch:changelog.txt" | sed -n 's/^Version: //p' | head -n 1)"
+            if [[ "$branch_version" == "$current_version" &&
+                  "$branch_changelog_version" == "$current_version" ]] &&
+               git merge-base --is-ancestor "origin/$release_branch" origin/main; then
+              pending=true
+            fi
+          fi
+
+          echo "pending_merged_release=$pending" >> "$GITHUB_OUTPUT"
+
       - name: Prepare or resume the version and changelog
         id: release
         env:
           BUMP: ${{ inputs.bump }}
+          PENDING_MERGED_RELEASE: ${{ steps.pending_release.outputs.pending_merged_release }}
         run: |
           set -euo pipefail
           args=("$BUMP")
-          if [[ "$GITHUB_RUN_ATTEMPT" -gt 1 ]]; then
-            args+=(--resume-completed)
+          if [[ "$PENDING_MERGED_RELEASE" == true ]]; then
+            args+=(--pending-merged-release)
           fi
           python scripts/prepare_release.py "${args[@]}"
 
-      - name: Report an already completed release
-        if: steps.release.outputs.state == 'already-published'
-        run: |
-          echo "Version ${{ steps.release.outputs.version }} is already published. This retry will not create another release." >> "$GITHUB_STEP_SUMMARY"
-
       - name: Create or recover the release branch
         id: branch
-        if: steps.release.outputs.state != 'already-published'
         env:
           RELEASE_STATE: ${{ steps.release.outputs.state }}
           RELEASE_BRANCH: ${{ steps.release.outputs.branch }}
@@ -93,12 +111,12 @@ jobs:
                 exit 1
               fi
             elif [[ -n "$PR_NUMBER" ]]; then
-              MERGE_SHA="$(gh pr view "$PR_NUMBER" --json mergeCommit --jq '.mergeCommit.oid')"
-              if [[ -z "$MERGE_SHA" ]]; then
-                echo "::error::The merged release PR has no merge commit."
+              PR_HEAD_SHA="$(gh pr view "$PR_NUMBER" --json headRefOid --jq '.headRefOid')"
+              if [[ -z "$PR_HEAD_SHA" ]]; then
+                echo "::error::The merged release PR has no head commit."
                 exit 1
               fi
-              git push origin "$MERGE_SHA:refs/heads/$RELEASE_BRANCH"
+              git push origin "$PR_HEAD_SHA:refs/heads/$RELEASE_BRANCH"
               git fetch origin "refs/heads/$RELEASE_BRANCH:refs/remotes/origin/$RELEASE_BRANCH"
               RELEASE_SHA="$(git rev-parse "origin/$RELEASE_BRANCH")"
             else
@@ -141,7 +159,6 @@ jobs:
 
       - name: Build and audit the candidate ZIP
         id: package
-        if: steps.release.outputs.state != 'already-published'
         env:
           RELEASE_VERSION: ${{ steps.release.outputs.version }}
         run: |
@@ -156,7 +173,6 @@ jobs:
 
       - name: Create or recover the release pull request
         id: pull_request
-        if: steps.release.outputs.state != 'already-published'
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_PR_TOKEN: ${{ secrets.RELEASE_PR_TOKEN }}
@@ -233,7 +249,6 @@ jobs:
 
       - name: Wait for Factorio and AAI pull-request checks on the exact candidate
         id: tests
-        if: steps.release.outputs.state != 'already-published'
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_REF: ${{ steps.branch.outputs.ref }}
@@ -279,7 +294,6 @@ jobs:
 
       - name: Merge the tested release into protected main
         id: merge
-        if: steps.release.outputs.state != 'already-published'
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_STATE: ${{ steps.release.outputs.state }}
@@ -333,7 +347,6 @@ jobs:
   publish:
     name: Publish the verified release
     needs: prepare_validate_merge
-    if: needs.prepare_validate_merge.outputs.state != 'already-published'
     uses: ./.github/workflows/release.yml
     with:
       version: ${{ needs.prepare_validate_merge.outputs.version }}
@@ -347,7 +360,7 @@ jobs:
   cleanup:
     name: Remove the temporary release branch
     needs: [prepare_validate_merge, publish]
-    if: always() && needs.prepare_validate_merge.result == 'success' && (needs.prepare_validate_merge.outputs.state == 'already-published' || needs.publish.result == 'success')
+    if: always() && needs.prepare_validate_merge.result == 'success' && needs.publish.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write
