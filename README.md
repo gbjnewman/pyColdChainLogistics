@@ -175,32 +175,19 @@ python scripts/update_mod_portal_info.py
 
 ## Releases
 
-The current release target is Factorio 2.1. **Publish Mod Portal Release** prepares, tests, merges and publishes a release in one operation. The workflow keeps the protected-main PR and publisher steps internal; no manual PR review, approval or merge is required.
+Publish releases manually:
 
-### One-time setup
+1. Update the version in `info.json` and add the matching entry to `changelog.txt`.
+2. Merge the changes after the required tests pass.
+3. Build the release ZIP from a clean checkout of `main`:
 
-- Create an API key at [factorio.com/profile](https://factorio.com/profile) with the **ModPortal: Upload Mods** permission. Add it as the repository's `FACTORIO_MOD_PORTAL_UPLOAD_API_KEY` secret under **Settings → Secrets and variables → Actions**. This is separate from the Factorio Test download credentials and the listing edit key.
-- The workflow uses the built-in `GITHUB_TOKEN` to push the release branch, create or reopen the internal PR, dispatch the Factorio and AAI tests, report the verified Factorio result as a commit status, and merge the PR. Enable **Allow GitHub Actions to create and approve pull requests** in **Settings → Actions → General**. No separate GitHub token or additional secret is required.
-- GitHub does not count `workflow_dispatch` job checks as required PR checks. After the exact candidate tests pass, the workflow reports their result through the commit-status API using the same GitHub Actions identity and the required `Factorio 2.1.25 regression tests` context. The branch ruleset remains enabled and the workflow does not bypass it.
+   ```bat
+   python scripts/release.py prepare
+   ```
 
-### Publish a version
+4. Upload the generated `pyColdChainLogistics_<version>.zip` in `build/release/` to the [Factorio Mod Portal](https://mods.factorio.com/mod/pyColdChainLogistics/downloads).
 
-1. Open **Actions → Publish Mod Portal Release → Run workflow** on `main`.
-2. Choose **patch**, **minor** or **major**, then click **Run workflow**.
-
-The workflow calculates the version and generates the Factorio-format changelog, creates or refreshes the release branch, runs the Factorio regression suite and AAI compatibility suite as normal pull-request checks, tests the release scripts, builds and audits the ZIP, and checks the exact package checksum. It then merges the protected-main release PR only after the required checks pass, creates or verifies the matching GitHub Release, and uploads the same ZIP to the Mod Portal.
-
-The previous release tag is the changelog boundary. For legacy/manual releases without a tag, preparation uses the commit that introduced the published version in `info.json`. Runtime and localisation changes appear in the generated changelog; documentation, release tooling and test-only changes do not. Commit/PR titles drive the wording and category, so use player-facing titles for gameplay changes.
-
-If a run fails before the release PR is merged, rerunning it rebuilds the candidate from current main and reruns the pull-request checks. After the release is merged, its release branch remains until both publication destinations are verified; rerunning an interrupted publication resumes that exact version. The GitHub Release is created and its tag and ZIP digest are verified before the Mod Portal upload. The Mod Portal recognises an identical ZIP by checksum on retry, so the same version is not uploaded twice. Existing tags and assets are checked against the expected commit and ZIP digest; mismatches are never overwritten.
-
-To build a preview locally (Python 3.12 and Git):
-
-```bat
-python scripts/release.py prepare
-```
-
-The ZIP and release notes appear in `build/release/`. The Mod Portal listing description is maintained separately by the **Update Mod Portal Information** workflow.
+The build command also generates release notes for a manual GitHub release. It does not publish anything.
 
 ## Licence
 
