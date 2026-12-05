@@ -95,8 +95,8 @@ function executor.init_cache()
     end)
     if not ok then worst_quality = 1 end
 
-    -- The shortest spoil life in this game, quality-adjusted: the number the
-    -- config derives the discovery guarantee from. nil when nothing spoils.
+    -- The shortest eligible spoil life, quality-adjusted: the number the
+    -- config derives the discovery guarantee from. nil when nothing eligible spoils.
     local min_spoil
     for name, proto in pairs(prototypes.item) do
         local ticks = proto.get_spoil_ticks()
@@ -115,6 +115,8 @@ function executor.init_cache()
 end
 
 --- Whether an item is eligible for preservation.
+-- Pyanodons uses spoilage for nuclear decay as well as biological degradation;
+-- items in its py-nuclear subgroup must keep their natural decay rate.
 -- The complete cache is built once from loaded prototypes. The fallback is
 -- defensive for an unexpected name and applies the same Py nuclear rule.
 local function item_is_preservable(name)
@@ -931,7 +933,7 @@ local function check_probe(probe, tick)
     if probe.surface then
         -- The platform hub: plates and ore churn through it constantly, so a
         -- raw count would fire every window. One get_contents call instead,
-        -- summing only names that can spoil.
+        -- summing only names eligible for preservation.
         local target = scheduler.entry_for(scheduler.platform_key(probe.surface))
         if not target then return false end
         local inv = contents_of(target)
