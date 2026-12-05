@@ -255,6 +255,35 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "^Mod Portal request failed"):
             release.upload(self.archive, self.version)
 
+    def test_publisher_verifies_required_status_by_github_actions_app_identity(self):
+        workflow = (release.ROOT / ".github" / "workflows" / "release.yml").read_text(
+            encoding="utf-8"
+        )
+        start = workflow.index("required_status_record=$(gh api")
+        end = workflow.index("aai_run=$(gh run view", start)
+        status_check = workflow[start:end]
+
+        self.assertIn(".avatar_url // empty", status_check)
+        self.assertIn(r"https://avatars\\.githubusercontent\\.com/in/([0-9]+)", status_check)
+        self.assertIn('"15368"', status_check)
+        self.assertNotIn(".creator.login", status_check)
+
+    def test_publish_workflow_waits_for_github_mergeability_before_merging(self):
+        workflow = (release.ROOT / ".github" / "workflows" / "publish-release.yml").read_text(
+            encoding="utf-8"
+        )
+        start = workflow.index("name: Merge the tested release into protected main")
+        end = workflow.index("\n  publish:", start)
+        merge_step = workflow[start:end]
+
+        wait = merge_step.index("for attempt in $(seq 1 60)")
+        ready = merge_step.index('if [[ "$merge_state" == "CLEAN" || "$merge_state" == "HAS_HOOKS" ]]')
+        merge = merge_step.index('gh pr merge "$PR_NUMBER"')
+        self.assertLess(wait, ready)
+        self.assertLess(ready, merge)
+        self.assertIn("mergeStateStatus", merge_step)
+        self.assertIn("sleep 10", merge_step)
+        self.assertIn('gh pr view "$PR_NUMBER" --json mergeStateStatus,statusCheckRollup', merge_step)
 
 if __name__ == "__main__":
     unittest.main()
