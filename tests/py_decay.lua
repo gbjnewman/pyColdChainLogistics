@@ -327,6 +327,12 @@ local function cold_trial()
         t.nuclear_stack.spoil_tick = game.tick + REMAINING
         t.nuclear_deadline = t.nuclear_stack.spoil_tick
         t.nuclear_inserted = game.tick
+        local chunk = math.floor((#t.freezer.get_inventory(defines.inventory.chest) - 2)
+            / config.MAX_ENTRY_SLOTS)
+        local nuclear_entry = assert(scheduler.entry_for(
+            scheduler.chunk_key(t.freezer.unit_number, chunk)),
+            "Freezer's nuclear item chunk was not registered")
+        scheduler.expedite(nuclear_entry, game.tick)
     elseif elapsed == outage_tick then
         assert(t.proxy.energy >= t.capacity * 0.999 and t.entry.cold_state.level >= 0.999)
         t.baseline = t.stack.spoil_tick
