@@ -150,15 +150,18 @@ jobs:
           expected_digest="sha256:$(sha256sum "$archive" | awk '{print $1}')"
 
           existing_tag=$(git ls-remote --tags origin "refs/tags/$tag" | awk 'NR == 1 {print $1}')
-          if gh release view "$tag" --json assets > "$RUNNER_TEMP/release.json" 2>/dev/null; then
-            if [ -z "$existing_tag" ]; then
-              echo "::error::An existing GitHub Release has no matching Git tag."
-              exit 1
-            fi
+          if [ -n "$existing_tag" ]; then
             git fetch origin "refs/tags/$tag:refs/tags/$tag"
             tag_commit=$(git rev-parse "$tag^{commit}")
             if [ "$tag_commit" != "$RELEASE_COMMIT_SHA" ]; then
               echo "::error::Existing Git tag $tag points to a different commit."
+              exit 1
+            fi
+          fi
+
+          if gh release view "$tag" --json assets > "$RUNNER_TEMP/release.json" 2>/dev/null; then
+            if [ -z "$existing_tag" ]; then
+              echo "::error::An existing GitHub Release has no matching Git tag."
               exit 1
             fi
             asset_json=$(jq -c --arg name "$(basename "$archive")" '[.assets[] | select(.name == $name)][0] // empty' "$RUNNER_TEMP/release.json")
