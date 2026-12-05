@@ -54,16 +54,6 @@ jobs:
       - name: Install release tooling
         run: python -m pip install -r scripts/requirements.txt
 
-      - name: Validate Mod Portal upload credential
-        env:
-          FACTORIO_MOD_PORTAL_UPLOAD_API_KEY: ${{ secrets.FACTORIO_MOD_PORTAL_UPLOAD_API_KEY }}
-        run: |
-          set -euo pipefail
-          if [[ -z "$FACTORIO_MOD_PORTAL_UPLOAD_API_KEY" ]]; then
-            echo "::error::Missing FACTORIO_MOD_PORTAL_UPLOAD_API_KEY. Configure an API key with ModPortal: Upload Mods permission."
-            exit 1
-          fi
-
       - name: Detect an incomplete merged release
         id: pending_release
         run: |
@@ -181,6 +171,15 @@ jobs:
           sha256=$(sha256sum "$archive" | awk '{print $1}')
           echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
           echo "PASS: candidate ZIP built and audited ($sha256)." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Validate Mod Portal release upload
+        env:
+          FACTORIO_MOD_PORTAL_UPLOAD_API_KEY: ${{ secrets.FACTORIO_MOD_PORTAL_UPLOAD_API_KEY }}
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          archive="build/release/pyColdChainLogistics_$RELEASE_VERSION.zip"
+          python scripts/release.py validate-upload "$archive" --version "$RELEASE_VERSION"
 
       - name: Create or recover the release pull request
         id: pull_request

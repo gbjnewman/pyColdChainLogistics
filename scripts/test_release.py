@@ -64,6 +64,18 @@ class ReleaseTests(unittest.TestCase):
             release.release_info(self.info, self.changelog.replace(
                 f"Version: {self.version}", "Version: 999.999.999", 1))
 
+    def test_workflow_validates_portal_upload_before_pr_creation_and_merge(self):
+        workflow = (release.ROOT / ".github" / "workflows" / "publish-release.yml").read_text(
+            encoding="utf-8"
+        )
+        preflight = workflow.index("python scripts/release.py validate-upload")
+        package = workflow.index("name: Build and audit the candidate ZIP")
+        pull_request = workflow.index("name: Create or recover the release pull request")
+        merge = workflow.index("name: Merge the tested release into protected main")
+        self.assertLess(package, preflight)
+        self.assertLess(preflight, pull_request)
+        self.assertLess(preflight, merge)
+
     @patch.dict(os.environ, {release.KEY_NAME: "test-key"})
     @patch("requests.post")
     @patch("requests.get")
@@ -123,6 +135,77 @@ class ReleaseTests(unittest.TestCase):
         post.side_effect = send
         release.upload(self.archive, self.version)
         self.assertEqual(post.call_count, 2)
+
+    @patch.dict(os.environ, {release.KEY_NAME: "test-key"})
+    @patch("requests.post")
+    @patch("requests.get")
+    def test_validate_upload_checks_permission_without_upload(self, get, post):
+        get.return_value = response({"releases": []})
+        post.return_value = response({"upload_url": "https://mods.factorio.com/upload/test"})
+
+        release.validate_upload(self.archive, self.version)
+
+        get.assert_called_once_with(f"{release.PORTAL}/api/mods/{self.name}", timeout=30)
+        post.assert_called_once_with(
+            f"{release.PORTAL}/api/v2/mods/releases/init_upload",
+            headers={"Authorization": "Bearer test-key"},
+            files={"mod": (None, self.name)},
+            timeout=30,
+            allow_redirects=False,
+        )
+
+    @patch.dict(os.environ, {release.KEY_NAME: ""})
+    @patch("requests.post")
+    @patch("requests.get")
+    def test_validate_upload_requires_key_when_new_upload_is_needed(self, get, post):
+        get.return_value = response({"releases": []})
+
+        with self.assertRaisesRegex(ValueError, "Missing FACTORIO_MOD_PORTAL_UPLOAD_API_KEY"):
+            release.validate_upload(self.archive, self.version)
+        post.assert_not_called()
+
+    @patch.dict(os.environ, {release.KEY_NAME: "test-key"})
+    @patch("requests.post")
+    @patch("requests.get")
+    def test_validate_upload_rejects_insufficient_permission(self, get, post):
+        get.return_value = response({"releases": []})
+        post.return_value = response({"error": "Forbidden"}, 403)
+
+        with self.assertRaisesRegex(ValueError, "Initialise upload failed.*Forbidden"):
+            release.validate_upload(self.archive, self.version)
+
+    @patch.dict(os.environ, {release.KEY_NAME: "test-key"})
+    @patch("requests.post")
+    @patch("requests.get")
+    def test_validate_upload_rejects_invalid_upload_url(self, get, post):
+        get.return_value = response({"releases": []})
+        post.return_value = response({"upload_url": "http://example.invalid/upload/test"})
+
+        with self.assertRaisesRegex(ValueError, "invalid upload URL"):
+            release.validate_upload(self.archive, self.version)
+
+    @patch.dict(os.environ, {release.KEY_NAME: "test-key"})
+    @patch("requests.post")
+    @patch("requests.get")
+    def test_validate_upload_hides_transport_details(self, get, post):
+        get.return_value = response({"releases": []})
+        post.side_effect = requests.Timeout("temporary upload URL and secret")
+
+        with self.assertRaisesRegex(ValueError, "^Mod Portal request failed"):
+            release.validate_upload(self.archive, self.version)
+
+    @patch.dict(os.environ, {release.KEY_NAME: ""})
+    @patch("requests.post")
+    @patch("requests.get")
+    def test_validate_upload_does_not_require_key_for_identical_published_release(self, get, post):
+        get.return_value = response({"releases": [{
+            "version": self.version,
+            "sha1": hashlib.sha1(self.archive.read_bytes()).hexdigest(),
+        }]})
+
+        release.validate_upload(self.archive, self.version)
+
+        post.assert_not_called()
 
     @patch.dict(os.environ, {release.KEY_NAME: "test-key"})
     @patch("requests.post")
