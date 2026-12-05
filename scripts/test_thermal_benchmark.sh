@@ -30,10 +30,12 @@ import json, sys
 from pathlib import Path
 p = Path(sys.argv[1])
 data = json.loads(p.read_text())
-for mod in data["mods"]:
-    if mod["name"] in ("factorio-test", "py-cold-chain-release-upgrade-test"):
-        mod["enabled"] = False
-p.write_text(json.dumps(data))
+mods = {mod["name"]: mod for mod in data["mods"]}
+# Factorio enables newly discovered mods absent from the list. Disable both
+# test mods explicitly, even if an earlier fixture left a directory behind.
+for name in ("factorio-test", "py-cold-chain-release-upgrade-test"):
+    mods[name] = {"name": name, "enabled": False}
+p.write_text(json.dumps({"mods": list(mods.values())}))
 PY
 rm -f "$dir/mods/mod-settings.dat"
 for revision in old new; do

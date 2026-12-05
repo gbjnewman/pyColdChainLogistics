@@ -7,6 +7,14 @@ dir="$(realpath "$1")"
 root="$(git rev-parse --show-toplevel)"
 # Historical source trees are disposable; a rerun must not inherit files
 # from an earlier git archive or leave a running headless server.
+fixture="$dir/mods/py-cold-chain-release-upgrade-test"
+previous_fixture=""
+if [[ -L "$fixture" ]]; then
+    previous_fixture="$(readlink "$fixture")"
+elif [[ -e "$fixture" ]]; then
+    echo "Unexpected non-symlink test fixture: $fixture" >&2
+    exit 1
+fi
 scratch="$(mktemp -d "$dir/upgrade-source.XXXXXX")"
 candidate="$scratch/candidate"
 server_pid=""
@@ -20,6 +28,11 @@ cleanup() {
         wait "$server_pid" || true
     fi
     ln -sfn "$root" "$dir/mods/pyColdChainLogistics"
+    if [[ -n "$previous_fixture" ]]; then
+        ln -sfn "$previous_fixture" "$fixture"
+    else
+        rm -f "$fixture"
+    fi
     cp "$scratch/mod-list.json" "$dir/mods/mod-list.json"
     rm -f "$dir/mods/mod-settings.dat"
     if [[ -f "$scratch/mod-settings.dat" ]]; then
@@ -49,7 +62,7 @@ mods["py-cold-chain-release-upgrade-test"] = {
     "name": "py-cold-chain-release-upgrade-test", "enabled": True}
 mod_list.write_text(json.dumps({"mods": list(mods.values())}))
 PY
-ln -sfn "$root/test-configs/release-upgrade-fixture" "$dir/mods/py-cold-chain-release-upgrade-test"
+ln -sfn "$root/test-configs/release-upgrade-fixture" "$fixture"
 
 # The test runner deliberately suppresses autosaves. Generate and migrate
 # the live save on a loopback-only headless server, then reload in test mode.
