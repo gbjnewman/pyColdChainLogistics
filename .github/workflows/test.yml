@@ -12,6 +12,14 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     name: Factorio 2.1.25 regression tests
@@ -30,8 +38,8 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Run release packaging tests
-        run: python -m unittest discover -s scripts -p "test_release.py" -v
+      - name: Run packaging and report-validation unit tests
+        run: python -m unittest discover -s scripts -p "test_*.py" -v
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -67,32 +75,37 @@ jobs:
 
       - name: Install test mods
         run: |
-          factorio-test mods install
-          factorio-test mods install --config factorio-test-no-space-age.json
-          factorio-test mods install --config test-configs/pyindustry/factorio-test.json
+          factorio-test mods install --frozen-lockfile
+          factorio-test mods install --frozen-lockfile --config factorio-test-no-space-age.json
+          factorio-test mods install --frozen-lockfile --config test-configs/pyindustry/factorio-test.json
         env:
           FACTORIO_USERNAME: ${{ secrets.FACTORIO_USERNAME }}
           FACTORIO_TOKEN: ${{ secrets.FACTORIO_TOKEN }}
 
       - name: Run regression tests
         run: |
-          factorio-test run --verbose
-          factorio-test run --verbose --config factorio-test-no-space-age.json
-          factorio-test run --verbose --config test-configs/pyindustry/factorio-test.json
+          rm -f factorio-test-data-dir/test-results.json factorio-test-no-space-age-data-dir/test-results.json factorio-test-pyindustry-data-dir/test-results.json
+          factorio-test run --verbose --frozen-lockfile --forbid-only
+          factorio-test run --verbose --frozen-lockfile --forbid-only --config factorio-test-no-space-age.json
+          factorio-test run --verbose --frozen-lockfile --forbid-only --config test-configs/pyindustry/factorio-test.json
         env:
           FACTORIO_USERNAME: ${{ secrets.FACTORIO_USERNAME }}
           FACTORIO_TOKEN: ${{ secrets.FACTORIO_TOKEN }}
 
+      - name: Validate and publish complete test results
+        if: always()
+        run: python scripts/check_test_results.py
+
       - name: Check generated thermal prototypes
         run: |
           for config in factorio-test-data-dir factorio-test-no-space-age-data-dir factorio-test-pyindustry-data-dir; do
-            factorio --dump-data --mod-directory "$PWD/$config/mods" -c "$PWD/$config/config.ini"
+            factorio --dump-data --mod-directory "$PWD/$config/mods" -c "$PWD/$config/config.ini" 2>&1 | tee "$config/thermal-prototypes.log"
             args=()
             case "$config" in
               factorio-test-data-dir) args+=(--space-age) ;;
               factorio-test-pyindustry-data-dir) args+=(--industry) ;;
             esac
-            python scripts/check_thermal_prototypes.py "$config/script-output/data-raw-dump.json" "${args[@]}"
+            python scripts/check_thermal_prototypes.py "$config/script-output/data-raw-dump.json" "${args[@]}" | tee "$config/thermal-prototype-report.txt"
             rm "$config/script-output/data-raw-dump.json"
           done
 
@@ -105,107 +118,22 @@ jobs:
       - name: Compare scheduler and thermal workload against 1.1.0
         run: bash scripts/test_thermal_benchmark.sh "$PWD/factorio-test-data-dir"
 
-      - name: Publish test summary
-        if: always()
-        run: |
-          node <<'NODE'
-          const fs = require("node:fs");
-
-          const reports = [
-            {
-              label: "Factorio 2.1.25 with Space Age",
-              path: "factorio-test-data-dir/test-results.json",
-            },
-            {
-              label: "Factorio 2.1.25 without Space Age",
-              path: "factorio-test-no-space-age-data-dir/test-results.json",
-            },
-            {
-              label: "Factorio 2.1.25 with standalone PyIndustry",
-              path: "factorio-test-pyindustry-data-dir/test-results.json",
-            },
-          ];
-          const summaryPath = process.env.GITHUB_STEP_SUMMARY;
-          const write = (text) => fs.appendFileSync(summaryPath, text);
-
-          write("## Factorio test results\n\n");
-
-          for (const reportInfo of reports) {
-            write(`### ${reportInfo.label}\n\n`);
-
-            if (!fs.existsSync(reportInfo.path)) {
-              write("No test report was produced. Check the workflow logs for the failure.\n\n");
-              continue;
-            }
-
-            const report = JSON.parse(fs.readFileSync(reportInfo.path, "utf8"));
-            const tests = Array.isArray(report.tests) ? report.tests : [];
-            const summary = report.summary ?? {};
-            const count = (result) => tests.filter((test) => test.result === result).length;
-
-            const passed = Number.isInteger(summary.passed) ? summary.passed : count("passed");
-            const failed = Number.isInteger(summary.failed) ? summary.failed : count("failed");
-            const errors = Math.max(
-              Number.isInteger(summary.describeBlockErrors) ? summary.describeBlockErrors : 0,
-              count("error"),
-            );
-            const skipped = Number.isInteger(summary.skipped) ? summary.skipped : count("skipped");
-            const todo = Number.isInteger(summary.todo) ? summary.todo : count("todo");
-            const total = passed + failed + skipped + todo;
-            const status = summary.status ?? (
-              failed > 0 || errors > 0 ? "failed" : todo > 0 ? "todo" : "passed"
-            );
-            const icon = status === "passed" ? "✅" : status === "failed" ? "❌" : "⚠️";
-
-            write(
-              `${icon} **${status.toUpperCase()}** — ${passed}/${total} tests passed; ` +
-              `${failed} failed; ${errors} errors; ${skipped} skipped; ${todo} todo.\n\n`,
-            );
-
-            if (tests.length > 0) {
-              write("| Result | Test |\n|---|---|\n");
-              for (const test of tests) {
-                const label = {
-                  passed: "PASS",
-                  failed: "FAIL",
-                  error: "ERROR",
-                  skipped: "SKIP",
-                  todo: "TODO",
-                }[test.result] ?? String(test.result);
-                const testPath = String(test.path ?? "(unnamed)")
-                  .replaceAll("|", "\\|")
-                  .replaceAll("\n", " ");
-                write(`| ${label} | ${testPath} |\n`);
-              }
-            }
-
-            for (const test of tests.filter(
-              (item) => ["failed", "error"].includes(item.result) &&
-                Array.isArray(item.errors) && item.errors.length > 0,
-            )) {
-              const testPath = String(test.path ?? "(unnamed)").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-              const errors = test.errors.join("\n").replaceAll("```", "'''");
-              const fence = "```";
-              write("\n<details><summary>" + testPath + "</summary>\n\n" + fence + "text\n" + errors + "\n" + fence + "\n\n</details>\n");
-            }
-          }
-          NODE
-
       - name: Upload Factorio logs and test results
         if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
           name: factorio-test-results
           path: |
-            factorio-test-data-dir/
-            factorio-test-no-space-age-data-dir/
-            factorio-test-pyindustry-data-dir/
+            factorio-test*-data-dir/*.log
+            factorio-test*-data-dir/*-report.txt
+            factorio-test*-data-dir/test-results.json
+            factorio-test*-data-dir/benchmark-*.txt
+            factorio-test*-data-dir/script-output/*.txt
           overwrite: true
           if-no-files-found: warn
 
   py:
     name: Py progression (${{ matrix.name }})
-    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -238,7 +166,7 @@ jobs:
           path: factorio-test-${{ matrix.config }}-data-dir/mods/*.zip
           key: factorio-py-mods-${{ matrix.config }}-${{ hashFiles(format('test-configs/{0}/factorio-test.lock.json', matrix.config)) }}
       - name: Install pinned test mods
-        run: factorio-test mods install --config test-configs/${{ matrix.config }}/factorio-test.json
+        run: factorio-test mods install --frozen-lockfile --config test-configs/${{ matrix.config }}/factorio-test.json
         env:
           FACTORIO_USERNAME: ${{ secrets.FACTORIO_USERNAME }}
           FACTORIO_TOKEN: ${{ secrets.FACTORIO_TOKEN }}
@@ -271,7 +199,7 @@ jobs:
               f"[path]\nread-data={Path.home() / 'factorio/data'}\nwrite-data={directory}\n"
           )
           PY
-          factorio --dump-data --mod-directory "$dir/mods" -c "$dir/config.ini"
+          factorio --dump-data --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/py-prototypes.log"
           python scripts/check_py_progression.py "$dir/script-output/data-raw-dump.json" | tee "$dir/progression-report.txt"
           python scripts/check_thermal_prototypes.py "$dir/script-output/data-raw-dump.json" --full-py | tee -a "$dir/progression-report.txt"
           python scripts/audit_py_heat.py "$dir/script-output/data-raw-dump.json" | tee -a "$dir/progression-report.txt"
@@ -280,18 +208,20 @@ jobs:
           PY_CONFIG: ${{ matrix.config }}
         run: |
           dir="$PWD/factorio-test-$PY_CONFIG-data-dir"
-          factorio --create "$dir/test-save.zip" --mod-directory "$dir/mods" -c "$dir/config.ini"
+          factorio --create "$dir/test-save.zip" --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/py-create.log"
       - name: Measure Py decay at 1x, 5x, 10x and 20x
         env:
           PY_CONFIG: ${{ matrix.config }}
         run: |
           set -o pipefail
           dir="$PWD/factorio-test-$PY_CONFIG-data-dir"
-          factorio --test-save "$dir/test-save.zip" --test-arg py-decay --test-ticks 60000 --mod-directory "$dir/mods" -c "$dir/config.ini" | tee "$dir/decay-test.log"
+          factorio --test-save "$dir/test-save.zip" --test-arg py-decay --test-ticks 60000 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/decay-test.log"
           grep -E "PY-DECAY " "$dir/decay-test.log" | tee "$dir/decay-report.txt"
-          grep -q "PY-DECAY PASS:" "$dir/decay-report.txt"
-          grep -q "PY-DECAY ROUTE PASS:" "$dir/decay-report.txt"
-      - name: Upgrade and reload saves from 1.0.2 and 1.1.0
+          grep -Fq "PY-DECAY configuration: $PY_CONFIG" "$dir/decay-report.txt"
+          for marker in "storage matrix PASS" "research matrix PASS" "PASS:" "ROUTE PASS:" "COLD EXCLUSION PASS:" "COLD PASS:" "COMPLETE PASS"; do
+            grep -Fq "PY-DECAY $marker" "$dir/decay-report.txt"
+          done
+      - name: Upgrade and reload saves from 1.0.2, 1.1.0 and 1.2.0
         env:
           PY_CONFIG: ${{ matrix.config }}
         run: bash scripts/test_release_upgrade.sh "$PWD/factorio-test-$PY_CONFIG-data-dir"

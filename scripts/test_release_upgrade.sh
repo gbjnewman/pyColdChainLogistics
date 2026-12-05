@@ -5,7 +5,31 @@ set -euo pipefail
 
 dir="$(realpath "$1")"
 root="$(git rev-parse --show-toplevel)"
-candidate="$dir/upgrade-candidate"
+# Historical source trees are disposable; a rerun must not inherit files
+# from an earlier git archive or leave a running headless server.
+scratch="$(mktemp -d "$dir/upgrade-source.XXXXXX")"
+candidate="$scratch/candidate"
+server_pid=""
+cp "$dir/mods/mod-list.json" "$scratch/mod-list.json"
+if [[ -f "$dir/mods/mod-settings.dat" ]]; then
+    cp "$dir/mods/mod-settings.dat" "$scratch/mod-settings.dat"
+fi
+cleanup() {
+    if [[ -n "$server_pid" ]]; then
+        kill -TERM "$server_pid" 2>/dev/null || true
+        wait "$server_pid" || true
+    fi
+    ln -sfn "$root" "$dir/mods/pyColdChainLogistics"
+    cp "$scratch/mod-list.json" "$dir/mods/mod-list.json"
+    rm -f "$dir/mods/mod-settings.dat"
+    if [[ -f "$scratch/mod-settings.dat" ]]; then
+        cp "$scratch/mod-settings.dat" "$dir/mods/mod-settings.dat"
+    fi
+    rm -rf "$scratch"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 mkdir -p "$candidate" "$dir/saves"
 git archive HEAD | tar -x -C "$candidate"
 python - "$candidate/info.json" "$dir/mods/mod-list.json" <<'PY'
@@ -44,20 +68,22 @@ save_on_server() {
     local input="$1" output="$2" logfile="$3" marker="$4"
     factorio --start-server "$input" --server-settings "$dir/upgrade-server-settings.json" \
         --bind 127.0.0.1 --port 34197 --mod-directory "$dir/mods" -c "$dir/config.ini" > "$logfile" 2>&1 &
-    local pid=$!
+    server_pid=$!
+    local pid=$server_pid
     local completed=false
     for _ in $(seq 1 120); do
-        if [[ -f "$output" ]] && unzip -tq "$output" > /dev/null 2>&1 && grep -q "$marker" "$logfile"; then
+        if grep -q "Error while running event" "$logfile"; then break; fi
+        if [[ -f "$output" ]] && unzip -tq "$output" > /dev/null 2>&1 && grep -Fq "$marker" "$logfile"; then
             completed=true
             break
         fi
         if ! kill -0 "$pid" 2>/dev/null; then break; fi
-        if grep -q "Error while running event" "$logfile"; then break; fi
         sleep 1
     done
     kill -TERM "$pid" 2>/dev/null || true
     wait "$pid" || true
-    if [[ "$completed" != true ]]; then
+    server_pid=""
+    if [[ "$completed" != true ]] || grep -q "Error while running event" "$logfile"; then
         tail -100 "$logfile"
         ls -l "$dir/saves"
         return 1
@@ -67,20 +93,19 @@ save_on_server() {
 
 for entry in "1.0.2 019b38553759d02c373eb653189fd6bdc2e2ff55" "1.1.0 a68e9c1f4c05dade9f70f8312c2198096bb6c5ad" "1.2.0 361c87adbabede45fe4a465480f21ed8a8ee162f"; do
     read -r version previous <<< "$entry"
-    history="$dir/previous-$version"
+    history="$scratch/previous-$version"
     git fetch --no-tags --depth=1 origin "$previous"
     mkdir -p "$history"
     git archive "$previous" | tar -x -C "$history"
     ln -sfn "$history" "$dir/mods/pyColdChainLogistics"
     rm -f "$dir/mods/mod-settings.dat" "$dir/saves/legacy-upgrade-ready.zip" "$dir/saves/legacy-upgrade-migrated.zip"
-    factorio --create "$dir/previous-$version-seed.zip" --mod-directory "$dir/mods" -c "$dir/config.ini"
+    factorio --create "$dir/previous-$version-seed.zip" --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/release-create-$version.log"
     save_on_server "$dir/previous-$version-seed.zip" "$dir/saves/legacy-upgrade-ready.zip" "$dir/release-seed-$version.log" "RELEASE-SEED PASS: $version"
 
     ln -sfn "$candidate" "$dir/mods/pyColdChainLogistics"
     save_on_server "$dir/saves/legacy-upgrade-ready.zip" "$dir/saves/legacy-upgrade-migrated.zip" "$dir/release-upgrade-$version.log" "RELEASE-UPGRADE PASS: $version"
 
-    factorio --test-save "$dir/saves/legacy-upgrade-migrated.zip" --test-arg release-reload --test-ticks 10 --mod-directory "$dir/mods" -c "$dir/config.ini" | tee "$dir/release-reload-$version.log"
-    grep -q "RELEASE-RELOAD PASS: $version" "$dir/release-reload-$version.log"
+    factorio --test-save "$dir/saves/legacy-upgrade-migrated.zip" --test-arg release-reload --test-ticks 10 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/release-reload-$version.log"
+    grep -Fq "RELEASE-RELOAD PASS: $version" "$dir/release-reload-$version.log"
 done
 
-ln -sfn "$root" "$dir/mods/pyColdChainLogistics"

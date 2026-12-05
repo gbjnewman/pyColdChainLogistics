@@ -36,4 +36,6 @@ if mode ~= "graphics-only" then
     assert(count >= 3, "ordinary loader tiers missing")
     if mods["space-age"] then assert(loaders["aai-turbo-cold-chain-mk3-loader"]) end
 end
-log("AAI-TEST PASS: prototype matrix mode="..mode.." ordinary="..count)
+local py_config = mods["pyhardmode"] and "pyhard" or mods["pyalternativeenergy"] and "py" or "none"
+log("AAI-TEST PASS: prototype matrix mode="..mode.." space_age="..tostring(not not mods["space-age"])
+    .." py="..py_config.." ordinary="..count)

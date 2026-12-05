@@ -5,9 +5,26 @@ dir="$(realpath "$1")"
 root="$(git rev-parse --show-toplevel)"
 previous=a68e9c1f4c05dade9f70f8312c2198096bb6c5ad
 git fetch --no-tags --depth=1 origin "$previous"
-mkdir -p "$dir/benchmark-old" "$dir/benchmark-new"
-git archive "$previous" | tar -x -C "$dir/benchmark-old"
-git archive HEAD | tar -x -C "$dir/benchmark-new"
+scratch="$(mktemp -d "$dir/benchmark-source.XXXXXX")"
+cp "$dir/mods/mod-list.json" "$scratch/mod-list.json"
+if [[ -f "$dir/mods/mod-settings.dat" ]]; then
+    cp "$dir/mods/mod-settings.dat" "$scratch/mod-settings.dat"
+fi
+cleanup() {
+    ln -sfn "$root" "$dir/mods/pyColdChainLogistics"
+    cp "$scratch/mod-list.json" "$dir/mods/mod-list.json"
+    rm -f "$dir/mods/mod-settings.dat"
+    if [[ -f "$scratch/mod-settings.dat" ]]; then
+        cp "$scratch/mod-settings.dat" "$dir/mods/mod-settings.dat"
+    fi
+    rm -rf "$scratch"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+mkdir -p "$scratch/old" "$scratch/new"
+git archive "$previous" | tar -x -C "$scratch/old"
+git archive HEAD | tar -x -C "$scratch/new"
 python - "$dir/mods/mod-list.json" <<'PY'
 import json, sys
 from pathlib import Path
@@ -20,15 +37,16 @@ p.write_text(json.dumps(data))
 PY
 rm -f "$dir/mods/mod-settings.dat"
 for revision in old new; do
-    source="$dir/benchmark-$revision"
+    source="$scratch/$revision"
     cp "$root/test-configs/thermal-benchmark.lua" "$source/tests/thermal-benchmark.lua"
     printf '\nif script.test_arg and script.test_arg:match("^benchmark-") then require("tests.thermal-benchmark") end\n' >> "$source/control.lua"
     ln -sfn "$source" "$dir/mods/pyColdChainLogistics"
-    factorio --create "$dir/benchmark-$revision.zip" --map-gen-seed 12345 --mod-directory "$dir/mods" -c "$dir/config.ini"
+    factorio --create "$dir/benchmark-$revision.zip" --map-gen-seed 12345 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/benchmark-$revision-create.log"
     cases=(legacy-small legacy-large)
     if [[ "$revision" == new ]]; then cases+=(freezer-small freezer-large mk1 mk2 mk3); fi
     for case in "${cases[@]}"; do
-        factorio --test-save "$dir/benchmark-$revision.zip" --test-arg "benchmark-$case" --test-ticks 1800 --mod-directory "$dir/mods" -c "$dir/config.ini" | tee "$dir/benchmark-$revision-$case.log"
+        rm -f "$dir/script-output/benchmark-$case.txt"
+        factorio --test-save "$dir/benchmark-$revision.zip" --test-arg "benchmark-$case" --test-ticks 1800 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/benchmark-$revision-$case.log"
         grep -F "BENCH $case |" "$dir/benchmark-$revision-$case.log"
         cp "$dir/script-output/benchmark-$case.txt" "$dir/benchmark-$revision-$case.txt"
         cat "$dir/benchmark-$revision-$case.txt"
@@ -60,4 +78,3 @@ for other in tiers[1:]:
         assert other[key] == tiers[0][key], (key, tiers)
 print("BENCH COMPARISON PASS")
 PY
-ln -sfn "$root" "$dir/mods/pyColdChainLogistics"
