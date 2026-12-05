@@ -95,6 +95,7 @@ jobs:
     permissions:
       contents: write
       actions: read
+      statuses: read
     env:
       VERSION: ${{ needs.package.outputs.version }}
       RELEASE_COMMIT_SHA: ${{ inputs.release_commit_sha }}
@@ -123,8 +124,16 @@ jobs:
           test_sha=$(jq -r '.headSha' <<< "$test_run")
           test_result=$(jq -r '.conclusion' <<< "$test_run")
           test_event=$(jq -r '.event' <<< "$test_run")
-          if [ "$test_sha" != "$TESTED_SHA" ] || [ "$test_result" != success ] || [ "$test_event" != pull_request ]; then
-            echo "::error::The Factorio regression pull-request check did not pass on the tested release commit."
+          if [ "$test_sha" != "$TESTED_SHA" ] || [ "$test_result" != success ] || [ "$test_event" != workflow_dispatch ]; then
+            echo "::error::The Factorio regression workflow-dispatch test did not pass on the tested release commit."
+            exit 1
+          fi
+
+          required_status_record=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TESTED_SHA/status" --jq '[.statuses[] | select(.context == "Factorio 2.1.25 regression tests")][0] // {}')
+          required_status=$(jq -r '.state // empty' <<< "$required_status_record")
+          required_status_creator=$(jq -r '.creator.login // empty' <<< "$required_status_record")
+          if [ "$required_status" != success ] || [ "$required_status_creator" != "github-actions[bot]" ]; then
+            echo "::error::The required Factorio commit status is not successful from the GitHub Actions identity on the tested release commit."
             exit 1
           fi
 
@@ -132,8 +141,8 @@ jobs:
           aai_sha=$(jq -r '.headSha' <<< "$aai_run")
           aai_result=$(jq -r '.conclusion' <<< "$aai_run")
           aai_event=$(jq -r '.event' <<< "$aai_run")
-          if [ "$aai_sha" != "$TESTED_SHA" ] || [ "$aai_result" != success ] || [ "$aai_event" != pull_request ]; then
-            echo "::error::AAI compatibility pull-request check did not pass on the tested release commit."
+          if [ "$aai_sha" != "$TESTED_SHA" ] || [ "$aai_result" != success ] || [ "$aai_event" != workflow_dispatch ]; then
+            echo "::error::AAI compatibility workflow-dispatch test did not pass on the tested release commit."
             exit 1
           fi
 
@@ -150,15 +159,18 @@ jobs:
           expected_digest="sha256:$(sha256sum "$archive" | awk '{print $1}')"
 
           existing_tag=$(git ls-remote --tags origin "refs/tags/$tag" | awk 'NR == 1 {print $1}')
-          if gh release view "$tag" --json assets > "$RUNNER_TEMP/release.json" 2>/dev/null; then
-            if [ -z "$existing_tag" ]; then
-              echo "::error::An existing GitHub Release has no matching Git tag."
-              exit 1
-            fi
+          if [ -n "$existing_tag" ]; then
             git fetch origin "refs/tags/$tag:refs/tags/$tag"
             tag_commit=$(git rev-parse "$tag^{commit}")
             if [ "$tag_commit" != "$RELEASE_COMMIT_SHA" ]; then
               echo "::error::Existing Git tag $tag points to a different commit."
+              exit 1
+            fi
+          fi
+
+          if gh release view "$tag" --json assets > "$RUNNER_TEMP/release.json" 2>/dev/null; then
+            if [ -z "$existing_tag" ]; then
+              echo "::error::An existing GitHub Release has no matching Git tag."
               exit 1
             fi
             asset_json=$(jq -c --arg name "$(basename "$archive")" '[.assets[] | select(.name == $name)][0] // empty' "$RUNNER_TEMP/release.json")
