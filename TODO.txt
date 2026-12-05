@@ -147,6 +147,7 @@ Use generated test worlds and known release sources, not the maintainer's person
 - [ ] **Wait for protected-branch mergeability before merging future releases.** Poll the PR's `mergeStateStatus` until GitHub reports `CLEAN` or `HAS_HOOKS` before attempting the normal merge. Use a bounded wait and emit the status-check rollup on timeout. Do not enable auto-merge or bypass the protected-main ruleset to work around status propagation.
 
 **Completion:** v1.3.1 is merged to protected `main`; exact-candidate Factorio and AAI tests passed; the merged release ZIP was rebuilt and matched the tested candidate. The GitHub Release and Factorio Mod Portal upload remain outstanding until the publisher's App-identity check is corrected and the pending release is resumed.
+
 ### Block 2 — Audit CI and test-harness integrity
 
 - [ ] **Audit the workflows and test harness.** Check workflow triggers, branch filters, action versions, permissions, secrets, artifact upload/download, pinned Factorio/mod versions, generated-world setup and cleanup. Confirm pull requests and main receive the intended checks without duplicate runs.
