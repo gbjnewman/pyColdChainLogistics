@@ -193,7 +193,7 @@ jobs:
 
       - name: Upload Factorio logs and test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: factorio-test-results
           path: |
@@ -297,7 +297,7 @@ jobs:
         run: bash scripts/test_release_upgrade.sh "$PWD/factorio-test-$PY_CONFIG-data-dir"
       - name: Upload Py reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: factorio-test-${{ matrix.config }}-results
           path: |
