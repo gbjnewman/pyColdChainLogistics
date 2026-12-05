@@ -129,9 +129,11 @@ jobs:
             exit 1
           fi
 
-          required_status=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TESTED_SHA/status" --jq '[.statuses[] | select(.context == "Factorio 2.1.25 regression tests")][0].state // empty')
-          if [ "$required_status" != success ]; then
-            echo "::error::The required Factorio commit status is not successful on the tested release commit."
+          required_status_record=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TESTED_SHA/status" --jq '[.statuses[] | select(.context == "Factorio 2.1.25 regression tests")][0] // {}')
+          required_status=$(jq -r '.state // empty' <<< "$required_status_record")
+          required_status_creator=$(jq -r '.creator.login // empty' <<< "$required_status_record")
+          if [ "$required_status" != success ] || [ "$required_status_creator" != "github-actions[bot]" ]; then
+            echo "::error::The required Factorio commit status is not successful from the GitHub Actions identity on the tested release commit."
             exit 1
           fi
 
