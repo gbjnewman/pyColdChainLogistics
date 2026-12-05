@@ -76,7 +76,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertLess(preflight, pull_request)
         self.assertLess(preflight, merge)
 
-    def test_workflow_reopens_closed_release_pr_before_checking_candidate_sha(self):
+    def test_workflow_creates_fresh_pr_when_previous_release_pr_is_closed(self):
         workflow = (release.ROOT / ".github" / "workflows" / "publish-release.yml").read_text(
             encoding="utf-8"
         )
@@ -84,16 +84,19 @@ class ReleaseTests(unittest.TestCase):
         end = workflow.index("name: Mark the required Factorio status pending", start)
         step = workflow[start:end]
 
-        self.assertIn('gh pr list --state closed --head "$RELEASE_BRANCH"', step)
-        self.assertIn("select(.mergedAt == null)", step)
-        self.assertIn("select(.mergedAt != null)", step)
-        reopen = step.index('gh pr reopen "$PR_NUMBER"')
-        refreshed_pr = step.index('PR_DATA="$(gh pr view "$PR_NUMBER"', reopen)
-        candidate_sha_check = step.rindex(
+        open_lookup = step.index('gh pr list --state open --head "$RELEASE_BRANCH"')
+        merged_guard = step.index('gh pr list --state merged --head "$RELEASE_BRANCH"')
+        create_pr = step.index("gh pr create")
+        fetch_pr = step.index('PR_DATA="$(gh pr view "$PR_NUMBER"')
+        candidate_sha_check = step.index(
             '"$(jq -r \'.headRefOid\' <<< "$PR_DATA")" != "$RELEASE_SHA"'
         )
-        self.assertLess(reopen, refreshed_pr)
-        self.assertLess(refreshed_pr, candidate_sha_check)
+
+        self.assertNotIn("gh pr reopen", step)
+        self.assertLess(open_lookup, merged_guard)
+        self.assertLess(merged_guard, create_pr)
+        self.assertLess(create_pr, fetch_pr)
+        self.assertLess(fetch_pr, candidate_sha_check)
 
     @patch.dict(os.environ, {release.KEY_NAME: "test-key"})
     @patch("requests.post")
