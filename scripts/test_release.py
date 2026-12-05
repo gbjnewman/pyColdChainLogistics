@@ -89,9 +89,9 @@ class ReleaseTests(unittest.TestCase):
             'gh pr list --state merged --head "$RELEASE_BRANCH"', open_lookup
         )
         create_pr = step.index("gh pr create", open_lookup)
-        fetch_pr = step.index('PR_DATA="$(gh pr view "$PR_NUMBER"')
+        fetch_pr = step.index('PR_DATA="$(gh pr view "$PR_NUMBER"', create_pr)
         candidate_sha_check = step.index(
-            '"$(jq -r \'.headRefOid\' <<< "$PR_DATA")" != "$RELEASE_SHA"'
+            '"$(jq -r \'.headRefOid\' <<< "$PR_DATA")" != "$RELEASE_SHA"', fetch_pr
         )
 
         self.assertNotIn("gh pr reopen", step)
