@@ -154,6 +154,9 @@ def detect_release_state(current, published, changelog, tag_exists, pending_merg
     current_parts = version_parts(current)
     published_parts = version_parts(published)
 
+    if current_parts < published_parts:
+        return None
+
     if current_parts > published_parts or not tag_exists or pending_merged_release:
         return "pending"
 

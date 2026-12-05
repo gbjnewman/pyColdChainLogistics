@@ -91,6 +91,17 @@ class PrepareReleaseTests(unittest.TestCase):
             ),
         )
 
+    def test_portal_ahead_is_not_resumed_as_a_pending_release(self):
+        self.assertIsNone(
+            detect_release_state(
+                PREVIOUS,
+                "1.2.4",
+                OLD_CHANGELOG,
+                tag_exists=True,
+                pending_merged_release=True,
+            ),
+        )
+
     def test_mismatched_changelog_is_not_treated_as_a_pending_release(self):
         changelog = f"{SEPARATOR}\nVersion: 1.2.3\nDate: 2026-11-01\n"
         self.assertIsNone(

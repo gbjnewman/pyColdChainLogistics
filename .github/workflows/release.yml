@@ -84,6 +84,7 @@ jobs:
         with:
           name: mod-release-${{ steps.package.outputs.version }}
           path: build/release/
+          overwrite: true
           if-no-files-found: error
 
   publish:

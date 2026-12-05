@@ -200,6 +200,7 @@ jobs:
             factorio-test-data-dir/
             factorio-test-no-space-age-data-dir/
             factorio-test-pyindustry-data-dir/
+          overwrite: true
           if-no-files-found: warn
 
   py:
@@ -303,4 +304,5 @@ jobs:
             factorio-test-${{ matrix.config }}-data-dir/*.log
             factorio-test-${{ matrix.config }}-data-dir/progression-report.txt
             factorio-test-${{ matrix.config }}-data-dir/decay-report.txt
+          overwrite: true
           if-no-files-found: warn

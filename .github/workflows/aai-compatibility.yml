@@ -158,4 +158,5 @@ jobs:
         with:
           name: aai-validation-reports
           path: ${{ runner.temp }}/aai-validation-data
+          overwrite: true
           if-no-files-found: ignore
