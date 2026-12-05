@@ -208,28 +208,51 @@ jobs:
               exit 1
             fi
           else
-            PR_NUMBER="$(gh pr list --state all --head "$RELEASE_BRANCH" --base main --json number --jq '.[0].number // empty')"
+            PR_NUMBER="$(gh pr list --state open --head "$RELEASE_BRANCH" --base main --limit 100 --json number --jq '.[0].number // empty')"
             if [[ -z "$PR_NUMBER" ]]; then
-              PR_URL="$(gh pr create \
-                --base main \
-                --head "$RELEASE_BRANCH" \
-                --title "Release v$RELEASE_VERSION [mod-portal-release]" \
-                --body "Automated release of version $RELEASE_VERSION. The candidate ZIP has been built and audited. Required release validation must pass before this PR is merged.")"
-              PR_NUMBER="${PR_URL##*/}"
+              CLOSED_PRS="$(gh pr list --state closed --head "$RELEASE_BRANCH" --base main --limit 100 --json number,mergedAt,updatedAt)"
+              CLOSED_PR_NUMBER="$(jq -r '[.[] | select(.mergedAt == null)] | sort_by(.updatedAt) | last | .number // empty' <<< "$CLOSED_PRS")"
+
+              if [[ -n "$CLOSED_PR_NUMBER" ]]; then
+                PR_NUMBER="$CLOSED_PR_NUMBER"
+                PR_DATA="$(gh pr view "$PR_NUMBER" --json state,headRefName,baseRefName,mergedAt)"
+                if [[ "$(jq -r '.headRefName' <<< "$PR_DATA")" != "$RELEASE_BRANCH" ||
+                      "$(jq -r '.baseRefName' <<< "$PR_DATA")" != main ||
+                      "$(jq -r '.mergedAt // empty' <<< "$PR_DATA")" != "" ]]; then
+                  echo "::error::The closed release PR is not an unmerged PR for the current release branch."
+                  exit 1
+                fi
+                if [[ "$(jq -r '.state' <<< "$PR_DATA")" == CLOSED ]]; then
+                  gh pr reopen "$PR_NUMBER"
+                elif [[ "$(jq -r '.state' <<< "$PR_DATA")" != OPEN ]]; then
+                  echo "::error::The existing release PR has an unexpected state."
+                  exit 1
+                fi
+              else
+                MERGED_PR_NUMBER="$(jq -r '[.[] | select(.mergedAt != null)] | sort_by(.updatedAt) | last | .number // empty' <<< "$CLOSED_PRS")"
+                if [[ -n "$MERGED_PR_NUMBER" ]]; then
+                  echo "::error::A release PR for this branch is already merged, but the release is not marked pending."
+                  exit 1
+                fi
+                PR_URL="$(gh pr create \
+                  --base main \
+                  --head "$RELEASE_BRANCH" \
+                  --title "Release v$RELEASE_VERSION [mod-portal-release]" \
+                  --body "Automated release of version $RELEASE_VERSION. The candidate ZIP has been built and audited. Required release validation must pass before this PR is merged.")"
+                PR_NUMBER="${PR_URL##*/}"
+              fi
             fi
 
+            # Re-fetch after reopening: a closed PR can still report the head
+            # SHA from when it was closed, even though its branch was regenerated.
             PR_DATA="$(gh pr view "$PR_NUMBER" --json state,headRefName,baseRefName,headRefOid,mergedAt,createdAt)"
-            if [[ "$(jq -r '.headRefName' <<< "$PR_DATA")" != "$RELEASE_BRANCH" ||
+            if [[ "$(jq -r '.state' <<< "$PR_DATA")" != OPEN ||
+                  "$(jq -r '.headRefName' <<< "$PR_DATA")" != "$RELEASE_BRANCH" ||
                   "$(jq -r '.baseRefName' <<< "$PR_DATA")" != main ||
                   "$(jq -r '.headRefOid' <<< "$PR_DATA")" != "$RELEASE_SHA" ||
                   "$(jq -r '.mergedAt // empty' <<< "$PR_DATA")" != "" ]]; then
-              echo "::error::The existing release PR does not match the candidate."
+              echo "::error::The reopened release PR does not match the current candidate."
               exit 1
-            fi
-
-            if [[ "$(jq -r '.state' <<< "$PR_DATA")" != OPEN ]]; then
-              gh pr reopen "$PR_NUMBER"
-              PR_DATA="$(gh pr view "$PR_NUMBER" --json state,headRefName,baseRefName,headRefOid,mergedAt,createdAt)"
             fi
           fi
 

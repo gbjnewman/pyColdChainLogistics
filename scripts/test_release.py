@@ -76,6 +76,25 @@ class ReleaseTests(unittest.TestCase):
         self.assertLess(preflight, pull_request)
         self.assertLess(preflight, merge)
 
+    def test_workflow_reopens_closed_release_pr_before_checking_candidate_sha(self):
+        workflow = (release.ROOT / ".github" / "workflows" / "publish-release.yml").read_text(
+            encoding="utf-8"
+        )
+        start = workflow.index("name: Create or recover the release pull request")
+        end = workflow.index("name: Mark the required Factorio status pending", start)
+        step = workflow[start:end]
+
+        self.assertIn('gh pr list --state closed --head "$RELEASE_BRANCH"', step)
+        self.assertIn("select(.mergedAt == null)", step)
+        self.assertIn("select(.mergedAt != null)", step)
+        reopen = step.index('gh pr reopen "$PR_NUMBER"')
+        refreshed_pr = step.index('PR_DATA="$(gh pr view "$PR_NUMBER"', reopen)
+        candidate_sha_check = step.rindex(
+            '"$(jq -r \'.headRefOid\' <<< "$PR_DATA")" != "$RELEASE_SHA"'
+        )
+        self.assertLess(reopen, refreshed_pr)
+        self.assertLess(refreshed_pr, candidate_sha_check)
+
     @patch.dict(os.environ, {release.KEY_NAME: "test-key"})
     @patch("requests.post")
     @patch("requests.get")
