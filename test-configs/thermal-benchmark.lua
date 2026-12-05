@@ -1,5 +1,7 @@
 -- Injected into temporary 1.1.0 and candidate trees by CI, never shipped.
 -- Measure the real scheduler/executor under identical fully loaded workloads.
+assert(not script.active_mods["factorio-test"] and not script.active_mods["py-cold-chain-release-upgrade-test"],
+    "Benchmark must not load the regression or migration fixture")
 local scheduler = require("script.scheduler")
 local executor = require("script.executor")
 local config = require("script.config")
