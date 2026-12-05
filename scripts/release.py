@@ -103,6 +103,43 @@ def portal_response(response, step):
     return payload
 
 
+def initialise_upload(name, key):
+    import requests
+
+    initial = portal_response(requests.post(
+        f"{PORTAL}/api/v2/mods/releases/init_upload",
+        headers={"Authorization": f"Bearer {key}"},
+        files={"mod": (None, name)}, timeout=30, allow_redirects=False,
+    ), "Initialise upload")
+    upload_url = initial.get("upload_url")
+    if not isinstance(upload_url, str):
+        raise ValueError("Mod Portal did not return an upload URL")
+    url = urlparse(upload_url)
+    if url.scheme != "https" or not url.hostname or url.username or url.password:
+        raise ValueError("Mod Portal returned an invalid upload URL")
+    return upload_url
+
+
+def validate_upload_credentials():
+    import requests
+
+    info = json.loads((ROOT / "info.json").read_text(encoding="utf-8"))
+    name = info.get("name")
+    if name != "pyColdChainLogistics":
+        raise ValueError("Unexpected mod name in info.json")
+    key = os.environ.get(KEY_NAME)
+    if not key:
+        raise ValueError(f"Missing {KEY_NAME}; create an Upload Mods API key first")
+
+    try:
+        # init_upload validates the key and Upload Mods permission. Discard the
+        # temporary URL: this preflight never sends a release archive.
+        initialise_upload(name, key)
+    except requests.RequestException:
+        raise ValueError("Mod Portal credential check request failed; no release was uploaded") from None
+    print("PASS: Mod Portal upload credential and permission validated; no release file was uploaded.")
+
+
 def upload(archive, expected_version=None):
     import requests
 
@@ -139,17 +176,10 @@ def upload(archive, expected_version=None):
         key = os.environ.get(KEY_NAME)
         if not key:
             raise ValueError(f"Missing {KEY_NAME}; create an Upload Mods API key first")
-        initial = portal_response(requests.post(
-            f"{PORTAL}/api/v2/mods/releases/init_upload",
-            headers={"Authorization": f"Bearer {key}"},
-            files={"mod": (None, name)}, timeout=30, allow_redirects=False,
-        ), "Initialise upload")
-        url = urlparse(initial["upload_url"])
-        if url.scheme != "https" or not url.hostname or url.username or url.password:
-            raise ValueError("Mod Portal returned an invalid upload URL")
+        upload_url = initialise_upload(name, key)
         with archive.open("rb") as file:
             result = portal_response(requests.post(
-                initial["upload_url"], files={"file": (archive.name, file, "application/zip")},
+                upload_url, files={"file": (archive.name, file, "application/zip")},
                 timeout=180, allow_redirects=False,
             ), "Upload release")
         if result.get("success") is not True:
@@ -164,6 +194,10 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True)
     package = sub.add_parser("prepare", help="Build and validate a local ZIP; never publishes")
     package.add_argument("--version", help="Require this exact version in info.json")
+    validate = sub.add_parser(
+        "validate-credentials",
+        help="Check the Mod Portal upload key and permission without uploading a release",
+    )
     publish = sub.add_parser("upload", help="Publish an existing ZIP to the Mod Portal")
     publish.add_argument("archive", type=Path)
     publish.add_argument("--version", required=True)
@@ -171,6 +205,8 @@ def main():
     try:
         if args.command == "prepare":
             prepare(expected_version=args.version)
+        elif args.command == "validate-credentials":
+            validate_upload_credentials()
         else:
             upload(args.archive, args.version)
     except (ValueError, KeyError, OSError, zipfile.BadZipFile, subprocess.CalledProcessError) as error:
