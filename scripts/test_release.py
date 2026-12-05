@@ -64,6 +64,20 @@ class ReleaseTests(unittest.TestCase):
             release.release_info(self.info, self.changelog.replace(
                 f"Version: {self.version}", "Version: 999.999.999", 1))
 
+    def test_workflow_validates_portal_credentials_before_release_mutations(self):
+        workflow = (release.ROOT / ".github" / "workflows" / "publish-release.yml").read_text(
+            encoding="utf-8"
+        )
+        preflight = workflow.index("python scripts/release.py validate-credentials")
+        for step in (
+            "name: Detect an incomplete merged release",
+            "name: Prepare or resume the version and changelog",
+            "name: Create or recover the release branch",
+            "name: Create or recover the release pull request",
+            "name: Merge the tested release into protected main",
+        ):
+            self.assertLess(preflight, workflow.index(step), step)
+
     @patch.dict(os.environ, {release.KEY_NAME: "test-key"})
     @patch("requests.post")
     @patch("requests.get")
