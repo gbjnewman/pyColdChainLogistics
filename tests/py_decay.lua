@@ -107,8 +107,18 @@ local function begin()
     end
     local function add_case(entity, fixed_rate, last_chunk)
         local inv = entity.get_inventory(defines.inventory.chest)
-        assert(#inv >= #TEST_ITEMS, "Test inventory is too small for the Py decay matrix")
-        local offset = last_chunk and (#inv - #TEST_ITEMS) or 0
+        -- Smaller PyHardMode chests cannot hold the entire 25-item matrix.
+        -- Test the largest prefix they can contain; the fridge and warehouse
+        -- cases cover the complete subgroup at every applicable rate.
+        local items = TEST_ITEMS
+        if #inv < #TEST_ITEMS then
+            items = {}
+            for i = 1, #inv do
+                items[i] = TEST_ITEMS[i]
+            end
+        end
+        assert(#items > 0, "Test inventory has no slots for the Py decay matrix")
+        local offset = last_chunk and (#inv - #items) or 0
         local keys = scheduler.chunk_keys(entity.unit_number)
         for _, key in ipairs(keys) do
             local entry = assert(scheduler.entry_for(key))
@@ -119,7 +129,7 @@ local function begin()
                 "Passive refrigeration created a powered warehouse proxy")
         end
         local records = {}
-        for i, item in ipairs(TEST_ITEMS) do
+        for i, item in ipairs(items) do
             local name = item.name
             local proto = assert(prototypes.item[name], "Missing Py item " .. name)
             local fresh = proto.get_spoil_ticks()
