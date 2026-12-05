@@ -118,19 +118,21 @@ jobs:
       - name: Verify the exact test runs passed
         run: |
           set -euo pipefail
-          test_run=$(gh run view "$TEST_RUN_ID" --json headSha,conclusion)
+          test_run=$(gh run view "$TEST_RUN_ID" --json headSha,conclusion,event)
           test_sha=$(jq -r '.headSha' <<< "$test_run")
           test_result=$(jq -r '.conclusion' <<< "$test_run")
-          if [ "$test_sha" != "$TESTED_SHA" ] || [ "$test_result" != success ]; then
-            echo "::error::The Factorio regression workflow did not pass on the tested release commit."
+          test_event=$(jq -r '.event' <<< "$test_run")
+          if [ "$test_sha" != "$TESTED_SHA" ] || [ "$test_result" != success ] || [ "$test_event" != pull_request ]; then
+            echo "::error::The Factorio regression pull-request check did not pass on the tested release commit."
             exit 1
           fi
 
-          aai_run=$(gh run view "$AAI_RUN_ID" --json headSha,conclusion)
+          aai_run=$(gh run view "$AAI_RUN_ID" --json headSha,conclusion,event)
           aai_sha=$(jq -r '.headSha' <<< "$aai_run")
           aai_result=$(jq -r '.conclusion' <<< "$aai_run")
-          if [ "$aai_sha" != "$TESTED_SHA" ] || [ "$aai_result" != success ]; then
-            echo "::error::AAI compatibility did not pass on the tested release commit."
+          aai_event=$(jq -r '.event' <<< "$aai_run")
+          if [ "$aai_sha" != "$TESTED_SHA" ] || [ "$aai_result" != success ] || [ "$aai_event" != pull_request ]; then
+            echo "::error::AAI compatibility pull-request check did not pass on the tested release commit."
             exit 1
           fi
 
