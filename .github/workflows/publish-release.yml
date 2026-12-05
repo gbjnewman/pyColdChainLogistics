@@ -257,6 +257,7 @@ jobs:
             -f description="Release candidate validation is running." >/dev/null
 
       - name: Dispatch missing release candidate tests
+        id: dispatch
         if: steps.release.outputs.state != 'already-published'
         env:
           GH_TOKEN: ${{ github.token }}
