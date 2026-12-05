@@ -180,7 +180,7 @@ The current release target is Factorio 2.1. **Publish Mod Portal Release** prepa
 ### One-time setup
 
 - Create an API key at [factorio.com/profile](https://factorio.com/profile) with the **ModPortal: Upload Mods** permission. Add it as the repository's `FACTORIO_MOD_PORTAL_UPLOAD_API_KEY` secret under **Settings → Secrets and variables → Actions**. This is separate from the Factorio Test download credentials and the listing edit key.
-- Under **Settings → Actions → General → Workflow permissions**, enable **Allow GitHub Actions to create and approve pull requests**. The workflow uses `GITHUB_TOKEN` to push the release branch and merge the internal PR; it does not bypass the protected-main ruleset or its required status check.
+- The workflow uses the built-in `GITHUB_TOKEN` with explicit workflow permissions to push the release branch, inspect check runs, and merge the internal PR. It uses `RELEASE_PR_TOKEN` to create or reopen the PR so GitHub triggers the normal `pull_request` checks. The repository-level **Allow GitHub Actions to create and approve pull requests** setting is not required.
 - Create a fine-grained personal access token restricted to this repository with **Contents: read** and **Pull requests: read/write**. Add it as the `RELEASE_PR_TOKEN` Actions secret. This separate token creates or reopens the release PR so GitHub runs the normal `pull_request` checks. GitHub suppresses those workflow runs when the PR is created with `GITHUB_TOKEN`, which cannot satisfy the required PR check.
 
 ### Publish a version

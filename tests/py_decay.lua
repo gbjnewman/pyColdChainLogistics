@@ -9,7 +9,29 @@ local executor = require("script.executor")
 local scheduler = require("script.scheduler")
 
 local ITEM_NAMES = {"acetaldehyde", "petri-dish-bacteria", "agar", "yotoi-fruit"}
-local NUCLEAR_ITEM_NAMES = {"pu-239", "u-238", "th-233", "high-energy-waste-1"}
+local EXPECTED_NUCLEAR_ITEM_NAMES = {"pu-239", "u-238", "th-233", "high-energy-waste-1"}
+
+-- Test every spoilable item in Py's nuclear subgroup, not just the items
+-- known when this test was written. New Py nuclear materials must stay excluded.
+local NUCLEAR_ITEM_NAMES = {}
+local nuclear_item_set = {}
+for name, prototype in pairs(prototypes.item) do
+    local subgroup = prototype.subgroup
+    if subgroup and subgroup.name == "py-nuclear" then
+        local spoil_ticks = prototype.get_spoil_ticks()
+        if spoil_ticks and spoil_ticks > 0 then
+            NUCLEAR_ITEM_NAMES[#NUCLEAR_ITEM_NAMES + 1] = name
+            nuclear_item_set[name] = true
+        end
+    end
+end
+table.sort(NUCLEAR_ITEM_NAMES)
+
+for _, name in ipairs(EXPECTED_NUCLEAR_ITEM_NAMES) do
+    assert(nuclear_item_set[name],
+        "Expected spoilable item missing from the Py nuclear subgroup: " .. name)
+end
+assert(#NUCLEAR_ITEM_NAMES > 0, "No spoilable items found in the Py nuclear subgroup")
 local TEST_ITEMS = {}
 for _, name in ipairs(ITEM_NAMES) do
     TEST_ITEMS[#TEST_ITEMS + 1] = {name = name, preservable = true}
@@ -43,6 +65,7 @@ local function begin()
         storage_test.run()
         log("PY-DECAY storage matrix PASS")
         log("PY-DECAY research matrix PASS")
+        log("PY-DECAY nuclear subgroup coverage: " .. #NUCLEAR_ITEM_NAMES .. " spoilable items")
         assert(config.rates.fridge == 5 and config.rates.wagon == 10
             and config.rates.inserter == 20 and config.rates.warehouse == 0
             and config.rates.platform == 0, "Unexpected rates in the fresh Py save")
@@ -55,9 +78,14 @@ local function begin()
 
     local surface = game.surfaces.nauvis
     local fridge = create(surface, "refrigerater", 0)
-    local ordinary = create(surface, "steel-chest", 8)
+    -- The PyHardMode steel chest has only 20 slots; the full nuclear
+    -- subgroup matrix needs more. Use an ordinary, non-refrigerated Py
+    -- warehouse as the natural-decay control for every item.
+    local ordinary = create(surface, "py-warehouse-basic", 8)
     local start = game.tick
     local warm = ordinary.get_inventory(defines.inventory.chest)
+    assert(#warm >= #TEST_ITEMS,
+        "Natural-decay control inventory is too small for the Py decay matrix")
     local cases = {}
     local function insert_stack(stack, name)
         assert(stack.set_stack{name = name, count = 1}, "Cannot insert " .. name)
@@ -79,8 +107,18 @@ local function begin()
     end
     local function add_case(entity, fixed_rate, last_chunk)
         local inv = entity.get_inventory(defines.inventory.chest)
-        assert(#inv >= #TEST_ITEMS, "Test inventory is too small for the Py decay matrix")
-        local offset = last_chunk and (#inv - #TEST_ITEMS) or 0
+        -- Smaller PyHardMode chests cannot hold the entire 25-item matrix.
+        -- Test the largest prefix they can contain; the fridge and warehouse
+        -- cases cover the complete subgroup at every applicable rate.
+        local items = TEST_ITEMS
+        if #inv < #TEST_ITEMS then
+            items = {}
+            for i = 1, #inv do
+                items[i] = TEST_ITEMS[i]
+            end
+        end
+        assert(#items > 0, "Test inventory has no slots for the Py decay matrix")
+        local offset = last_chunk and (#inv - #items) or 0
         local keys = scheduler.chunk_keys(entity.unit_number)
         for _, key in ipairs(keys) do
             local entry = assert(scheduler.entry_for(key))
@@ -91,7 +129,7 @@ local function begin()
                 "Passive refrigeration created a powered warehouse proxy")
         end
         local records = {}
-        for i, item in ipairs(TEST_ITEMS) do
+        for i, item in ipairs(items) do
             local name = item.name
             local proto = assert(prototypes.item[name], "Missing Py item " .. name)
             local fresh = proto.get_spoil_ticks()
