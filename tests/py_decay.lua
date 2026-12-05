@@ -9,7 +9,29 @@ local executor = require("script.executor")
 local scheduler = require("script.scheduler")
 
 local ITEM_NAMES = {"acetaldehyde", "petri-dish-bacteria", "agar", "yotoi-fruit"}
-local NUCLEAR_ITEM_NAMES = {"pu-239", "u-238", "th-233", "high-energy-waste-1"}
+local EXPECTED_NUCLEAR_ITEM_NAMES = {"pu-239", "u-238", "th-233", "high-energy-waste-1"}
+
+-- Test every spoilable item in Py's nuclear subgroup, not just the items
+-- known when this test was written. New Py nuclear materials must stay excluded.
+local NUCLEAR_ITEM_NAMES = {}
+local nuclear_item_set = {}
+for name, prototype in pairs(prototypes.item) do
+    local subgroup = prototype.subgroup
+    if subgroup and subgroup.name == "py-nuclear" then
+        local spoil_ticks = prototype.get_spoil_ticks()
+        if spoil_ticks and spoil_ticks > 0 then
+            NUCLEAR_ITEM_NAMES[#NUCLEAR_ITEM_NAMES + 1] = name
+            nuclear_item_set[name] = true
+        end
+    end
+end
+table.sort(NUCLEAR_ITEM_NAMES)
+
+for _, name in ipairs(EXPECTED_NUCLEAR_ITEM_NAMES) do
+    assert(nuclear_item_set[name],
+        "Expected spoilable item missing from the Py nuclear subgroup: " .. name)
+end
+assert(#NUCLEAR_ITEM_NAMES > 0, "No spoilable items found in the Py nuclear subgroup")
 local TEST_ITEMS = {}
 for _, name in ipairs(ITEM_NAMES) do
     TEST_ITEMS[#TEST_ITEMS + 1] = {name = name, preservable = true}
@@ -43,6 +65,7 @@ local function begin()
         storage_test.run()
         log("PY-DECAY storage matrix PASS")
         log("PY-DECAY research matrix PASS")
+        log("PY-DECAY nuclear subgroup coverage: " .. #NUCLEAR_ITEM_NAMES .. " spoilable items")
         assert(config.rates.fridge == 5 and config.rates.wagon == 10
             and config.rates.inserter == 20 and config.rates.warehouse == 0
             and config.rates.platform == 0, "Unexpected rates in the fresh Py save")
