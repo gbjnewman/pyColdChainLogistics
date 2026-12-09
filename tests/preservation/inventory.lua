@@ -7,7 +7,7 @@ local create_entity = fixtures.create_entity
 local probe_for = fixtures.probe_for
 
 return function()
-    test("a refrigerator slows spoilage after its first inventory baseline", function()
+    test("Refrigerator spoilage slowdown", function()
         local fridge = create_entity("refrigerater")
         local stack = add_spoilable(fridge.get_inventory(defines.inventory.chest))
 
@@ -21,7 +21,7 @@ return function()
         end)
     end)
 
-    test("an item inserted into an empty slot is not preserved before it is observed", function()
+    test("No preservation before first observation", function()
         local fridge = create_entity("refrigerater")
 
         -- Let the empty inventory be visited and let its count probe establish
@@ -43,7 +43,7 @@ return function()
         end)
     end)
 
-    test("a count-changed stack becomes a new baseline before preservation resumes", function()
+    test("Stack count-change detection", function()
         local fridge = create_entity("refrigerater")
 
         -- Isolate the slot-signature path. The count probe has its own
@@ -70,7 +70,7 @@ return function()
         end)
     end)
 
-    test("a same-count item replacement becomes a new baseline before preservation resumes", function()
+    test("Same-count item replacement detection", function()
         assert(prototypes.item.jellynut
             and prototypes.item.jellynut.get_spoil_ticks() > 0,
             "The replacement test requires the Space Age jellynut item")
@@ -102,7 +102,7 @@ return function()
         end)
     end)
 
-    test("removing the last spoilable stack clears its slot baseline and deadline", function()
+    test("Empty-slot baseline removal", function()
         local fridge = create_entity("refrigerater")
         local inventory = fridge.get_inventory(defines.inventory.chest)
         local stack = add_spoilable(inventory)
@@ -134,7 +134,7 @@ return function()
         end)
     end)
 
-    test("a player fast-transfer event expedites the affected refrigerator", function()
+    test("Player fast-transfer detection", function()
         local fridge = create_entity("refrigerater")
         local entry = scheduler.entry_for(fridge.unit_number)
 
@@ -174,7 +174,7 @@ return function()
         end)
     end)
 
-    test("the inventory count probe expedites an unannounced insertion", function()
+    test("Unannounced inventory insertion detection", function()
         local fridge = create_entity("refrigerater")
         local entry = scheduler.entry_for(fridge.unit_number)
         local probe_index, probe = probe_for(fridge.unit_number)

@@ -1,4 +1,4 @@
-name: AAI Loader Compatibility
+name: AAI Loader Tests
 
 on:
   pull_request:
@@ -19,6 +19,7 @@ concurrency:
 
 jobs:
   loaders:
+    name: AAI Loaders — ${{ matrix.label }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -26,17 +27,23 @@ jobs:
       matrix:
         include:
           - mode: lubricated
+            label: Base — Lubricated
             space_age: false
           - mode: expensive
+            label: Base — Expensive
             space_age: false
           - mode: graphics-only
+            label: Base — Graphics Only
             space_age: false
           - mode: expensive
+            label: Space Age — Expensive
             space_age: true
           - mode: lubricated
+            label: Full Py — Lubricated
             space_age: false
             py_config: full-py
           - mode: lubricated
+            label: PyHardMode — Lubricated
             space_age: false
             py_config: pyhardmode
     steps:
@@ -76,7 +83,7 @@ jobs:
           npm install --global factorio-test-cli@3.7.0
           factorio-test mods install --frozen-lockfile --config "test-configs/$PY_CONFIG/factorio-test.json"
 
-      - name: Test with AAI Loaders 0.3.0
+      - name: Test loader compatibility
         env:
           FACTORIO_USERNAME: ${{ secrets.FACTORIO_USERNAME }}
           FACTORIO_TOKEN: ${{ secrets.FACTORIO_TOKEN }}

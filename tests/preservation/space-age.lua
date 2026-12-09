@@ -6,7 +6,7 @@ local create_platform_bay = fixtures.create_platform_bay
 local extend_platform = fixtures.extend_platform
 
 return function()
-    test("a platform preserves only the ranges allocated to connected freezing bays", function()
+    test("Freezing-bay slot allocation", function()
         local platform, hub = create_platform()
         extend_platform(platform, 4, 15)
 
@@ -79,7 +79,7 @@ return function()
         end)
     end)
 
-    test("a new item in a freezing platform bay is not preserved before its first observation", function()
+    test("New-stack observation boundary", function()
         local platform, hub = create_platform()
         extend_platform(platform, 4, 7)
         create_platform_bay(
@@ -105,7 +105,7 @@ return function()
         end)
     end)
 
-    test("platform cargo-bay changes rebuild the connected layout and workload", function()
+    test("Cargo-bay layout changes", function()
         local platform = create_platform()
         extend_platform(platform, 4, 15)
 

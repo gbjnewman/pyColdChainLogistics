@@ -10,7 +10,7 @@ local create_warehouse = fixtures.create_warehouse
 local fill_inventory = fixtures.fill_inventory
 
 return function()
-    test("large-factory optimisation finds count-neutral replacements at its freshness-drift limit", function()
+    test("Count-neutral replacement detection", function()
         assert(prototypes.item.jellynut
             and prototypes.item.jellynut.get_spoil_ticks() > 0,
             "The optimisation test requires the Space Age jellynut item")
@@ -67,7 +67,7 @@ return function()
         end)
     end)
 
-    test("an older saved preservation state resets timing baselines on reload", function()
+    test("Legacy timing-state migration", function()
         local fridge = create_entity("refrigerater")
         add_spoilable(fridge.get_inventory(defines.inventory.chest))
 
@@ -98,7 +98,7 @@ return function()
         end)
     end)
 
-    test("probe pacing stays within the speed-adjusted slot budget", function()
+    test("Speed-adjusted probe budget", function()
         local previous_speed = game.speed
         local previous_probes = storage.probes
         local previous_window = config.reaction_window
@@ -131,7 +131,7 @@ return function()
         assert(ok, err)
     end)
 
-    test("scheduler workload stays bounded with 50 refrigerators and 10 powered warehouses", function()
+    test("Large-factory workload bounds", function()
         local unit_numbers = {}
         local expected_slots = 0
 

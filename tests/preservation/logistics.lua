@@ -16,7 +16,7 @@ local register_fixture = fixtures.register_fixture
 local set_rate = fixtures.set_rate
 
 return function()
-    test("each equipment category uses its own preservation rate", function()
+    test("Independent equipment preservation rates", function()
         set_rate("fridge", 1)
         set_rate("wagon", 5)
         set_rate("inserter", 0)
@@ -99,7 +99,7 @@ return function()
         end)
     end)
 
-    test("a preservation inserter slows spoilage in its held stack", function()
+    test("Inserter held-stack preservation", function()
         local inserter = create_entity("preservation-fast-inserter")
         local held_stack = inserter.held_stack
         assert(held_stack.set_stack { name = SPOILABLE_ITEM, count = 1 },
@@ -116,7 +116,7 @@ return function()
         end)
     end)
 
-    test("new logistic chest tiers preserve quality-scaled tail slots", function()
+    test("Quality-scaled logistic chest preservation", function()
         local entries, stacks, baselines = {}, {}, {}
         local start = game.tick
         for _, ordinary in ipairs({"storage-chest", "active-provider-chest"}) do
@@ -160,7 +160,7 @@ return function()
         end)
     end)
 
-    test("fixed Mk tiers preserve chests, inserter hands and train-discovered wagons", function()
+    test("Fixed-tier preservation across equipment", function()
         local entries, stacks, baselines, rates, chest_counts, chest_work = {}, {}, {}, {}, {}, {}
         local start = game.tick
 
@@ -221,7 +221,7 @@ return function()
         end)
     end)
 
-    test("a preservation wagon is tracked through train creation and preserves its cargo", function()
+    test("Train discovery and wagon preservation", function()
         local wagon = create_preservation_wagon()
         local entry = scheduler.entry_for(wagon.unit_number)
         assert(entry and entry.kind == "container" and entry.rate_key == "wagon",
