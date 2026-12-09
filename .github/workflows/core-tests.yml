@@ -1,4 +1,4 @@
-name: Factorio Tests
+name: Core Tests
 
 on:
   push:
@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   test:
-    name: Factorio 2.1.25 regression tests
+    name: Core Regression
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -30,7 +30,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v7
 
-      - name: Validate GitHub Actions workflow YAML
+      - name: Validate workflow syntax
         run: |
           ruby -ryaml -e 'Dir.glob(".github/workflows/*.{yml,yaml}").sort.each { |file| YAML.load_file(file); puts "PASS: #{file}" }'
 
@@ -38,7 +38,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Run packaging and report-validation unit tests
+      - name: Test release packaging and test reporting
         run: python -m unittest discover -s scripts -p "test_*.py" -v
 
       - name: Set up Node.js
@@ -82,21 +82,32 @@ jobs:
           FACTORIO_USERNAME: ${{ secrets.FACTORIO_USERNAME }}
           FACTORIO_TOKEN: ${{ secrets.FACTORIO_TOKEN }}
 
-      - name: Run regression tests
-        run: |
-          rm -f factorio-test-data-dir/test-results.json factorio-test-no-space-age-data-dir/test-results.json factorio-test-pyindustry-data-dir/test-results.json
-          factorio-test run --verbose --frozen-lockfile --forbid-only --config test-configs/space-age/factorio-test.json
-          factorio-test run --verbose --frozen-lockfile --forbid-only --config test-configs/base/factorio-test.json
-          factorio-test run --verbose --frozen-lockfile --forbid-only --config test-configs/pyindustry/factorio-test.json
+      - name: Remove stale gameplay test reports
+        run: rm -f factorio-test-data-dir/test-results.json factorio-test-no-space-age-data-dir/test-results.json factorio-test-pyindustry-data-dir/test-results.json
+
+      - name: Space Age integration tests
+        run: factorio-test run --verbose --frozen-lockfile --forbid-only --config test-configs/space-age/factorio-test.json
         env:
           FACTORIO_USERNAME: ${{ secrets.FACTORIO_USERNAME }}
           FACTORIO_TOKEN: ${{ secrets.FACTORIO_TOKEN }}
 
-      - name: Validate and publish complete test results
+      - name: Base game integration tests
+        run: factorio-test run --verbose --frozen-lockfile --forbid-only --config test-configs/base/factorio-test.json
+        env:
+          FACTORIO_USERNAME: ${{ secrets.FACTORIO_USERNAME }}
+          FACTORIO_TOKEN: ${{ secrets.FACTORIO_TOKEN }}
+
+      - name: Standalone PyIndustry integration tests
+        run: factorio-test run --verbose --frozen-lockfile --forbid-only --config test-configs/pyindustry/factorio-test.json
+        env:
+          FACTORIO_USERNAME: ${{ secrets.FACTORIO_USERNAME }}
+          FACTORIO_TOKEN: ${{ secrets.FACTORIO_TOKEN }}
+
+      - name: Validate test results
         if: always()
         run: python scripts/check_test_results.py
 
-      - name: Check generated thermal prototypes
+      - name: Validate refrigeration prototypes
         run: |
           for config in factorio-test-data-dir factorio-test-no-space-age-data-dir factorio-test-pyindustry-data-dir; do
             factorio --dump-data --mod-directory "$PWD/$config/mods" -c "$PWD/$config/config.ini" 2>&1 | tee "$config/thermal-prototypes.log"
@@ -105,18 +116,18 @@ jobs:
               factorio-test-data-dir) args+=(--space-age) ;;
               factorio-test-pyindustry-data-dir) args+=(--industry) ;;
             esac
-            python scripts/check_thermal_prototypes.py "$config/script-output/data-raw-dump.json" "${args[@]}" | tee "$config/thermal-prototype-report.txt"
+            python scripts/check_refrigeration_prototypes.py "$config/script-output/data-raw-dump.json" "${args[@]}" | tee "$config/thermal-prototype-report.txt"
             rm "$config/script-output/data-raw-dump.json"
           done
 
-      - name: Upgrade and reload historical saves
+      - name: Test save migrations
         run: |
           for config in factorio-test-data-dir factorio-test-no-space-age-data-dir factorio-test-pyindustry-data-dir; do
-            bash scripts/test_release_upgrade.sh "$PWD/$config"
+            bash scripts/test_save_migrations.sh "$PWD/$config"
           done
 
-      - name: Compare scheduler and thermal workload against 1.1.0
-        run: bash scripts/test_thermal_benchmark.sh "$PWD/factorio-test-data-dir"
+      - name: Benchmark preservation performance
+        run: bash scripts/benchmark_preservation.sh "$PWD/factorio-test-data-dir"
 
       - name: Upload Factorio logs and test results
         if: always()
@@ -133,14 +144,14 @@ jobs:
           if-no-files-found: warn
 
   py:
-    name: Py progression (${{ matrix.name }})
+    name: ${{ matrix.name }} Compatibility
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         include:
-          - name: Full Py
+          - name: Pyanodons
             config: full-py
           - name: PyHardMode
             config: pyhardmode
@@ -170,7 +181,7 @@ jobs:
         env:
           FACTORIO_USERNAME: ${{ secrets.FACTORIO_USERNAME }}
           FACTORIO_TOKEN: ${{ secrets.FACTORIO_TOKEN }}
-      - name: Dump loaded Py prototypes
+      - name: Validate Py prototypes and research
         env:
           PY_CONFIG: ${{ matrix.config }}
         run: |
@@ -200,16 +211,16 @@ jobs:
           )
           PY
           factorio --dump-data --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/py-prototypes.log"
-          python scripts/check_py_progression.py "$dir/script-output/data-raw-dump.json" | tee "$dir/progression-report.txt"
-          python scripts/check_thermal_prototypes.py "$dir/script-output/data-raw-dump.json" --full-py | tee -a "$dir/progression-report.txt"
+          python scripts/check_py_research.py "$dir/script-output/data-raw-dump.json" | tee "$dir/progression-report.txt"
+          python scripts/check_refrigeration_prototypes.py "$dir/script-output/data-raw-dump.json" --full-py | tee -a "$dir/progression-report.txt"
           python scripts/audit_py_heat.py "$dir/script-output/data-raw-dump.json" | tee -a "$dir/progression-report.txt"
-      - name: Create a new Py save
+      - name: Test new game creation
         env:
           PY_CONFIG: ${{ matrix.config }}
         run: |
           dir="$PWD/factorio-test-$PY_CONFIG-data-dir"
           factorio --create "$dir/test-save.zip" --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/py-create.log"
-      - name: Measure Py decay at 1x, 5x, 10x and 20x
+      - name: Test Py preservation and freezing
         env:
           PY_CONFIG: ${{ matrix.config }}
         run: |
@@ -226,10 +237,10 @@ jobs:
           for marker in "storage matrix PASS" "research matrix PASS" "PASS:" "ROUTE PASS:" "COLD EXCLUSION PASS:" "COLD PASS:" "COMPLETE PASS"; do
             grep -Fq "PY-DECAY $marker" "$dir/decay-report.txt"
           done
-      - name: Upgrade and reload saves from 1.0.2, 1.1.0 and 1.2.0
+      - name: Test save migrations
         env:
           PY_CONFIG: ${{ matrix.config }}
-        run: bash scripts/test_release_upgrade.sh "$PWD/factorio-test-$PY_CONFIG-data-dir"
+        run: bash scripts/test_save_migrations.sh "$PWD/factorio-test-$PY_CONFIG-data-dir"
       - name: Upload Py reports
         if: always()
         uses: actions/upload-artifact@v7.0.2

@@ -1,7 +1,7 @@
 # Py Cold Chain Logistics
 
-[![Factorio Tests](https://github.com/gbjnewman/pyColdChainLogistics/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/gbjnewman/pyColdChainLogistics/actions/workflows/test.yml)
-[![AAI Loader Compatibility](https://github.com/gbjnewman/pyColdChainLogistics/actions/workflows/aai-compatibility.yml/badge.svg)](https://github.com/gbjnewman/pyColdChainLogistics/actions/workflows/aai-compatibility.yml)
+[![Core Tests](https://github.com/gbjnewman/pyColdChainLogistics/actions/workflows/core-tests.yml/badge.svg?branch=main)](https://github.com/gbjnewman/pyColdChainLogistics/actions/workflows/core-tests.yml)
+[![AAI Loader Tests](https://github.com/gbjnewman/pyColdChainLogistics/actions/workflows/aai-loader-tests.yml/badge.svg)](https://github.com/gbjnewman/pyColdChainLogistics/actions/workflows/aai-loader-tests.yml)
 
 Refrigeration and preservation logistics for spoilable items in Factorio, from storage and automated handling to rail transport and Space Age platforms.
 

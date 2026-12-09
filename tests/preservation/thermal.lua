@@ -13,7 +13,7 @@ local register_fixture = fixtures.register_fixture
 local set_rate = fixtures.set_rate
 
 return function()
-    test("cold history integrates intermediate temperature changes conservatively", function()
+    test("Temperature history integration", function()
         local state = cold.new(100, 0, 0)
         local a = {cold_state = state, cold_seen = 0}
         local b = {cold_state = state, cold_seen = 0}
@@ -33,7 +33,7 @@ return function()
         assert(cold.recovery(a, 1) == 0 and state.level == 0, "Unheated proxy preserved items")
     end)
 
-    test("native warehouse buffer charges and discharges without script-written energy", function()
+    test("Native energy buffer charge and discharge", function()
         local warehouse = create_entity("freezing-warehouse")
         local proxy = assert(warehouse.surface.find_entity(config.COLD_PROXY_NAME, warehouse.position))
         register_fixture(proxy)
@@ -85,7 +85,7 @@ return function()
         end)
     end)
 
-    test("rate history applies each rate to its own part of an elapsed interval", function()
+    test("Preservation-rate history", function()
         local fridge = create_entity("refrigerater")
         local stack = add_spoilable(fridge.get_inventory(defines.inventory.chest))
 
@@ -105,7 +105,7 @@ return function()
         end)
     end)
 
-    test("the legacy shared rate migrates to wagon and inserter settings only once", function()
+    test("Legacy shared-rate migration", function()
         local previous_fridge = settings.global["fridge-freeze-rate"].value
         local previous_wagon = settings.global["fridge-wagon-freeze-rate"].value
         local previous_inserter = settings.global["fridge-inserter-freeze-rate"].value
@@ -136,7 +136,7 @@ return function()
         config.refresh()
     end)
 
-    test("new saves keep their independently configured wagon and inserter rates", function()
+    test("Independent rates on new saves", function()
         local previous_fridge = settings.global["fridge-freeze-rate"].value
         local previous_wagon = settings.global["fridge-wagon-freeze-rate"].value
         local previous_inserter = settings.global["fridge-inserter-freeze-rate"].value
@@ -162,7 +162,7 @@ return function()
         config.refresh()
     end)
 
-    test("rate 1 means normal spoilage while rate 0 fully preserves a powered warehouse", function()
+    test("Normal decay and complete preservation", function()
         set_rate("fridge", 1)
         set_rate("warehouse", 0)
 
@@ -190,7 +190,7 @@ return function()
         end)
     end)
 
-    test("a warehouse power outage is not counted as powered preservation time", function()
+    test("Power-outage preservation accounting", function()
         local warehouse, proxy = create_warehouse()
         proxy.energy = WAREHOUSE_POWER_CAPACITY
         assert(proxy.energy > WAREHOUSE_POWER_THRESHOLD,

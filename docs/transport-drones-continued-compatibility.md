@@ -136,8 +136,8 @@ Current code already provides the refrigeration rates and runtime machinery:
 | control.lua | Builds the TRACKED entity map, registers built entities and performs initial entity discovery. |
 | script/executor.lua | Inventory processing, spoilage recovery and cached inventory access. |
 | script/scheduler.lua | Bounded, scheduled work. |
-| tests/storage.lua, tests/preservation.lua, tests/compatibility.lua | Existing test patterns. |
-| .github/workflows/test.yml | Current regression workflow. |
+| tests/storage-variants.lua, tests/preservation.lua, tests/compatibility.lua | Existing test patterns. |
+| .github/workflows/core-tests.yml | Current regression workflow. |
 
 The generic thermal prototype generator is not a direct fit. It expects an ordinary equipment prototype with a corresponding item and recipe whose place_result is the ordinary entity. The supply front chest and request stock chest are runtime cargo entities, not independently crafted equipment items. A dedicated Transport Drones prototype generator is therefore likely required.
 
