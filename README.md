@@ -121,7 +121,7 @@ Test suites and helpers live in `tests/`, profiles and scenarios in
 
 The repository uses [Factorio Test](https://github.com/GlassBricks/FactorioTest) to run integration tests inside the actual Factorio engine. CI runs the suite with Space Age, with the base game alone, and with standalone PyIndustry (without PyAlienLife). The Space Age suite covers refrigerator and wagon preservation, stack insertion/replacement/removal, player fast-transfer events, count-probe detection of unannounced insertions, preservation-rate history, warehouse power transitions, existing-save timing migration, scheduler workload bounds, and platform cargo-bay allocation and layout changes. A diagnostic profiler run exercises 50 refrigerators and 10 powered warehouses; its timing is saved as `script-output/preservation-benchmark.txt` in the workflow artifact, not used as a hardware-dependent pass/fail threshold.
 
-The checked-in **factorio-test.json** configures the Space Age suite. **factorio-test-no-space-age.json** runs a base-game-only compatibility check; both root-level configurations share the repository-root **factorio-test.lock.json**. The standalone PyIndustry configuration is in **test-configs/pyindustry/factorio-test.json**, with its own **factorio-test.lock.json** to pin PyIndustry and its required dependencies separately. GitHub Actions uses the Factorio Test CLI 3.7.0 and Factorio headless 2.1.25.
+The Space Age, base-game-only and standalone PyIndustry test profiles live in `test-configs/space-age/`, `test-configs/base/` and `test-configs/pyindustry/`. Each profile contains its own `factorio-test.json` and `factorio-test.lock.json` with pinned dependencies. GitHub Actions uses the Factorio Test CLI 3.7.0 and Factorio headless 2.1.25.
 
 The additional full Py and PyHardMode configurations (`test-configs/full-py` and `test-configs/pyhardmode`) pin their complete mod sets. Because loading full Py exceeds the test CLI's fixed startup deadline, CI uses the native Factorio prototype dump to assert science tiers, recipe ingredient unlocks and inherited capacities, then verifies that a new save can be created with each pack. A CI-only test fixture enables PyAE's optional `py-enable-decay` startup setting; native Factorio then runs a focused refrigerator expiry test on four actual Py items at 1×, 5×, 10× and 20×, comparing against ordinary steel chests. The decay report records loaded item lifetimes, measured decay times and the first inventory observation delay for legacy refrigerators and new Mk chest, warehouse, shed, storehouse, deposit and logistic storage variants, including tail chunks of large inventories. These are focused progression, decay and freezer checks, not the full Space Age runtime suite under Py.
 
@@ -129,7 +129,7 @@ To run the suite locally, install Node.js 18 or later and the CLI:
 
 ```bat
 npm install --global factorio-test-cli@3.7.0
-factorio-test run --factorio-path "%USERPROFILE%\factorio-dev\bin\x64\factorio.exe"
+factorio-test run --config test-configs/space-age/factorio-test.json --factorio-path "%USERPROFILE%\factorio-dev\bin\x64\factorio.exe"
 ```
 
 The first run may need to download Factorio Test from the Mod Portal. If it is not already installed or cached, provide your Factorio account username and account token through the **FACTORIO_USERNAME** and **FACTORIO_TOKEN** environment variables. The account token is not the Mod Portal edit API key.
