@@ -101,87 +101,6 @@ TRACKED["freezing-warehouse"] = {
     kind = "warehouse", inventory = defines.inventory.chest, cold = true,
 }
 
---- Rebuild one platform entry from the hub's actual connected cargo bays.
--- The hub API excludes disconnected bays and distinguishes platform hubs from
--- cargo landing pads. Ordinary cargo bays are retained in the capacity layout,
--- even though only this mod's freezing bays are added to the preservation list.
-local function refresh_platform(hub, tick, excluded_bay)
-    if not (hub and hub.valid and hub.type == "space-platform-hub") then return end
-
-    local connected_bays = {}
-    for _, bay in ipairs(hub.get_cargo_bays()) do
-        if bay ~= excluded_bay and bay.valid
-            and bay.cargo_bay_connection_owner == hub then
-            connected_bays[#connected_bays + 1] = bay
-        end
-    end
-    table.sort(connected_bays, function(a, b) return a.unit_number < b.unit_number end)
-
-    local preservation_bays = {}
-    for _, bay in ipairs(connected_bays) do
-        local spec = TRACKED[bay.name]
-        if spec and spec.kind == "bay" then
-            preservation_bays[#preservation_bays + 1] = bay
-        end
-    end
-
-    local surface_name = hub.surface.name
-    local key = scheduler.platform_key(surface_name)
-    local entry = scheduler.entry_for(key)
-
-    if #preservation_bays == 0 then
-        if entry then
-            executor.probe_remove(surface_name)
-            executor.forget(entry.key)
-            scheduler.queue_remove(entry.key)
-        end
-        return
-    end
-
-    local work, signature = executor.platform_work(hub, connected_bays)
-    local now = tick or game.tick
-
-    if entry then
-        local layout_changed = entry.bay_signature ~= signature
-        entry.entity = hub
-        entry.rate_key = "platform"
-        entry.bays = preservation_bays
-        entry.connected_bays = connected_bays
-        entry.bay_signature = signature
-        if layout_changed then
-            -- A connected bay was added, removed, or changed quality. Its
-            -- slot range may have shifted, so discard the old slot baselines.
-            entry.slot_state = {}
-            entry.slot_state_ready = false
-            entry.last = now
-            entry.deadline = nil
-            entry.count = nil
-            entry.primed = false
-            executor.forget(entry.key)
-            scheduler.expedite(entry, now)
-        end
-        scheduler.set_work(entry, work)
-    else
-        scheduler.queue_add {
-            key = key,
-            kind = "platform",
-            rate_key = "platform",
-            entity = hub,
-            surface = surface_name,
-            bays = preservation_bays,
-            connected_bays = connected_bays,
-            slot_state = {},
-            slot_state_ready = false,
-            bay_signature = signature,
-            work = work,
-        }
-    end
-
-    if config.probes_on then
-        executor.probe_add { surface = surface_name }
-    end
-end
-
 --- The tracked names that exist in this game, as a find_entities_filtered list.
 -- The stack inserter needs Space Age and the unloading bay additionally needs
 -- Factorio 2.1; filtering on the prototype covers both without version guards.
@@ -203,7 +122,7 @@ local function track(entity)
 
     if spec.kind == "bay" then
         local hub = entity.cargo_bay_connection_owner
-        if hub and hub.valid then refresh_platform(hub, game.tick) end
+        if hub and hub.valid then executor.refresh_platform(hub, game.tick) end
         return
     end
 
@@ -290,7 +209,7 @@ local function OnEntityCreated(event)
         -- A newly connected ordinary bay can bring an older freezing bay into
         -- the hub's connected set, so refresh on every cargo-bay construction.
         local hub = entity.cargo_bay_connection_owner
-        if hub and hub.valid then refresh_platform(hub, event.tick) end
+        if hub and hub.valid then executor.refresh_platform(hub, event.tick) end
     end
 end
 
@@ -324,7 +243,7 @@ local function OnEntityRemoved(event)
             hub = platform and platform.hub
         end
         if hub and hub.valid then
-            refresh_platform(hub, event.tick, entity)
+            executor.refresh_platform(hub, event.tick, entity)
         end
         return
     end
@@ -434,15 +353,18 @@ end
 --- @function OnSurfaceRenamed
 -- Platform entries and their probes are keyed by surface name; follow it.
 local function OnSurfaceRenamed(event)
+    -- Release inventory and slot handles under both sets of chunk keys.
+    for _, name in ipairs({event.old_name, event.new_name}) do
+        local chunk = 0
+        while true do
+            local key = scheduler.platform_key(name, chunk)
+            if not scheduler.entry_for(key) then break end
+            executor.forget(key)
+            chunk = chunk + 1
+        end
+    end
     scheduler.rename_surface(event.old_name, event.new_name)
     executor.probe_rename_surface(event.old_name, event.new_name)
-    -- The hub's handles were cached under the old entry key - still valid but
-    -- unreachable there - and whatever DIED holding the new name may have
-    -- left its handles under the key we are about to occupy: stale handles
-    -- read valid_for_read=false and silently skip every slot. Drop both
-    -- sides; the next walk rebuilds the small array.
-    executor.forget(scheduler.platform_key(event.old_name))
-    executor.forget(scheduler.platform_key(event.new_name))
 end
 
 --- Match the probe ring to config.probes_on.
@@ -610,6 +532,7 @@ local function init_entities(reset_timing)
             elseif entry.kind == "platform" then
                 if reset_timing or not known.slot_state_ready
                     or known.bay_signature ~= entry.bay_signature then
+                    entry.deadline = nil
                     entry.slot_state = {}
                     entry.slot_state_ready = false
                     entry.last = now
@@ -640,8 +563,8 @@ local function init_entities(reset_timing)
                 entry.last = known.last
             end
 
-            if known.deadline then
-                local when = known.deadline - config.SAFETY
+            if entry.deadline then
+                local when = entry.deadline - config.SAFETY
                 if when < now then when = now end
                 scheduler.expedite(entry, when)
             end
