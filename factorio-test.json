@@ -1,7 +1,0 @@
-{
-  "modPath": ".",
-  "dataDirectory": "./factorio-test-data-dir",
-  "mods": ["space-age"],
-  "gameSpeed": 1,
-  "outputTimeout": 120
-}
