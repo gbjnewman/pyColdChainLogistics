@@ -147,12 +147,14 @@ All five configurations create saves using the actual 1.0.2, 1.1.0 and 1.2.0 sou
 
 This is an independent fork and continuation, not an official collaboration with or endorsement by the upstream projects unless explicitly stated.
 
-- **LightningMaster** — creator of the original Fridge / Cold Chain Logistics mod and its refrigeration mechanics.
-- **Kabury** — creator of Cold Chain Rework, a subsequent fork with Pyanodons compatibility and balancing work.
-- **PyBren** — Pyanodons adaptation and maintainer of Py Cold Chain Logistics.
+- **[LightningMaster](https://github.com/lmst2/Fridge)** — creator of the original Fridge / Cold Chain Logistics mod and its refrigeration mechanics.
+- **[Kabury](https://github.com/Kabury/coldchainrework)** — creator of Cold Chain Rework, a subsequent fork with Pyanodons compatibility and balancing work.
+- **pybren** — Pyanodons adaptation and maintainer of Py Cold Chain Logistics.
 - **Upstream Fridge contributors** — preservation features, fixes, and performance work incorporated into the current continuation.
 
-The project draws on code, fixes, compatibility work, and ideas from those development lines. Original copyright and licence notices are retained.
+The project draws on code, fixes, compatibility work, and ideas from those development lines. Original copyright and licence notices are retained. The copyright notice for pybren applies to their own contributions, not inherited code or artwork.
+
+The refrigerator and warehouse sprites, shadows, icons and mod thumbnail are inherited from Fridge. Their original artwork provenance has not been independently established. Factorio assets and other third-party material remain subject to their respective rights and terms.
 
 ## Project files
 
@@ -201,4 +203,4 @@ The build command uses only Python's standard library and also generates release
 
 ## Licence
 
-MIT. See [LICENSE.txt](LICENSE.txt).
+MIT. See [LICENSE.txt](LICENSE.txt). Third-party rights are unaffected.
