@@ -35,10 +35,10 @@ jobs:
             space_age: true
           - mode: lubricated
             space_age: false
-            py_config: py
+            py_config: full-py
           - mode: lubricated
             space_age: false
-            py_config: pyhard
+            py_config: pyhardmode
     steps:
       - uses: actions/checkout@v7
 
@@ -94,7 +94,7 @@ jobs:
           echo "ca213a948e5efb3da0647272e98701262dc59120  $mods/aai-loaders_0.3.0.zip" | sha1sum -c -
           version=$(python -c 'import json; print(json.load(open("info.json"))["version"])')
           ln -s "$PWD" "$mods/pyColdChainLogistics_$version"
-          cp -r tests/aai-probe "$mods/pccl-aai-probe_0.0.1"
+          cp -r test-fixtures/aai-probe "$mods/pccl-aai-probe_0.0.1"
           cat > "$mods/pccl-aai-probe_0.0.1/settings-updates.lua" <<LUA
           local mode = data.raw["string-setting"]["aai-loaders-mode"]
           log("AAI-TEST modes "..serpent.line(mode.allowed_values))
@@ -126,7 +126,12 @@ jobs:
           factorio="$HOME/factorio/bin/x64/factorio"
           "$factorio" --mod-directory "$mods" --create "$RUNNER_TEMP/loader-test.zip" > "$RUNNER_TEMP/aai-create.log" 2>&1 || { tail -100 "$RUNNER_TEMP/aai-create.log"; exit 1; }
           grep 'AAI-TEST ' "$RUNNER_TEMP/aai-create.log"
-          grep -Fq "AAI-TEST PASS: prototype matrix mode=$AAI_MODE space_age=$SPACE_AGE py=${PY_CONFIG:-none} " "$RUNNER_TEMP/aai-create.log"
+          case "$PY_CONFIG" in
+            full-py) fixture_config=py ;;
+            pyhardmode) fixture_config=pyhard ;;
+            *) fixture_config=none ;;
+          esac
+          grep -Fq "AAI-TEST PASS: prototype matrix mode=$AAI_MODE space_age=$SPACE_AGE py=$fixture_config " "$RUNNER_TEMP/aai-create.log"
           if [ "$AAI_MODE" = graphics-only ]; then
             grep -Fq 'AAI-TEST PASS: graphics-only mode' "$RUNNER_TEMP/aai-create.log"
           else
@@ -146,7 +151,7 @@ jobs:
             rm "$candidate"
             mkdir -p "$candidate"
             git archive HEAD | tar -x -C "$candidate"
-            cp test-configs/aai-validation.lua "$candidate/tests/aai-validation.lua"
+            cp test-configs/scenarios/aai-validation.lua "$candidate/tests/aai-validation.lua"
             cat >> "$candidate/control.lua" <<'LUA'
           if script.test_arg and script.test_arg:match("^aai%-") then
               require("tests.aai-validation")

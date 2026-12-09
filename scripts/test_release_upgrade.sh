@@ -62,7 +62,7 @@ mods["py-cold-chain-release-upgrade-test"] = {
     "name": "py-cold-chain-release-upgrade-test", "enabled": True}
 mod_list.write_text(json.dumps({"mods": list(mods.values())}))
 PY
-ln -sfn "$root/test-configs/release-upgrade-fixture" "$fixture"
+ln -sfn "$root/test-fixtures/release-upgrade" "$fixture"
 
 # The test runner deliberately suppresses autosaves. Generate and migrate
 # the live save on a loopback-only headless server, then reload in test mode.

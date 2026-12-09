@@ -40,7 +40,7 @@ PY
 rm -f "$dir/mods/mod-settings.dat"
 for revision in old new; do
     source="$scratch/$revision"
-    cp "$root/test-configs/thermal-benchmark.lua" "$source/tests/thermal-benchmark.lua"
+    cp "$root/test-configs/scenarios/thermal-benchmark.lua" "$source/tests/thermal-benchmark.lua"
     printf '\nif script.test_arg and script.test_arg:match("^benchmark-") then require("tests.thermal-benchmark") end\n' >> "$source/control.lua"
     ln -sfn "$source" "$dir/mods/pyColdChainLogistics"
     factorio --create "$dir/benchmark-$revision.zip" --map-gen-seed 12345 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/benchmark-$revision-create.log"

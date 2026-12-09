@@ -1,6 +1,6 @@
 {
   "modPath": "../..",
-  "dataDirectory": "../../factorio-test-pyhard-data-dir",
+  "dataDirectory": "../../factorio-test-pyhardmode-data-dir",
   "mods": [
     "pymodpack",
     "pyhardmode",

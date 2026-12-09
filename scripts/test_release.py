@@ -33,6 +33,9 @@ class ReleaseTests(unittest.TestCase):
             self.assertTrue(all(member.startswith(folder) for member in bundle.namelist()))
             self.assertTrue(release.ROOT_FILES.issubset(paths))
             self.assertIn("tests/preservation.lua", paths)
+            self.assertFalse(any(p.startswith("test-fixtures/")
+                                 or (p.startswith("tests/") and p.endswith("/info.json"))
+                                 for p in paths))
             self.assertTrue(all(p in release.ROOT_FILES or p.split("/")[0] in release.RUNTIME_DIRS
                                 for p in paths))
             for member, path in zip(bundle.namelist(), paths):
