@@ -1,14 +1,7 @@
 # Transport Drones (Continuous) compatibility
 
-**Status:** Planned; implementation is blocked until the Priority 0 repository structural reorganisation in the tracked TODO is complete.  
-**Last updated:** 2026-12-09  
-**Repository:** gbjnewman/pyColdChainLogistics  
-**Planning branch:** docs/transport-drones-compatibility-plan  
-**Planning snapshot:** main at 17ac6859b6fec7f2c0a0e40c717fd079ec95f566. See the [engineering baseline](baselines/00c8ea48.md) for the pre-reorganisation evidence.
+**Status:** Planned; implementation has not started. The repository structural reorganisation is complete. The first implementation milestone is the blocking integration-seam proof below.
 
-**Current pyColdChainLogistics version:** 1.3.1
-
-> This is the handoff source of truth for this feature. A new chat should read this file and the matching section in the tracked TODO before proposing work or asking the user for context. The repository structural reorganisation in Priority 0 of the TODO is a prerequisite; do not start the implementation blocks below until it is complete.
 
 ## 1. Objective
 
@@ -45,7 +38,7 @@ Do not silently convert an open item into a decision.
 
 ## 3. Source baseline and provenance
 
-The user supplied:
+Research source:
 
 - Archive: Transport_Drones_Continued_Fixed_2.1.14.zip
 - Mod ID from its info.json: Transport_Drones_Continued_Fixed
@@ -154,19 +147,19 @@ A discovery issue must be solved explicitly: Transport Drones creates the supply
 
 ## 5. Implementation worklist
 
-The authoritative checkboxes are in the Transport Drones section appended to TODO.md. Work in this order.
+The [active backlog](../TODO.md) tracks these milestones. Work in this order.
 
 ### Block 1 — Prove the integration seam (blocking)
 
 Before building the prototype matrix:
 
-1. Confirm optional dependency and load order when Transport Drones is installed.
+1. Confirm optional dependency and load order when Transport Drones is installed, including that pyColdChain data-final-fixes runs after the depot prototypes.
 2. Confirm how pyColdChain can add the required startup string-setting prototypes and how Transport Drones reads them.
 3. Prove cross-mod require() can load the exact Transport Drones family module paths from an adapter in pyColdChain.
 4. Prove the adapter sees and can extend the same Transport Drones shared tables used by its family implementation.
 5. Register a temporary/test supply entity name and request entity name using the extension settings.
-6. Verify each entity resolves to the correct existing family library and completes construction, update, removal and save/load.
-7. Verify supply machine/front-chest pairing and request stock/declaration/drone companion creation.
+6. Verify each entity resolves to the correct existing family library, receives normal injected runtime dependencies and completes construction, road attachment, first update, removal and save/load.
+7. Verify supply machine/front-chest pairing in both build orders (including chest-first blueprint ghost revival) and request stock/declaration/drone companion creation.
 8. Verify unsupported or absent Transport Drones versions do not silently produce inert depots or missing prototypes.
 
 **Gate:** a small headless proof of concept demonstrates both existing family libraries can operate the new names without copying or modifying their implementations. If not, stop before the prototype matrix.
@@ -205,7 +198,7 @@ Before building the prototype matrix:
 1. Add only supply front-chest and request stock-chest prototypes to pyColdChain's runtime tracking map.
 2. Assign each cargo entity the existing container inventory type and its fixed tier rate.
 3. Resolve the tier/name mapping once; do not perform prototype lookups per slot or per tick.
-4. Add targeted post-build discovery for the companion cargo entity created by Transport Drones. Prefer a one-shot deferred lookup at the depot's exact position over any map-wide scan.
+4. Add targeted post-build discovery for the companion cargo entity created by Transport Drones. Prefer a one-shot deferred lookup at the depot's exact position and expected cargo prototype names over any map-wide scan; prove it works regardless of mod event-handler order.
 5. Use the existing initial/configuration entity scan to discover existing cargo chests after load.
 6. Let the existing executor invalidate destroyed inventories and clean stale entries. Add explicit cleanup only if a test demonstrates it is required.
 7. Do not track declaration chests, drone chests, depot machines, fluids or drone cargo in transit.
@@ -261,7 +254,7 @@ Runtime coverage:
 
 1. Measure baseline Transport Drones depots without pyColdChain and with ordinary (non-refrigerated) depots.
 2. Measure refrigerated supply and request depots at all three tiers.
-3. Use generated workloads at representative counts, including a larger stress case. Record cargo slots, tracked entries, scheduler work units, maximum refresh interval, queue size, memory and profiler timings.
+3. Use generated workloads at representative counts and inventory sizes, including a larger stress case and mixed tiers. Record cargo slots, tracked entries, scheduler work units, maximum refresh interval, queue size, memory and profiler timings.
 4. Confirm each cargo chest enters the existing scheduler once and is processed within the existing slot budget.
 5. Confirm ordinary Transport Drones depots incur no additional preservation work.
 6. Confirm no extra per-tick surface/entity scans, duplicate inventory handles, per-slot prototype lookups or tier-multiplied scheduler work.
@@ -278,7 +271,7 @@ Runtime coverage:
 4. Verify the release ZIP contains the compatibility modules and no test fixtures or upstream Transport Drones source.
 5. Run the full existing CI matrix and the dedicated integration configuration against the exact release commit.
 6. Prepare a normal pull request. Do not merge or publish without the user's approval.
-7. Update this handoff file and TODO checkboxes with actual PR, commit, CI and release evidence.
+7. Update TODO milestones and this plan if implementation decisions or supported versions change.
 
 **Completion:** the tested release package, documentation and advertised compatibility all describe the same behaviour.
 
@@ -294,42 +287,3 @@ Runtime coverage:
 - Find and fix root causes; no silent fallbacks that leave depots placed but nonfunctional.
 - Keep changes on a feature branch and submit a PR. Do not merge without explicit approval.
 
-## 7. Resume procedure for a new chat
-
-A new chat continuing this feature should:
-
-1. Read this entire file.
-2. Read the Transport Drones compatibility section at the end of TODO.md.
-3. Check the current repository main commit, feature branch, open PRs and CI status. Do not assume this document's branch is still active.
-4. Check the current CCL version and whether another change has altered shared/thermal.lua, prototypes/thermal.lua, control.lua, executor.lua, settings.lua or info.json.
-5. If the source archive is needed, verify the exact version and SHA-256 above. Do not ask the user to upload it again if it is already available in the current Project/conversation context.
-6. First complete Priority 0 — Repository structural reorganisation in the tracked TODO. Do not start Transport Drones implementation before that gate passes. Afterward, resume at the first unchecked task in the Transport Drones section; its Block 1 feasibility proof remains a hard gate.
-7. Do not ask the user to repeat D1–D6. Ask only if an open decision (D8/D9) cannot be resolved by source inspection and a minimal proof of concept.
-8. After each block, update TODO and this file with completed work, evidence, unresolved issues, and the next exact task.
-9. Keep the user informed of what is happening now, what is complete, what remains and whether any action is required from them.
-
-### Required session handoff update
-
-At the end of each substantial work session, update the status section below using this format:
-
-- **Current status:** planned / in progress / blocked / complete.
-- **Last completed task:** exact TODO item and evidence.
-- **Current branch/PR:** branch name, PR number and URL, or none.
-- **Tests:** exact commands/configurations and pass/fail results.
-- **Open blockers/decisions:** only unresolved items.
-- **Next action:** one precise next task.
-
-## 8. Session history
-
-### 2026-12-09 — Initial research and planning
-
-- Inspected the user-supplied Transport Drones (Continuous) 2.1.14 archive.
-- Inspected its depot family registry, supply/request family implementations, front-chest pairing, companion chest creation, shared name maps and lifecycle reference.
-- Inspected pyColdChainLogistics main at 17ac6859b6fec7f2c0a0e40c717fd079ec95f566, version 1.3.1, and its thermal prototype/runtime tracking architecture.
-- Confirmed the supply cargo is held in the front chest and request cargo in the hidden stock chest.
-- Confirmed request declaration and drone chests are not cargo inventories.
-- Confirmed Transport Drones transfers spoilage information with cargo; no transit preservation is needed for this feature.
-- Identified the existing transport_drones_add_<entity-name> family-library extension seam.
-- Identified the need to prove cross-mod family-library reuse and shared-name-map extension before building prototypes.
-- Created this implementation plan and handoff. **No implementation or gameplay code has been changed.**
-- **Next action:** Complete Priority 0 — Repository structural reorganisation before beginning Transport Drones Block 1.
