@@ -1,7 +1,7 @@
 -- Generate from final ordinary prototypes, after the existing compatibility
 -- adjustments. Passive tier recipes are unlocked by the runtime; the
 -- powered freezer uses a native energy proxy.
-local thermal = require("script.thermal")
+local thermal = require("shared.thermal")
 local tech = data.raw.technology
 
 local full_py = not mods["space-age"]

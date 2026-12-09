@@ -1,10 +1,10 @@
 {
 	"folders": [
 		{
-			"path": "../../../../factorio-dev"
+			"path": "../../../factorio-dev"
 		},
 		{
-			"path": ".."
+			"path": "."
 		}
 	],
 	"settings": {}

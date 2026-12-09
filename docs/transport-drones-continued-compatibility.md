@@ -137,7 +137,7 @@ Current code already provides the refrigeration rates and runtime machinery:
 | File | Existing responsibility |
 |---|---|
 | script/thermal.lua | Tier definitions, rates and ordinary equipment descriptors. |
-| compatibility/thermal-prototypes.lua | Generic refrigerated prototype generation. |
+| prototypes/thermal.lua | Generic refrigerated prototype generation. |
 | data-final-fixes.lua | Late prototype compatibility work. |
 | control.lua | Builds the TRACKED entity map, registers built entities and performs initial entity discovery. |
 | script/executor.lua | Inventory processing, spoilage recovery and cached inventory access. |
@@ -300,7 +300,7 @@ A new chat continuing this feature should:
 1. Read this entire file.
 2. Read the Transport Drones compatibility section at the end of TODO.txt.
 3. Check the current repository main commit, feature branch, open PRs and CI status. Do not assume this document's branch is still active.
-4. Check the current CCL version and whether another change has altered thermal.lua, thermal-prototypes.lua, control.lua, executor.lua, settings.lua or info.json.
+4. Check the current CCL version and whether another change has altered shared/thermal.lua, prototypes/thermal.lua, control.lua, executor.lua, settings.lua or info.json.
 5. If the source archive is needed, verify the exact version and SHA-256 above. Do not ask the user to upload it again if it is already available in the current Project/conversation context.
 6. First complete Priority 0 — Repository structural reorganisation in the tracked TODO. Do not start Transport Drones implementation before that gate passes. Afterward, resume at the first unchecked task in the Transport Drones section; its Block 1 feasibility proof remains a hard gate.
 7. Do not ask the user to repeat D1–D6. Ask only if an open decision (D8/D9) cannot be resolved by source inspection and a minimal proof of concept.
