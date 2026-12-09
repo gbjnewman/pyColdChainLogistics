@@ -183,7 +183,7 @@ local function begin()
         local inserter = create(surface, "refrigerated-inserter-mk1", 48)
         -- Keep the hand stationary regardless of targets on the generated map.
         -- The preservation scheduler still observes the held stack.
-        inserter.active = false
+        inserter.disabled_by_script = true
         local held = inserter.held_stack
         insert_stack(held, "pu-239")
         inserter_case = {
