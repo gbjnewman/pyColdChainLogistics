@@ -1,7 +1,7 @@
 -- Generate from final ordinary prototypes, after the existing compatibility
 -- adjustments. Passive tier recipes are unlocked by the runtime; the
 -- powered freezer uses a native energy proxy.
-local thermal = require("script.thermal")
+local thermal = require("shared.thermal")
 local tech = data.raw.technology
 
 local full_py = not mods["space-age"]
@@ -90,7 +90,7 @@ local function icons(source, tier)
         layer.tint = tinted_color(layer.tint, tints[tier])
     end
     result[#result + 1] = {
-        icon = "__pyColdChainLogistics__/graphics/icon/thermal-mk" .. tier .. ".png",
+        icon = "__pyColdChainLogistics__/graphics/icons/thermal-mk" .. tier .. ".png",
         icon_size = 64,
     }
     return result
@@ -156,7 +156,7 @@ local function research_unit(tier, required)
             time = cost and cost.time or (tier == 4 and 60 or 30)}
 end
 
-local cooling_unit_icon = {icon = "__pyColdChainLogistics__/graphics/icon/cooling-unit.png", icon_size = 64}
+local cooling_unit_icon = {icon = "__pyColdChainLogistics__/graphics/icons/cooling-unit.png", icon_size = 64}
 local fridge_icon = data.raw.item["refrigerater"]
 for tier, spec in ipairs(thermal.tiers) do
     local required = {}

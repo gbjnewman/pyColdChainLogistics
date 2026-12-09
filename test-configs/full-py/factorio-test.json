@@ -1,6 +1,6 @@
 {
   "modPath": "../..",
-  "dataDirectory": "../../factorio-test-py-data-dir",
+  "dataDirectory": "../../factorio-test-full-py-data-dir",
   "mods": [
     "pymodpack",
     "enable-all-feature-flags"

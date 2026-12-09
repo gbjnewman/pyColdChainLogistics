@@ -18,7 +18,7 @@ ROOT_FILES = {
     "settings.lua", "data.lua", "data-final-fixes.lua", "control.lua",
 }
 # The runtime loads tests only when the optional test fixtures are enabled.
-RUNTIME_DIRS = {"compatibility", "graphics", "locale", "migrations", "script", "tests"}
+RUNTIME_DIRS = {"compatibility", "graphics", "locale", "migrations", "script", "shared", "prototypes", "tests"}
 VERSION_PATTERN = re.compile(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}")
 
 

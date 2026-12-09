@@ -99,7 +99,7 @@ if mods["pyalienlife"] and mods["pypostprocessing"] then
 end
 
 -- Thermal prototypes are generated for every supported configuration.
-require("compatibility.thermal-prototypes")
+require("prototypes.thermal")
 
 -- Retire the old research tree only after all compatibility prototypes exist.
 require("compatibility.retire-legacy-research")

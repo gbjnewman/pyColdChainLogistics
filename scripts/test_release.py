@@ -33,6 +33,9 @@ class ReleaseTests(unittest.TestCase):
             self.assertTrue(all(member.startswith(folder) for member in bundle.namelist()))
             self.assertTrue(release.ROOT_FILES.issubset(paths))
             self.assertIn("tests/preservation.lua", paths)
+            self.assertFalse(any(p.startswith("test-fixtures/")
+                                 or (p.startswith("tests/") and p.endswith("/info.json"))
+                                 for p in paths))
             self.assertTrue(all(p in release.ROOT_FILES or p.split("/")[0] in release.RUNTIME_DIRS
                                 for p in paths))
             for member, path in zip(bundle.namelist(), paths):
@@ -55,10 +58,10 @@ class ReleaseTests(unittest.TestCase):
     def test_required_thermal_files_and_locale_placeholders(self):
         folder = f"{self.name}_{self.version}/"
         required = {
-            "script/thermal.lua", "script/cold.lua",
-            "script/thermal-unlocks.lua", "script/legacy.lua",
-            "compatibility/thermal-prototypes.lua", "graphics/icon/cooling-unit.png",
-            *(f"graphics/icon/thermal-mk{i}.png" for i in range(1, 5)),
+            "shared/thermal.lua", "script/thermal-state.lua",
+            "script/thermal-unlocks.lua", "script/legacy-recipe-access.lua",
+            "prototypes/thermal.lua", "graphics/icons/cooling-unit.png",
+            *(f"graphics/icons/thermal-mk{i}.png" for i in range(1, 5)),
         }
         with zipfile.ZipFile(self.archive) as bundle:
             self.assertTrue({folder + name for name in required} <= set(bundle.namelist()))

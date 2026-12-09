@@ -107,13 +107,25 @@ bin\x64\factorio.exe
 
 The junction points directly at the repository, so local testing reads the working tree without a separate copy or packaging step. If the repository is checked out elsewhere, change the second path in the `mklink` command.
 
+### Repository layout
+
+Factorio loads the root entry points. Ordinary prototypes live in
+`prototypes/`, with thermal tiers generated in the final data stage.
+`shared/` holds definitions used by both data and runtime. `script/` holds
+runtime logic and `compatibility/` holds integration and legacy adaptations.
+
+Test suites and helpers live in `tests/`, profiles and scenarios in
+`test-configs/`, and standalone fixture mods in `test-fixtures/`.
+The root `factorio-dev.code-workspace` opens the source and portable Factorio
+directories in the documented Windows layout.
+
 ### Automated regression tests
 
 The repository uses [Factorio Test](https://github.com/GlassBricks/FactorioTest) to run integration tests inside the actual Factorio engine. CI runs the suite with Space Age, with the base game alone, and with standalone PyIndustry (without PyAlienLife). The Space Age suite covers refrigerator and wagon preservation, stack insertion/replacement/removal, player fast-transfer events, count-probe detection of unannounced insertions, preservation-rate history, warehouse power transitions, existing-save timing migration, scheduler workload bounds, and platform cargo-bay allocation and layout changes. A diagnostic profiler run exercises 50 refrigerators and 10 powered warehouses; its timing is saved as `script-output/preservation-benchmark.txt` in the workflow artifact, not used as a hardware-dependent pass/fail threshold.
 
 The checked-in **factorio-test.json** configures the Space Age suite. **factorio-test-no-space-age.json** runs a base-game-only compatibility check; both root-level configurations share the repository-root **factorio-test.lock.json**. The standalone PyIndustry configuration is in **test-configs/pyindustry/factorio-test.json**, with its own **factorio-test.lock.json** to pin PyIndustry and its required dependencies separately. GitHub Actions uses the Factorio Test CLI 3.7.0 and Factorio headless 2.1.25.
 
-The additional full Py and PyHardMode configurations (`test-configs/py` and `test-configs/pyhard`) pin their complete mod sets. Because loading full Py exceeds the test CLI's fixed startup deadline, CI uses the native Factorio prototype dump to assert science tiers, recipe ingredient unlocks and inherited capacities, then verifies that a new save can be created with each pack. A CI-only test fixture enables PyAE's optional `py-enable-decay` startup setting; native Factorio then runs a focused refrigerator expiry test on four actual Py items at 1×, 5×, 10× and 20×, comparing against ordinary steel chests. The decay report records loaded item lifetimes, measured decay times and the first inventory observation delay for legacy refrigerators and new Mk chest, warehouse, shed, storehouse, deposit and logistic storage variants, including tail chunks of large inventories. These are focused progression, decay and freezer checks, not the full Space Age runtime suite under Py.
+The additional full Py and PyHardMode configurations (`test-configs/full-py` and `test-configs/pyhardmode`) pin their complete mod sets. Because loading full Py exceeds the test CLI's fixed startup deadline, CI uses the native Factorio prototype dump to assert science tiers, recipe ingredient unlocks and inherited capacities, then verifies that a new save can be created with each pack. A CI-only test fixture enables PyAE's optional `py-enable-decay` startup setting; native Factorio then runs a focused refrigerator expiry test on four actual Py items at 1×, 5×, 10× and 20×, comparing against ordinary steel chests. The decay report records loaded item lifetimes, measured decay times and the first inventory observation delay for legacy refrigerators and new Mk chest, warehouse, shed, storehouse, deposit and logistic storage variants, including tail chunks of large inventories. These are focused progression, decay and freezer checks, not the full Space Age runtime suite under Py.
 
 To run the suite locally, install Node.js 18 or later and the CLI:
 
@@ -147,7 +159,7 @@ The project draws on code, fixes, compatibility work, and ideas from those devel
 ## Project files
 
 - [Changelog](changelog.txt) — version-by-version changes.
-- [TODO](TODO.txt) — outstanding work and decisions.
+- [TODO](TODO.md) — outstanding work and decisions.
 
 ## Mod Portal information
 

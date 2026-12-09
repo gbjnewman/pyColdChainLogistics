@@ -241,7 +241,7 @@ def check(data, full_py, industry, space_age):
             assert dict(t["unit"]["ingredients"]) == dict(zip(ordered_packs, expected_amounts[tier - 1])), tech_name
         if tier < 4:
             unit = f"cold-chain-cooling-unit-mk{tier}"
-            check_icons({"icon": "__pyColdChainLogistics__/graphics/icon/cooling-unit.png"},
+            check_icons({"icon": "__pyColdChainLogistics__/graphics/icons/cooling-unit.png"},
                         items[unit]["icons"], tier)
             r = recipes[unit]
             assert not r.get("enabled", True) and not r.get("hidden", False)

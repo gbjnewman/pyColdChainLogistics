@@ -1,8 +1,8 @@
 -- Synchronize only the explicit supported equipment variants, and only
 -- when a force's research/recipe state may have changed. There is no tick
 -- handler and no per-force cache that could become stale across saves.
-local thermal = require("script.thermal")
-local legacy = require("script.legacy")
+local thermal = require("shared.thermal")
+local legacy = require("script.legacy-recipe-access")
 
 local unlocks = {}
 

@@ -2,7 +2,7 @@
 -- inventories, logistic requests and bounded passive scheduler registration.
 local config = require("script.config")
 local scheduler = require("script.scheduler")
-local thermal = require("script.thermal")
+local thermal = require("shared.thermal")
 
 local storage_test = {}
 

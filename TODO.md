@@ -2,7 +2,7 @@
 
 ## Priority 0 — Repository structural reorganisation (do this first)
 
-**Status:** Approved; not started.
+**Status:** Implemented and verified on the reorganisation branch. See [PR #54](https://github.com/gbjnewman/pyColdChainLogistics/pull/54).
 **Priority:** This is the first implementation work. Complete all six blocks and their acceptance criteria before starting any other unchecked repository-audit task or Transport Drones compatibility implementation. Existing completed work remains completed; do not discard or rewrite the backlog.
 
 **Objective:** Establish clear boundaries between Factorio data-stage code, shared definitions, runtime code, compatibility integrations, tests, test fixtures and developer tooling. This is a moderate structural reorganisation, not a rewrite.
@@ -29,90 +29,99 @@
 
 ### Block 1 — Correct the directory boundaries
 
-- [ ] Create `shared/` and move the cross-stage thermal definitions from `script/thermal.lua` to `shared/thermal.lua`. Update both data-stage and runtime imports; verify the module remains valid in every stage that loads it.
-- [ ] Create `prototypes/` and move `compatibility/thermal-prototypes.lua` to `prototypes/thermal.lua`. It generates this mod's thermal equipment; it is not an external compatibility adapter.
-- [ ] Keep `compatibility/` for actual integrations. Retain the Pyanodons progression and legacy research compatibility modules there, with naming cleanup deferred to Block 5.
-- [ ] Move `.github/factorio-dev.code-workspace` to the repository root as `factorio-dev.code-workspace`. Update its relative paths and verify the workspace opens correctly.
-- [ ] Keep `data.lua` and `data-final-fixes.lua` as root Factorio entry points. Preserve the required data-stage ordering, including late prototype generation and compatibility adjustments.
+- [x] Create `shared/` and move the cross-stage thermal definitions from `script/thermal.lua` to `shared/thermal.lua`. Update both data-stage and runtime imports; verify the module remains valid in every stage that loads it.
+- [x] Create `prototypes/` and move `compatibility/thermal-prototypes.lua` to `prototypes/thermal.lua`. It generates this mod's thermal equipment; it is not an external compatibility adapter.
+- [x] Keep `compatibility/` for actual integrations. Retain the Pyanodons progression and legacy research compatibility modules there, with naming cleanup deferred to Block 5.
+- [x] Move `.github/factorio-dev.code-workspace` to the repository root as `factorio-dev.code-workspace`. Update its relative paths and verify the workspace opens correctly.
+- [x] Keep `data.lua` and `data-final-fixes.lua` as root Factorio entry points. Preserve the required data-stage ordering, including late prototype generation and compatibility adjustments.
 
 **Completion:** data-stage, runtime and shared modules have explicit homes; all stages load the correct shared definitions; the workspace works; no gameplay or prototype identity changes.
 
 ### Block 2 — Separate test suites, configurations and fixture mods
 
-- [ ] Create `test-fixtures/` and move the standalone AAI probe mod from `tests/aai-probe/` to `test-fixtures/aai-probe/`.
-- [ ] Move `test-configs/py-decay-fixture/` to `test-fixtures/py-decay/` and `test-configs/release-upgrade-fixture/` to `test-fixtures/release-upgrade/`.
-- [ ] Keep actual Factorio Test modules under `tests/`; keep test profiles under `test-configs/`; keep standalone fixture mods under `test-fixtures/`.
-- [ ] Organise test profiles consistently. Rename `pyhard` to `pyhardmode` and assess/rename `py` to `full-py` if this can be done without ambiguity. Update every workflow, script, README reference and local command.
-- [ ] Move AAI validation and thermal benchmark scenario scripts into `test-configs/scenarios/`, keeping executable developer tooling in `scripts/` only where it is genuinely shared CI/developer tooling.
-- [ ] Update `scripts/release.py` and release-package checks so no standalone test fixture can enter the published ZIP. Explicitly inspect the treatment of test support files rather than silently changing otherwise intended package contents.
-- [ ] Update CI paths, fixture mod dependencies, test commands and generated-world setup to use the new locations.
+- [x] Create `test-fixtures/` and move the standalone AAI probe mod from `tests/aai-probe/` to `test-fixtures/aai-probe/`.
+- [x] Move `test-configs/py-decay-fixture/` to `test-fixtures/py-decay/` and `test-configs/release-upgrade-fixture/` to `test-fixtures/release-upgrade/`.
+- [x] Keep actual Factorio Test modules under `tests/`; keep test profiles under `test-configs/`; keep standalone fixture mods under `test-fixtures/`.
+- [x] Organise test profiles consistently. Rename `pyhard` to `pyhardmode` and assess/rename `py` to `full-py` if this can be done without ambiguity. Update every workflow, script, README reference and local command.
+- [x] Move AAI validation and thermal benchmark scenario scripts into `test-configs/scenarios/`, keeping executable developer tooling in `scripts/` only where it is genuinely shared CI/developer tooling.
+- [x] Update `scripts/release.py` and release-package checks so no standalone test fixture can enter the published ZIP. Explicitly inspect the treatment of test support files rather than silently changing otherwise intended package contents.
+- [x] Update CI paths, fixture mod dependencies, test commands and generated-world setup to use the new locations.
 
 **Completion:** every test file has one clear role; all configurations still run; all three fixture mods work from their new locations; fixture mods are excluded from release archives.
 
 ### Block 3 — Split data-stage prototype construction
 
-- [ ] Turn root `data.lua` into a small Factorio entry point that loads the prototype modules in a deliberate, documented order.
-- [ ] Extract `prototypes/helpers.lua` for genuinely shared prototype-generation helpers.
-- [ ] Extract `prototypes/storage.lua` for refrigerators, logistic storage, warehouses, power proxies and platform storage prototypes.
-- [ ] Extract `prototypes/inserters.lua` for preservation inserter prototypes.
-- [ ] Extract `prototypes/recipes.lua` for recipe definitions.
-- [ ] Extract `prototypes/technologies.lua` for technology definitions.
-- [ ] Place generated thermal tier variants in `prototypes/thermal.lua` (moved in Block 1). Keep each module focused; do not create wrappers that merely forward one function.
-- [ ] Preserve prototype registration dependencies and the boundary between `data.lua` and `data-final-fixes.lua`. Keep final-prototype compatibility adjustments in the appropriate late stage.
-- [ ] Run prototype audits for base Factorio, Space Age, standalone PyIndustry, Full Py, PyHardMode and the supported AAI configurations.
+- [x] Turn root `data.lua` into a small Factorio entry point that loads the prototype modules in a deliberate, documented order.
+- [x] Extract `prototypes/helpers.lua` for genuinely shared prototype-generation helpers.
+- [x] Extract `prototypes/storage.lua` for refrigerators, logistic storage, warehouses, power proxies and platform storage prototypes.
+- [x] Extract `prototypes/inserters.lua` for preservation inserter prototypes.
+- [x] Extract `prototypes/recipes.lua` for recipe definitions.
+- [x] Extract `prototypes/technologies.lua` for technology definitions.
+- [x] Place generated thermal tier variants in `prototypes/thermal.lua` (moved in Block 1). Keep each module focused; do not create wrappers that merely forward one function.
+- [x] Preserve prototype registration dependencies and the boundary between `data.lua` and `data-final-fixes.lua`. Keep final-prototype compatibility adjustments in the appropriate late stage.
+- [x] Run prototype audits for base Factorio, Space Age, standalone PyIndustry, Full Py, PyHardMode and the supported AAI configurations.
 
 **Completion:** root data-stage entry points remain valid; prototype definitions are separated by responsibility; every supported configuration produces the same intended prototypes, recipes, technologies, capacities and graphics as before.
 
 ### Block 4 — Split and organise the preservation test suite
 
-- [ ] Split the large `tests/preservation.lua` suite into focused modules under `tests/preservation/`, using responsibility-based boundaries such as `inventory.lua`, `thermal.lua`, `logistics.lua`, `platforms.lua` and `scheduler.lua`.
-- [ ] Extract only genuinely shared fixture/setup functions into `tests/support/`; avoid building a generic test framework.
-- [ ] Keep the top-level Factorio Test registration and configuration-specific suite selection straightforward.
-- [ ] Retain every existing named regression and its assertions. Record the before/after test inventory and prove no test was lost, weakened, skipped or silently omitted.
-- [ ] Standardise Lua source filenames on kebab-case, including `tests/py_decay.lua` to `tests/py-decay.lua` and `tests/thermal_research.lua` to `tests/thermal-research.lua`; update all `require` paths.
+- [x] Split the large `tests/preservation.lua` suite into focused modules under `tests/preservation/`, using responsibility-based boundaries such as `inventory.lua`, `thermal.lua`, `logistics.lua`, `platforms.lua` and `scheduler.lua`.
+- [x] Extract only genuinely shared fixture/setup functions into `tests/support/`; avoid building a generic test framework.
+- [x] Keep the top-level Factorio Test registration and configuration-specific suite selection straightforward.
+- [x] Retain every existing named regression and its assertions. Record the before/after test inventory and prove no test was lost, weakened, skipped or silently omitted.
+- [x] Standardise Lua source filenames on kebab-case, including `tests/py_decay.lua` to `tests/py-decay.lua` and `tests/thermal_research.lua` to `tests/thermal-research.lua`; update all `require` paths.
 
 **Completion:** the same regression coverage runs from focused test modules, with no reduction in assertions or supported test configurations.
 
 ### Block 5 — Consistent internal naming, assets and documentation
 
-- [ ] Rename `TODO.txt` to `TODO.md` and update every repository link, handoff reference, workflow and script that reads it. Keep the existing task history and status intact.
-- [ ] Use kebab-case for Lua filenames and snake_case for Python filenames. Review all internal module names for consistency.
-- [ ] Rename ambiguous runtime modules only after confirming their actual responsibilities: assess `script/cold.lua` for `script/thermal-state.lua` and `script/legacy.lua` for `script/legacy-recipe-access.lua`. Update all imports and document any name that is intentionally retained.
-- [ ] Rename compatibility modules to describe their purpose consistently, including `compatibility/py-progression.lua` and `compatibility/retire-legacy-research.lua`, and update imports.
-- [ ] Rename the graphics directory `graphics/icon/` to `graphics/icons/` and update all references.
-- [ ] Review private graphics filenames for spelling and descriptive accuracy, including `refrigerater.png`, `hr-refrigerater.png`, `hr-refrigerater-shadow.png` and the `large-chest-*` assets. Correct filenames only with all references updated; do not rename prototype IDs or public-facing identifiers.
-- [ ] Retain Factorio-compatible filenames such as `changelog.txt` and `LICENSE.txt`.
-- [ ] Update README, TODO, handoff documents and developer instructions to describe the resulting structure in concise, human-oriented language.
+- [x] Rename `TODO.txt` to `TODO.md` and update every repository link, handoff reference, workflow and script that reads it. Keep the existing task history and status intact.
+- [x] Use kebab-case for Lua filenames and snake_case for Python filenames. Review all internal module names for consistency.
+- [x] Rename ambiguous runtime modules only after confirming their actual responsibilities: assess `script/cold.lua` for `script/thermal-state.lua` and `script/legacy.lua` for `script/legacy-recipe-access.lua`. Update all imports and document any name that is intentionally retained.
+- [x] Rename compatibility modules to describe their purpose consistently, including `compatibility/py-progression.lua` and `compatibility/retire-legacy-research.lua`, and update imports.
+- [x] Rename the graphics directory `graphics/icon/` to `graphics/icons/` and update all references.
+- [x] Review private graphics filenames for spelling and descriptive accuracy, including `refrigerater.png`, `hr-refrigerater.png`, `hr-refrigerater-shadow.png` and the `large-chest-*` assets. Correct filenames only with all references updated; do not rename prototype IDs or public-facing identifiers.
+- [x] Retain Factorio-compatible filenames such as `changelog.txt` and `LICENSE.txt`.
+- [x] Update README, TODO, handoff documents and developer instructions to describe the resulting structure in concise, human-oriented language.
 
 **Completion:** internal filenames and paths are consistent; all references resolve; Factorio-persisted identifiers and compatibility-sensitive names remain unchanged.
 
 ### Block 6 — Full structural and behavioural verification
 
-- [ ] Search the entire repository for every old and new path, module name and fixture name. Confirm there are no stale imports, workflow paths, documentation links or release-script exclusions.
-- [ ] Validate Factorio stage loading and module availability, including shared modules loaded from both data stage and runtime.
-- [ ] Run the complete existing regression matrix: base game, Space Age, standalone PyIndustry, Full Py, PyHardMode and all supported AAI configurations, plus historical save-upgrade/reload fixtures.
-- [ ] Run prototype audits, test-result validation, release archive checks and any relevant static checks after the final move/rename.
-- [ ] Compare the final release archive contents with the pre-reorganisation baseline. Confirm no test fixture or unintended developer-only file is included and all required runtime assets/files remain present.
-- [ ] Verify all existing Factorio prototype IDs, item/recipe/technology IDs, setting names, migration behaviour and saved-state semantics are unchanged.
-- [ ] Confirm no runtime performance regression has been introduced. Structural moves alone must not add tick handlers, scans, lookups or work.
-- [ ] Update the repository documentation and this TODO with exact test configurations, commands, CI runs, commit and any remaining limitations.
+- [x] Search the entire repository for every old and new path, module name and fixture name. Confirm there are no stale imports, workflow paths, documentation links or release-script exclusions.
+- [x] Validate Factorio stage loading and module availability, including shared modules loaded from both data stage and runtime.
+- [x] Run the complete existing regression matrix: base game, Space Age, standalone PyIndustry, Full Py, PyHardMode and all supported AAI configurations, plus historical save-upgrade/reload fixtures.
+- [x] Run prototype audits, test-result validation, release archive checks and any relevant static checks after the final move/rename.
+- [x] Compare the final release archive contents with the pre-reorganisation baseline. Confirm no test fixture or unintended developer-only file is included and all required runtime assets/files remain present.
+- [x] Verify all existing Factorio prototype IDs, item/recipe/technology IDs, setting names, migration behaviour and saved-state semantics are unchanged.
+- [x] Confirm no runtime performance regression has been introduced. Structural moves alone must not add tick handlers, scans, lookups or work.
+- [x] Update the repository documentation and this TODO with exact test configurations, commands, CI runs, commit and any remaining limitations.
 
 **Completion:** the complete test matrix passes; release contents are correct; no behaviour, save compatibility, identifiers, test coverage or runtime performance has regressed.
 
 ### Runtime decomposition review — assess, do not pre-emptively rewrite
 
-- [ ] After the structural work, review `control.lua` and `script/executor.lua` for cohesive responsibilities that genuinely warrant extraction. The executor currently combines inventory processing, rate history, platform ranges, inserters/loaders, warehouse power and probes; control.lua combines event handling, tracking, migrations and lifecycle setup.
-- [ ] Identify concrete coupling, ownership and testability problems before proposing module boundaries. Keep `script/scheduler.lua` cohesive unless evidence shows a specific problem.
-- [ ] Do not split these files as part of the directory moves merely because they are large. Any runtime decomposition must be a separately reviewed change with unchanged behaviour and focused regression coverage.
+- [x] After the structural work, review `control.lua` and `script/executor.lua` for cohesive responsibilities that genuinely warrant extraction. The executor currently combines inventory processing, rate history, platform ranges, inserters/loaders, warehouse power and probes; control.lua combines event handling, tracking, migrations and lifecycle setup.
+- [x] Identify concrete coupling, ownership and testability problems before proposing module boundaries. Keep `script/scheduler.lua` cohesive unless evidence shows a specific problem.
+- [x] Do not split these files as part of the directory moves merely because they are large. Any runtime decomposition must be a separately reviewed change with unchanged behaviour and focused regression coverage.
 
 **Overall acceptance criteria**
-- [ ] All six blocks are complete and verified.
-- [ ] Every directory has a clear responsibility and Factorio entry points remain where the game expects them.
-- [ ] No test fixture is included in the release ZIP.
-- [ ] All existing tests and assertions are retained and pass.
-- [ ] No prototype IDs, setting IDs, recipe/technology IDs, save migrations or gameplay mechanics have changed.
-- [ ] Documentation, workflows, test configuration and release packaging agree with the new structure.
-- [ ] No runtime performance regression is introduced.
+- [x] All six blocks are complete and verified.
+- [x] Every directory has a clear responsibility and Factorio entry points remain where the game expects them.
+- [x] No test fixture is included in the release ZIP.
+- [x] All existing tests and assertions are retained and pass.
+- [x] No prototype IDs, setting IDs, recipe/technology IDs, save migrations or gameplay mechanics have changed.
+- [x] Documentation, workflows, test configuration and release packaging agree with the new structure.
+- [x] No runtime performance regression is introduced.
+
+### Verification evidence
+
+- Baseline: [00c8ea48](docs/baselines/00c8ea48.md). The eleven Factorio 2.1.25 prototype dumps match after substituting the renamed graphics paths. The VS Code workspace opened both documented folders.
+- The candidate package contains 60 files. All original members are accounted for except the five AAI probe files. The graphics, locales and migrations are byte-identical. The existing test suites and support modules remain in the package.
+- Local Python checks used `python -B -m unittest discover -s scripts -p "test_*.py" -v`. All ten passed. Both Py decay scenarios passed with a generated seed of 12345. The stationary inserter fixture preserves the original expiry checks and additionally requires scheduler observation.
+- CI on `971470b2703ab9cd5702d5099c7f4f5a5f34c416` passed base (4), Space Age (30) and standalone PyIndustry (4) via Factorio Test, Full Py and PyHardMode via native dumps and decay runs, and 15 generated historical seed, upgrade and reload cases. The reported test paths and nine deterministic benchmark reports match the baseline. See [Factorio Tests](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/48333234313).
+- The six AAI modes and profiles passed the existing probe checks, including the five additional Space Age validation scenarios. See [AAI Loader Compatibility](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/48333234319). The exact workflow commands are in `.github/workflows/test.yml` and `.github/workflows/aai-compatibility.yml`. See the [PR checks](https://github.com/gbjnewman/pyColdChainLogistics/pull/54/checks) for the current head.
+- Runtime review found that tracking, queue updates and save migration share lifecycle state in `control.lua`. Inventory visits share timing, cache invalidation and slot accounting in `script/executor.lua`. The current tests cover these paths together. Neither review exposed a boundary that warrants extraction in this reorganisation.
 
 **Sequencing rule:** do not begin the remaining repository-audit work below or the Transport Drones implementation plan until this Priority 0 reorganisation is complete. The Transport Drones research already completed may be retained; its first implementation block is deferred until this gate passes.
 
@@ -185,7 +194,7 @@ Mk1 preserves the current refrigerator's cooling ingredient cost, while an inser
 The final prototype dump confirms all selected inputs have research unlocks at or before their proposed tiers: engine-unit/electronic-circuit/plastic-bar/pump at automation, rubber at Py1, niobium at logistic, electric-engine-unit/advanced-circuit/heat-exchanger at Py2, and processing-unit at Py3. The actual Py cryocooler, cryostat and fan are production-science items, so do not use them to gate Py3 freezing. The audit asserts these equipment and material research bounds in both pinned packs. Nominal research gates do not prove the complete production chain or final generated recipe balance; test emitted recipes and explicit component prerequisites in the next batch. Keep this design as a starting point, not a reason to introduce further intermediates.
 
 - [x] **3. Implement one data-driven variant definition.** Use a small shared Lua definition table (ordinary entity/item/recipe, supported thermal tiers, variant IDs, recipe costs and preservation kind/rate key). Generate the new item, entity, recipe, tier technology, distinct Mk icons and valid same-equipment upgrade paths in the data stage. Apply final prototype capacity/compatibility adjustments after other mods, as the existing Py compatibility code does. Keep explicit entries for supported equipment; do not generate a cross-product of every modded logistics prototype. Reuse textures and tier badges/tints instead of duplicating artwork. Ensure all generated recipes and entities have localised names and descriptions.
-The shared definition lives in `script/thermal.lua`; `compatibility/thermal-prototypes.lua` clones the final ordinary prototypes and generates Mk1–Mk3 recipes, common cooling units, and the optional Py warehouse freezer. Non-Py/standalone PyIndustry use red+green / chemical / production / utility science, with Mk2 plastic and batteries and Mk3 low-density structures instead of Py materials. The Space Age stack inserter uses four cooling units per tier. Existing freezer and platform recipes remain unchanged; the three passive tiers are now active; only the powered freezing technology and its new warehouse recipe remain staged. The native upgrade planner deliberately has no automatic cargo wagon upgrade (Factorio limitation). All new names are separate from the 1.1.0 IDs.
+The shared definition lives in `shared/thermal.lua`; `prototypes/thermal.lua` clones the final ordinary prototypes and generates Mk1–Mk3 recipes, common cooling units, and the optional Py warehouse freezer. Non-Py/standalone PyIndustry use red+green / chemical / production / utility science, with Mk2 plastic and batteries and Mk3 low-density structures instead of Py materials. The Space Age stack inserter uses four cooling units per tier. Existing freezer and platform recipes remain unchanged; the three passive tiers are now active; only the powered freezing technology and its new warehouse recipe remain staged. The native upgrade planner deliberately has no automatic cargo wagon upgrade (Factorio limitation). All new names are separate from the 1.1.0 IDs.
 
 - [x] **4. Implement conditional unlocks without tick work.** A variant is craftable only when its required thermal technology AND its ordinary equipment recipe are unlocked; include any additional ingredient prerequisites that would otherwise gate production. Synchronise only the small supported-variant list for the affected force when research finishes/reverses, technology effects reset, forces are created/merged/reset, or mod configuration changes; initialise at new game creation. Use the actual final recipe state rather than guessing Py technology names. Treat an absent optional prototype as unsupported. Update Factoriopedia/research descriptions and verify both research orders, late equipment unlocks, multiplayer force isolation, and vanilla/Space Age behaviour. Replace the old separate equipment-specific preservation research without losing earned progress.
 - [x] **5. Extend the existing scheduler/executor, not the tick architecture.** Resolve each entity's thermal tier once on registration from the shared descriptor map; store its rate key/effective tier on the existing scheduler entry. Fixed-rate variants reuse the existing elapsed-tick recovery and stack signatures; do not add per-tier queues, per-item jobs, per-tick prototype lookups, or extra entities for passive refrigeration. Keep the existing slot budget, adaptive intervals, count probes, warehouse chunking, and conservative changed-stack handling. Use tier rate settings (defaults 5/10/20) if retaining runtime configurability; reuse the existing tick-boundary rate history for setting changes and keep the constant-rate path cheap. Do not let tier count multiply work per placed entity. Resolve Space Age preservation per connected bay/range, cache quality-adjusted capacity and layout, and do not preserve ordinary hub slots or assume the whole hub has one rate if mixed thermal tiers are ever supported.

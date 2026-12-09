@@ -1,0 +1,241 @@
+local fixtures = require("tests.support.preservation-fixtures")
+local config = require("script.config")
+local executor = require("script.executor")
+local scheduler = require("script.scheduler")
+local SPOILABLE_ITEM = fixtures.SPOILABLE_ITEM
+local WAREHOUSE_POWER_CAPACITY = fixtures.WAREHOUSE_POWER_CAPACITY
+local add_spoilable = fixtures.add_spoilable
+local add_spoilable_at = fixtures.add_spoilable_at
+local create_entity = fixtures.create_entity
+local create_platform = fixtures.create_platform
+local create_platform_bay = fixtures.create_platform_bay
+local create_preservation_wagon = fixtures.create_preservation_wagon
+local create_warehouse = fixtures.create_warehouse
+local extend_platform = fixtures.extend_platform
+local register_fixture = fixtures.register_fixture
+local set_rate = fixtures.set_rate
+
+return function()
+    test("each equipment category uses its own preservation rate", function()
+        set_rate("fridge", 1)
+        set_rate("wagon", 5)
+        set_rate("inserter", 0)
+        set_rate("warehouse", 0)
+        set_rate("platform", 1)
+
+        local fridge = create_entity("refrigerater")
+        local wagon = create_preservation_wagon()
+        local inserter = create_entity("preservation-fast-inserter")
+        local warehouse, proxy = create_warehouse()
+        proxy.energy = WAREHOUSE_POWER_CAPACITY
+
+        local platform, hub = create_platform()
+        extend_platform(platform, 4, 7)
+        create_platform_bay(
+            platform, "preservation-platform-warehouse", { x = 6, y = 0 }, "normal")
+        local inventory = hub.get_inventory(defines.inventory.hub_main)
+        local first_bonus_slot = hub.prototype.get_inventory_size(
+            defines.inventory.hub_main, hub.quality.name) + 1
+
+        local fridge_entry = scheduler.entry_for(fridge.unit_number)
+        local wagon_entry = scheduler.entry_for(wagon.unit_number)
+        local inserter_entry = scheduler.entry_for(inserter.unit_number)
+        local warehouse_entry = scheduler.entry_for(warehouse.unit_number)
+        local platform_entry = scheduler.entry_for(scheduler.platform_key(platform.surface.name))
+        assert(fridge_entry and fridge_entry.rate_key == "fridge",
+            "Refrigerators were not assigned their independent rate")
+        assert(wagon_entry and wagon_entry.rate_key == "wagon",
+            "Preservation wagons were not assigned their independent rate")
+        assert(inserter_entry and inserter_entry.rate_key == "inserter",
+            "Preservation inserters were not assigned their independent rate")
+        assert(warehouse_entry and warehouse_entry.rate_key == "warehouse",
+            "Freezing warehouses were not assigned their independent rate")
+        assert(platform_entry and platform_entry.rate_key == "platform",
+            "Space Age storage was not assigned its independent rate")
+
+        local fridge_stack = add_spoilable(fridge.get_inventory(defines.inventory.chest))
+        local wagon_stack = add_spoilable(
+            wagon.get_inventory(defines.inventory.cargo_wagon))
+        local held_stack = inserter.held_stack
+        assert(held_stack.set_stack { name = SPOILABLE_ITEM, count = 1 },
+            "Could not put the test item into the inserter hand")
+        held_stack.spoil_tick = game.tick + 10000
+        local warehouse_stack = add_spoilable(
+            warehouse.get_inventory(defines.inventory.chest))
+        local platform_stack = add_spoilable_at(inventory, first_bonus_slot)
+
+        local entries = {
+            fridge_entry, wagon_entry, inserter_entry, warehouse_entry, platform_entry,
+        }
+        for _, entry in ipairs(entries) do
+            executor.process_entry(entry, game.tick)
+            -- Keep the scheduler from visiting these entries before the
+            -- controlled second pass below.
+            scheduler.schedule_at(entry, game.tick, 1000)
+        end
+
+        local fridge_baseline = fridge_stack.spoil_tick
+        local wagon_baseline = wagon_stack.spoil_tick
+        local inserter_baseline = held_stack.spoil_tick
+        local warehouse_baseline = warehouse_stack.spoil_tick
+        local platform_baseline = platform_stack.spoil_tick
+
+        after_ticks(22, function()
+            for _, entry in ipairs(entries) do
+                executor.process_entry(entry, game.tick)
+            end
+
+            assert(fridge_stack.spoil_tick == fridge_baseline,
+                "The refrigerator did not use its rate-1 setting")
+            assert(wagon_stack.spoil_tick > wagon_baseline
+                and wagon_stack.spoil_tick < wagon_baseline + 22,
+                "The wagon did not use its independent rate-5 setting")
+            assert(held_stack.spoil_tick > inserter_baseline,
+                "The inserter did not use its rate-0 full-preservation setting")
+            assert(warehouse_stack.spoil_tick > warehouse_baseline,
+                "The powered warehouse did not use its rate-0 full-preservation setting")
+            assert(platform_stack.spoil_tick == platform_baseline,
+                "Space Age storage did not use its independent rate-1 setting")
+        end)
+    end)
+
+    test("a preservation inserter slows spoilage in its held stack", function()
+        local inserter = create_entity("preservation-fast-inserter")
+        local held_stack = inserter.held_stack
+        assert(held_stack.set_stack { name = SPOILABLE_ITEM, count = 1 },
+            "Could not put the test item into the inserter hand")
+        held_stack.spoil_tick = game.tick + 10000
+
+        after_ticks(22, function()
+            local baseline = held_stack.spoil_tick
+            after_ticks(22, function()
+                assert(held_stack.valid_for_read, "The inserter's test item unexpectedly spoiled")
+                assert(held_stack.spoil_tick > baseline,
+                    "A preservation inserter did not extend its held item's spoil tick")
+            end)
+        end)
+    end)
+
+    test("new logistic chest tiers preserve quality-scaled tail slots", function()
+        local entries, stacks, baselines = {}, {}, {}
+        local start = game.tick
+        for _, ordinary in ipairs({"storage-chest", "active-provider-chest"}) do
+            for tier = 1, 3 do
+                local name = "refrigerated-" .. ordinary .. "-mk" .. tier
+                local surface = game.surfaces.nauvis
+                local next_position = fixtures.reserve_position()
+                local position = assert(surface.find_non_colliding_position(name,
+                    {x = next_position * 12, y = 0}, 32, 1))
+                local entity = register_fixture(assert(surface.create_entity{
+                    name = name, position = position, quality = "rare",
+                    force = game.forces.player, raise_built = true,
+                }))
+                local inv = entity.get_inventory(defines.inventory.chest)
+                assert(#inv == prototypes.entity[ordinary].get_inventory_size(
+                    defines.inventory.chest, "rare"))
+                local stack = add_spoilable_at(inv, #inv)
+                executor.probe_remove(entity.unit_number)
+                local keys = scheduler.chunk_keys(entity.unit_number)
+                assert(#keys > 1, "Rare chest did not exercise chunking")
+                for _, key in ipairs(keys) do
+                    local entry = scheduler.entry_for(key)
+                    assert(executor.process_entry(entry, start) <= config.MAX_ENTRY_SLOTS)
+                    scheduler.schedule_at(entry, start, 1000)
+                end
+                entries[#entries + 1] = scheduler.entry_for(keys[#keys])
+                stacks[#stacks + 1] = stack
+                baselines[#baselines + 1] = stack.spoil_tick
+            end
+        end
+        after_ticks(100, function()
+            local now = game.tick
+            for i, entry in ipairs(entries) do
+                local rate = entry.fixed_rate
+                assert(entry.last == start)
+                executor.process_entry(entry, now)
+                local aged = math.floor(now / rate) - math.floor(start / rate)
+                assert(stacks[i].spoil_tick == baselines[i] + now - start - aged,
+                    entry.entity.name .. ": wrong tail-slot recovery")
+            end
+        end)
+    end)
+
+    test("fixed Mk tiers preserve chests, inserter hands and train-discovered wagons", function()
+        local entries, stacks, baselines, rates, chest_counts, chest_work = {}, {}, {}, {}, {}, {}
+        local start = game.tick
+
+        local function add(entity, stack, tier)
+            local entry = assert(scheduler.entry_for(entity.unit_number), "New variant untracked")
+            local rate = ({5, 10, 20})[tier]
+            assert(entry.fixed_rate == rate and entry.rate_key == "mk" .. tier,
+                "Wrong fixed rate on " .. entity.name)
+            executor.probe_remove(entity.unit_number)
+            local cost = executor.process_entry(entry, start)
+            scheduler.schedule_at(entry, start, 1000)
+            entries[#entries + 1] = entry
+            stacks[#stacks + 1] = stack
+            baselines[#baselines + 1] = stack.spoil_tick
+            rates[#rates + 1] = rate
+            return cost
+        end
+
+        local ordinary = create_entity("steel-chest")
+        assert(not scheduler.entry_for(ordinary.unit_number),
+            "Ordinary equipment was automatically upgraded or tracked")
+        for tier = 1, 3 do
+            local chest = create_entity("refrigerated-steel-chest-mk" .. tier)
+            local chest_stack = add_spoilable(chest.get_inventory(defines.inventory.chest))
+            chest_counts[tier] = #scheduler.chunk_keys(chest.unit_number)
+            chest_work[tier] = add(chest, chest_stack, tier)
+
+            local inserter = create_entity("refrigerated-inserter-mk" .. tier)
+            local held = inserter.held_stack
+            assert(held.set_stack {name = SPOILABLE_ITEM, count = 1})
+            held.spoil_tick = start + 10000
+            assert(add(inserter, held, tier) == 1, "Inserter cost more than one slot")
+        end
+        local wagon = create_preservation_wagon("refrigerated-cargo-wagon-mk2")
+        add(wagon, add_spoilable(wagon.get_inventory(defines.inventory.cargo_wagon)), 2)
+        assert(chest_counts[1] == chest_counts[2] and chest_counts[2] == chest_counts[3],
+            "Thermal tier multiplied the number of queue entries")
+        assert(chest_work[1] == chest_work[2] and chest_work[2] == chest_work[3],
+            "Same equipment capacity incurred different scan costs")
+
+        after_ticks(50, function()
+            -- Change every legacy rate mid-interval; fixed tiers bypass the
+            -- history and must keep exactly their original recovery.
+            set_rate("fridge", 1)
+            set_rate("inserter", 1)
+            set_rate("wagon", 1)
+            after_ticks(50, function()
+                local now = game.tick
+                for i, entry in ipairs(entries) do
+                    assert(entry.last == start, "Unexpected scheduler visit")
+                    executor.process_entry(entry, now)
+                    local aged = math.floor(now / rates[i]) - math.floor(start / rates[i])
+                    local expected = baselines[i] + (now - start) - aged
+                    assert(stacks[i].spoil_tick == expected,
+                        entry.entity.name .. ": fixed recovery mismatch")
+                end
+            end)
+        end)
+    end)
+
+    test("a preservation wagon is tracked through train creation and preserves its cargo", function()
+        local wagon = create_preservation_wagon()
+        local entry = scheduler.entry_for(wagon.unit_number)
+        assert(entry and entry.kind == "container" and entry.rate_key == "wagon",
+            "The train-created event did not register the preservation wagon with its own rate")
+
+        local stack = add_spoilable(
+            wagon.get_inventory(defines.inventory.cargo_wagon))
+
+        after_ticks(22, function()
+            local baseline = stack.spoil_tick
+            after_ticks(22, function()
+                assert(stack.spoil_tick > baseline,
+                    "A tracked preservation wagon did not slow cargo spoilage")
+            end)
+        end)
+    end)
+end

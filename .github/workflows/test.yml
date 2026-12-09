@@ -141,9 +141,9 @@ jobs:
       matrix:
         include:
           - name: Full Py
-            config: py
+            config: full-py
           - name: PyHardMode
-            config: pyhard
+            config: pyhardmode
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -178,7 +178,7 @@ jobs:
           dir="$PWD/factorio-test-$PY_CONFIG-data-dir"
           mkdir -p "$dir/mods"
           ln -sfn "$PWD" "$dir/mods/pyColdChainLogistics"
-          ln -sfn "$PWD/test-configs/py-decay-fixture" "$dir/mods/py-cold-chain-decay-test"
+          ln -sfn "$PWD/test-fixtures/py-decay" "$dir/mods/py-cold-chain-decay-test"
           # New test installation: allow the fixture to supply the decay default.
           rm -f "$dir/mods/mod-settings.dat"
           python - "$dir" "test-configs/$PY_CONFIG/factorio-test.lock.json" <<'PY'
@@ -217,7 +217,12 @@ jobs:
           dir="$PWD/factorio-test-$PY_CONFIG-data-dir"
           factorio --test-save "$dir/test-save.zip" --test-arg py-decay --test-ticks 60000 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/decay-test.log"
           grep -E "PY-DECAY " "$dir/decay-test.log" | tee "$dir/decay-report.txt"
-          grep -Fq "PY-DECAY configuration: $PY_CONFIG" "$dir/decay-report.txt"
+          case "$PY_CONFIG" in
+            full-py) fixture_config=py ;;
+            pyhardmode) fixture_config=pyhard ;;
+            *) fixture_config=none ;;
+          esac
+          grep -Fq "PY-DECAY configuration: $fixture_config" "$dir/decay-report.txt"
           for marker in "storage matrix PASS" "research matrix PASS" "PASS:" "ROUTE PASS:" "COLD EXCLUSION PASS:" "COLD PASS:" "COMPLETE PASS"; do
             grep -Fq "PY-DECAY $marker" "$dir/decay-report.txt"
           done

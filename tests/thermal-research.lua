@@ -1,5 +1,5 @@
 -- Shared native research scenario, run in all five CI configurations.
-local thermal = require("script.thermal")
+local thermal = require("shared.thermal")
 local research_test = {}
 
 local function check_matrix(force)
