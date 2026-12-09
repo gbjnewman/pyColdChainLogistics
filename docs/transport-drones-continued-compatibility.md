@@ -1,13 +1,13 @@
 # Transport Drones (Continuous) compatibility
 
-**Status:** Planned; implementation has not started.  
+**Status:** Planned; implementation is blocked until the Priority 0 repository structural reorganisation in the tracked TODO is complete.  
 **Last updated:** 2026-12-09  
 **Repository:** gbjnewman/pyColdChainLogistics  
 **Planning branch:** docs/transport-drones-compatibility-plan  
 **Baseline:** main at 17ac6859b6fec7f2c0a0e40c717fd079ec95f566  
 **Current pyColdChainLogistics version:** 1.3.1
 
-> This is the handoff source of truth for this feature. A new chat should read this file and the matching section at the end of TODO.txt before proposing work or asking the user for context.
+> This is the handoff source of truth for this feature. A new chat should read this file and the matching section in the tracked TODO before proposing work or asking the user for context. The repository structural reorganisation in Priority 0 of the TODO is a prerequisite; do not start the implementation blocks below until it is complete.
 
 ## 1. Objective
 
@@ -302,7 +302,7 @@ A new chat continuing this feature should:
 3. Check the current repository main commit, feature branch, open PRs and CI status. Do not assume this document's branch is still active.
 4. Check the current CCL version and whether another change has altered thermal.lua, thermal-prototypes.lua, control.lua, executor.lua, settings.lua or info.json.
 5. If the source archive is needed, verify the exact version and SHA-256 above. Do not ask the user to upload it again if it is already available in the current Project/conversation context.
-6. Resume at the first unchecked task in the TODO. Block 1 is the first implementation task and is a hard gate.
+6. First complete Priority 0 — Repository structural reorganisation in the tracked TODO. Do not start Transport Drones implementation before that gate passes. Afterward, resume at the first unchecked task in the Transport Drones section; its Block 1 feasibility proof remains a hard gate.
 7. Do not ask the user to repeat D1–D6. Ask only if an open decision (D8/D9) cannot be resolved by source inspection and a minimal proof of concept.
 8. After each block, update TODO and this file with completed work, evidence, unresolved issues, and the next exact task.
 9. Keep the user informed of what is happening now, what is complete, what remains and whether any action is required from them.
@@ -331,4 +331,4 @@ At the end of each substantial work session, update the status section below usi
 - Identified the existing transport_drones_add_<entity-name> family-library extension seam.
 - Identified the need to prove cross-mod family-library reuse and shared-name-map extension before building prototypes.
 - Created this implementation plan and handoff. **No implementation or gameplay code has been changed.**
-- **Next action:** Block 1, task 1 — prove the extension and load-order contract in a minimal headless fixture.
+- **Next action:** Complete Priority 0 — Repository structural reorganisation before beginning Transport Drones Block 1.
