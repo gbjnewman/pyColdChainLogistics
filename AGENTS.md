@@ -30,8 +30,6 @@ If these sources conflict, do not silently choose a direction. Explain the confl
 
 The worklist records what is outstanding; it is not blanket permission to execute every task. Work only on the task or block currently authorised.
 
-**Current sequencing decision:** Priority 0 — Repository structural reorganisation in the worklist is the first implementation priority. Complete its six blocks and overall acceptance criteria before beginning other outstanding audit work or Transport Drones compatibility implementation. Do not treat the planning/research work for Transport Drones as authorisation to begin implementation.
-
 ## 3. Engineering principles
 
 - Prefer the smallest coherent change that correctly solves the identified problem.
@@ -79,11 +77,11 @@ Tests are part of the implementation, not optional documentation.
 
 - Inspect existing tests before changing code and identify the regressions they protect.
 - Add or update focused tests for each changed behaviour, lifecycle path, compatibility case or migration.
-- Preserve all existing test cases and assertions during refactoring. Record and compare test inventories when splitting or moving suites.
+- Preserve existing test coverage and assertions during refactoring; compare test inventories when splitting or moving suites.
 - Never weaken an assertion, reduce coverage, skip a failing test or alter expected results merely to obtain a passing run.
 - When a test fails, investigate the failure and fix its root cause. Do not report a workaround as a fix.
 - Use generated test worlds, fixtures and historical-save upgrade/reload tests. **Do not use the maintainer's personal Factorio save.**
-- Run the narrowest relevant tests during development, then the full supported regression matrix before declaring the task complete.
+- Match verification to the risk and scope of the change. Run targeted tests during development and use existing CI for full regression coverage when applicable. Do not repeat baseline capture or comprehensive audits without a specific need. Documentation-only changes do not require new gameplay tests.
 - The supported matrix includes the applicable base Factorio, Space Age, standalone PyIndustry, Full Py, PyHardMode and AAI Loaders configurations, plus historical migration tests. Use the exact configurations currently defined by the repository and worklist.
 - Run prototype audits, result validators and release-package checks where relevant.
 - Report the exact commands/configurations run and their actual results. Distinguish passed, failed, skipped and unavailable tests.
@@ -92,7 +90,7 @@ Tests are part of the implementation, not optional documentation.
 
 ## 7. Repository organisation and naming
 
-Follow the approved target structure and migration sequence in Priority 0 of the worklist.
+Maintain the established repository structure.
 
 The intended responsibilities are:
 
@@ -107,7 +105,7 @@ The intended responsibilities are:
 - `.github/`: GitHub-specific configuration and workflows.
 - `docs/`: project and integration documentation.
 
-Naming conventions after the approved reorganisation:
+Naming conventions:
 
 - Lua source filenames: kebab-case.
 - Python source filenames: snake_case.
@@ -120,10 +118,9 @@ Do not move or rename files solely to make the tree look symmetrical. Update eve
 
 - Keep documentation concise, accurate and written for maintainers and players, not as notes addressed to an AI.
 - Update documentation when the implemented behaviour, supported compatibility or developer workflow changes.
-- Keep the worklist's existing history and completed items. Do not discard or rewrite unrelated backlog entries.
-- Mark a task complete only after its acceptance criteria have been met and the required verification evidence exists.
+- Keep TODO.md as the live backlog of outstanding work. Remove completed tasks once acceptance criteria are met; Git history and pull requests preserve completed work. Do not discard unresolved issues or rewrite unrelated backlog entries. Keep detailed feature plans in their own documents rather than duplicating them in TODO.md.
 - Record unresolved limitations honestly.
-- Keep handoff documents aligned with the actual repository state, branch and commit. Do not leave stale baseline SHAs or claim planned work is implemented.
+- Keep technical plans and current status accurate. Identify historical source snapshots as such; do not claim planned work is implemented.
 - Keep the changelog focused on player-visible changes; do not use it as an internal development diary.
 
 ## 9. Git and pull-request workflow
@@ -146,10 +143,8 @@ At the end of an authorised task, provide a concise but complete report containi
 1. What changed and why.
 2. Important files/directories created, moved, renamed, modified or removed.
 3. Any decisions or assumptions made, clearly distinguished from verified facts.
-4. Tests and validation actually run, including exact configurations and results.
-5. CI status for the exact proposed commit.
-6. Acceptance criteria satisfied and any that remain incomplete.
-7. Known limitations, risks or follow-up work.
-8. Commit SHA and pull-request URL, when applicable.
+4. Relevant tests and CI results (or what remains pending).
+5. Material limitations, risks or follow-up work.
+6. Commit SHA and pull-request URL, when applicable.
 
 Do not say "complete", "fixed", "verified" or "passed" unless the corresponding evidence supports that statement.
