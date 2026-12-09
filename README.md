@@ -116,8 +116,6 @@ runtime logic and `compatibility/` holds integration and legacy adaptations.
 
 Test suites and helpers live in `tests/`, profiles and scenarios in
 `test-configs/`, and standalone fixture mods in `test-fixtures/`.
-The root `factorio-dev.code-workspace` opens the source and portable Factorio
-directories in the documented Windows layout.
 
 ### Automated regression tests
 
