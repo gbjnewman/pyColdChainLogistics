@@ -3,7 +3,7 @@
 -- with equal remaining life. Measure when each stack really decays, not
 -- merely whether its displayed freshness increases.
 local config = require("script.config")
-local research_test = require("tests.thermal_research")
+local research_test = require("tests.thermal-research")
 local storage_test = require("tests.storage")
 local executor = require("script.executor")
 local scheduler = require("script.scheduler")
