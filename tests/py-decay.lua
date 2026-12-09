@@ -181,6 +181,9 @@ local function begin()
     local inserter_case
     if rate_index == 1 then
         local inserter = create(surface, "refrigerated-inserter-mk1", 48)
+        -- Keep the hand stationary regardless of targets on the generated map.
+        -- The preservation scheduler still observes the held stack.
+        inserter.active = false
         local held = inserter.held_stack
         insert_stack(held, "pu-239")
         inserter_case = {
@@ -265,6 +268,7 @@ local function observe()
                 "Refrigerated inserter extended a Py nuclear decay deadline")
         elseif not case.elapsed then
             case.elapsed = elapsed
+            assert(case.checked, "The scheduler did not observe the nuclear item in the inserter")
             assert(math.abs(elapsed - REMAINING) <= 1,
                 "Py nuclear item in an inserter did not decay naturally")
         end
