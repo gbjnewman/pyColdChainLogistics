@@ -1,4 +1,5 @@
 local has_unloading_bay = require("prototypes.helpers").has_unloading_bay
+local preservation_wagon = data.raw["cargo-wagon"]["preservation-wagon"]
 
 local ingredLR = mods["space-age"] and {
   {"automation-science-pack", 1},

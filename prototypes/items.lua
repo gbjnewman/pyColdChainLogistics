@@ -1,6 +1,7 @@
 local helpers = require("prototypes.helpers")
 local logistic_fridge_types = helpers.logistic_fridge_types
 local has_unloading_bay = helpers.has_unloading_bay
+local preservation_wagon = data.raw["cargo-wagon"]["preservation-wagon"]
 
 local items = {
   -- Basic refrigerator
