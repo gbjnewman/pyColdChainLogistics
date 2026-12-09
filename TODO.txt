@@ -1,5 +1,121 @@
 # TODO
 
+## Priority 0 — Repository structural reorganisation (do this first)
+
+**Status:** Approved; not started.
+**Priority:** This is the first implementation work. Complete all six blocks and their acceptance criteria before starting any other unchecked repository-audit task or Transport Drones compatibility implementation. Existing completed work remains completed; do not discard or rewrite the backlog.
+
+**Objective:** Establish clear boundaries between Factorio data-stage code, shared definitions, runtime code, compatibility integrations, tests, test fixtures and developer tooling. This is a moderate structural reorganisation, not a rewrite.
+
+**Constraints**
+- Keep Factorio-required entry points and conventional directories at the repository root: `info.json`, `settings.lua`, `data.lua`, `data-final-fixes.lua`, `control.lua`, `locale/` and `migrations/`.
+- Do not rename existing Factorio prototype, item, recipe, technology, setting or migration IDs as part of this work. In particular, retain legacy IDs such as `refrigerater` and `fridge-space-plantform-capacity`; any future ID migration requires a separate compatibility decision.
+- Do not change gameplay behaviour, preservation rates, recipe balance, technology progression, save data or runtime semantics.
+- Do not rewrite the scheduler or executor, introduce a framework/module registry, or split files into tiny modules merely to reduce line counts.
+- Preserve all current functionality and test coverage. Update every Lua require, Python path, Factorio configuration, workflow, documentation link and release-packaging rule affected by a move or rename.
+- Use generated test worlds and the existing CI matrix. Do not use the maintainer's personal save.
+
+**Target directory responsibilities**
+- `shared/`: definitions and helpers intentionally used by more than one Factorio execution stage.
+- `prototypes/`: data-stage prototype construction and generation.
+- `compatibility/`: adaptations for other mods and legacy installations only.
+- `script/`: runtime-only logic.
+- `tests/`: Factorio Test modules and test helpers, not standalone fixture mods.
+- `test-configs/`: test configuration profiles and scenario scripts.
+- `test-fixtures/`: standalone fixture mods used by automated tests.
+- `scripts/`: developer and CI tooling.
+- `.github/`: GitHub-specific configuration and workflows.
+- `docs/`: project and integration documentation.
+
+### Block 1 — Correct the directory boundaries
+
+- [ ] Create `shared/` and move the cross-stage thermal definitions from `script/thermal.lua` to `shared/thermal.lua`. Update both data-stage and runtime imports; verify the module remains valid in every stage that loads it.
+- [ ] Create `prototypes/` and move `compatibility/thermal-prototypes.lua` to `prototypes/thermal.lua`. It generates this mod's thermal equipment; it is not an external compatibility adapter.
+- [ ] Keep `compatibility/` for actual integrations. Retain the Pyanodons progression and legacy research compatibility modules there, with naming cleanup deferred to Block 5.
+- [ ] Move `.github/factorio-dev.code-workspace` to the repository root as `factorio-dev.code-workspace`. Update its relative paths and verify the workspace opens correctly.
+- [ ] Keep `data.lua` and `data-final-fixes.lua` as root Factorio entry points. Preserve the required data-stage ordering, including late prototype generation and compatibility adjustments.
+
+**Completion:** data-stage, runtime and shared modules have explicit homes; all stages load the correct shared definitions; the workspace works; no gameplay or prototype identity changes.
+
+### Block 2 — Separate test suites, configurations and fixture mods
+
+- [ ] Create `test-fixtures/` and move the standalone AAI probe mod from `tests/aai-probe/` to `test-fixtures/aai-probe/`.
+- [ ] Move `test-configs/py-decay-fixture/` to `test-fixtures/py-decay/` and `test-configs/release-upgrade-fixture/` to `test-fixtures/release-upgrade/`.
+- [ ] Keep actual Factorio Test modules under `tests/`; keep test profiles under `test-configs/`; keep standalone fixture mods under `test-fixtures/`.
+- [ ] Organise test profiles consistently. Rename `pyhard` to `pyhardmode` and assess/rename `py` to `full-py` if this can be done without ambiguity. Update every workflow, script, README reference and local command.
+- [ ] Move AAI validation and thermal benchmark scenario scripts into `test-configs/scenarios/`, keeping executable developer tooling in `scripts/` only where it is genuinely shared CI/developer tooling.
+- [ ] Update `scripts/release.py` and release-package checks so no standalone test fixture can enter the published ZIP. Explicitly inspect the treatment of test support files rather than silently changing otherwise intended package contents.
+- [ ] Update CI paths, fixture mod dependencies, test commands and generated-world setup to use the new locations.
+
+**Completion:** every test file has one clear role; all configurations still run; all three fixture mods work from their new locations; fixture mods are excluded from release archives.
+
+### Block 3 — Split data-stage prototype construction
+
+- [ ] Turn root `data.lua` into a small Factorio entry point that loads the prototype modules in a deliberate, documented order.
+- [ ] Extract `prototypes/helpers.lua` for genuinely shared prototype-generation helpers.
+- [ ] Extract `prototypes/storage.lua` for refrigerators, logistic storage, warehouses, power proxies and platform storage prototypes.
+- [ ] Extract `prototypes/inserters.lua` for preservation inserter prototypes.
+- [ ] Extract `prototypes/recipes.lua` for recipe definitions.
+- [ ] Extract `prototypes/technologies.lua` for technology definitions.
+- [ ] Place generated thermal tier variants in `prototypes/thermal.lua` (moved in Block 1). Keep each module focused; do not create wrappers that merely forward one function.
+- [ ] Preserve prototype registration dependencies and the boundary between `data.lua` and `data-final-fixes.lua`. Keep final-prototype compatibility adjustments in the appropriate late stage.
+- [ ] Run prototype audits for base Factorio, Space Age, standalone PyIndustry, Full Py, PyHardMode and the supported AAI configurations.
+
+**Completion:** root data-stage entry points remain valid; prototype definitions are separated by responsibility; every supported configuration produces the same intended prototypes, recipes, technologies, capacities and graphics as before.
+
+### Block 4 — Split and organise the preservation test suite
+
+- [ ] Split the large `tests/preservation.lua` suite into focused modules under `tests/preservation/`, using responsibility-based boundaries such as `inventory.lua`, `thermal.lua`, `logistics.lua`, `platforms.lua` and `scheduler.lua`.
+- [ ] Extract only genuinely shared fixture/setup functions into `tests/support/`; avoid building a generic test framework.
+- [ ] Keep the top-level Factorio Test registration and configuration-specific suite selection straightforward.
+- [ ] Retain every existing named regression and its assertions. Record the before/after test inventory and prove no test was lost, weakened, skipped or silently omitted.
+- [ ] Standardise Lua source filenames on kebab-case, including `tests/py_decay.lua` to `tests/py-decay.lua` and `tests/thermal_research.lua` to `tests/thermal-research.lua`; update all `require` paths.
+
+**Completion:** the same regression coverage runs from focused test modules, with no reduction in assertions or supported test configurations.
+
+### Block 5 — Consistent internal naming, assets and documentation
+
+- [ ] Rename `TODO.txt` to `TODO.md` and update every repository link, handoff reference, workflow and script that reads it. Keep the existing task history and status intact.
+- [ ] Use kebab-case for Lua filenames and snake_case for Python filenames. Review all internal module names for consistency.
+- [ ] Rename ambiguous runtime modules only after confirming their actual responsibilities: assess `script/cold.lua` for `script/thermal-state.lua` and `script/legacy.lua` for `script/legacy-recipe-access.lua`. Update all imports and document any name that is intentionally retained.
+- [ ] Rename compatibility modules to describe their purpose consistently, including `compatibility/py-progression.lua` and `compatibility/retire-legacy-research.lua`, and update imports.
+- [ ] Rename the graphics directory `graphics/icon/` to `graphics/icons/` and update all references.
+- [ ] Review private graphics filenames for spelling and descriptive accuracy, including `refrigerater.png`, `hr-refrigerater.png`, `hr-refrigerater-shadow.png` and the `large-chest-*` assets. Correct filenames only with all references updated; do not rename prototype IDs or public-facing identifiers.
+- [ ] Retain Factorio-compatible filenames such as `changelog.txt` and `LICENSE.txt`.
+- [ ] Update README, TODO, handoff documents and developer instructions to describe the resulting structure in concise, human-oriented language.
+
+**Completion:** internal filenames and paths are consistent; all references resolve; Factorio-persisted identifiers and compatibility-sensitive names remain unchanged.
+
+### Block 6 — Full structural and behavioural verification
+
+- [ ] Search the entire repository for every old and new path, module name and fixture name. Confirm there are no stale imports, workflow paths, documentation links or release-script exclusions.
+- [ ] Validate Factorio stage loading and module availability, including shared modules loaded from both data stage and runtime.
+- [ ] Run the complete existing regression matrix: base game, Space Age, standalone PyIndustry, Full Py, PyHardMode and all supported AAI configurations, plus historical save-upgrade/reload fixtures.
+- [ ] Run prototype audits, test-result validation, release archive checks and any relevant static checks after the final move/rename.
+- [ ] Compare the final release archive contents with the pre-reorganisation baseline. Confirm no test fixture or unintended developer-only file is included and all required runtime assets/files remain present.
+- [ ] Verify all existing Factorio prototype IDs, item/recipe/technology IDs, setting names, migration behaviour and saved-state semantics are unchanged.
+- [ ] Confirm no runtime performance regression has been introduced. Structural moves alone must not add tick handlers, scans, lookups or work.
+- [ ] Update the repository documentation and this TODO with exact test configurations, commands, CI runs, commit and any remaining limitations.
+
+**Completion:** the complete test matrix passes; release contents are correct; no behaviour, save compatibility, identifiers, test coverage or runtime performance has regressed.
+
+### Runtime decomposition review — assess, do not pre-emptively rewrite
+
+- [ ] After the structural work, review `control.lua` and `script/executor.lua` for cohesive responsibilities that genuinely warrant extraction. The executor currently combines inventory processing, rate history, platform ranges, inserters/loaders, warehouse power and probes; control.lua combines event handling, tracking, migrations and lifecycle setup.
+- [ ] Identify concrete coupling, ownership and testability problems before proposing module boundaries. Keep `script/scheduler.lua` cohesive unless evidence shows a specific problem.
+- [ ] Do not split these files as part of the directory moves merely because they are large. Any runtime decomposition must be a separately reviewed change with unchanged behaviour and focused regression coverage.
+
+**Overall acceptance criteria**
+- [ ] All six blocks are complete and verified.
+- [ ] Every directory has a clear responsibility and Factorio entry points remain where the game expects them.
+- [ ] No test fixture is included in the release ZIP.
+- [ ] All existing tests and assertions are retained and pass.
+- [ ] No prototype IDs, setting IDs, recipe/technology IDs, save migrations or gameplay mechanics have changed.
+- [ ] Documentation, workflows, test configuration and release packaging agree with the new structure.
+- [ ] No runtime performance regression is introduced.
+
+**Sequencing rule:** do not begin the remaining repository-audit work below or the Transport Drones implementation plan until this Priority 0 reorganisation is complete. The Transport Drones research already completed may be retained; its first implementation block is deferred until this gate passes.
+
 ## Release 1.3.0 — complete refrigerated storage coverage
 
 Player testing on an established PyHardMode save found missing equipment after Refrigeration Mk1 research.
@@ -140,7 +256,8 @@ Use generated test worlds and known release sources, not the maintainer's person
 
 - [x] Remove the automatic release workflows. Build and publish releases manually as described in the README.
 
-- [ ] Confirm that the manual 1.3.1 upload and the corresponding GitHub release match the repository version and release ZIP.
+- [ ] **Confirm the 1.3.1 publication record.** The Mod Portal reports 1.3.1, while the GitHub Releases list observed during the audit stopped at v1.3.0. Verify the 1.3.1 GitHub release/tag, Mod Portal upload, repository metadata and release ZIP all refer to the same version and archive SHA-256.
+- [ ] **Make release packaging enforce committed, tested source.** `scripts/release.py` currently reads tracked paths from the working directory after obtaining their names from the Git index. Refuse dirty tracked, staged or untracked changes; require the intended release ref; package the committed tree (or prove the working tree exactly matches it); and print the source commit SHA alongside the archive SHA-256. Verify the exact source commit passed the required CI checks before publishing.
 
 ### Block 2 — Audit CI and test-harness integrity
 
@@ -148,11 +265,17 @@ Use generated test worlds and known release sources, not the maintainer's person
 - [x] **Check that tests prove runtime behaviour.** The three standard configurations must report at least 30/4/4 completed tests, no failures, skips, TODOs or describe errors. Native Py and AAI cases require their actual configuration and completion markers. An intentional skipped test returned success from the pinned CLI but failed the new required report validator; the skip was removed.
 - [x] **Close material harness gaps.** Test the validator's negative cases, require fresh results, and retain the existing runtime, migration and deterministic workload assertions. No gameplay changes.
 - [ ] **Make all CI checks mandatory in the main ruleset.** The ruleset currently requires only the core regression job; Full Py, PyHardMode and all six AAI checks must also pass before merging. Administrative access is needed to change the ruleset; until then, verify every check before merging.
+- [ ] **Require the expected test set, not only minimum test counts.** `scripts/check_test_results.py` accepts any suite with at least its configured minimum number of passing tests. Maintain an explicit expected test-path manifest per configuration and fail if a test disappears, is unexpectedly added, or is reported under a different path without an intentional manifest update.
+- [ ] **Ignore every generated Factorio Test data directory.** `.gitignore` currently omits `factorio-test-no-space-age-data-dir/` and `factorio-test-pyindustry-data-dir/`; add them alongside the existing Space Age, Py and PyHardMode test-data exclusions.
 
 ### Block 3 — Audit preservation runtime and scheduler
 
 - [ ] **Trace the complete item/stack lifecycle.** Review registration, observation, signature changes and removal for ordinary and logistic inventories, inserter-held stacks, AAI loader lines, cargo wagons and allocated Space Age platform slots. Include player, robot, train, script and other supported transfer paths, plus build/mine/rotate/upgrade, force changes and save/load.
-- [ ] **Verify scheduler invariants.** Audit queue construction/rebuild, chunk accounting, slot budgets, accelerated game speed, probe pacing, adaptive intervals, count-neutral replacement handling and `SKIP_DRIFT`. Confirm that work remains bounded and that no entity or inventory class can be starved or receive recovery for an unobserved interval.
+- [ ] **Verify scheduler invariants.** Audit queue construction/rebuild, chunk accounting, slot budgets, accelerated game speed, probe pacing, adaptive intervals, count-neutral replacement handling and `SKIP_DRIFT`. Confirm that work remains bounded and that no entity or inventory class can be starved or receive recovery for an unobserved interval. Check initial-arrival staggering at accelerated game speeds as well; its current calculation uses the base slot budget while the ongoing scheduler budget is speed-adjusted.
+- [ ] **Bound Space Age platform processing.** A platform currently uses one scheduler entry for all freezing-bay ranges. The ordinary container path is split at `MAX_ENTRY_SLOTS` (50), but the platform path walks every allocated freezing range in one visit; the existing mixed-bay test already exercises 70 slots in one entry. Introduce bounded platform chunks or an equivalent incremental range cursor so a large platform cannot create an unbounded single-visit scan. Preserve deterministic bay allocation, shared slot baselines, fairness and the global work budget. Add generated tests for workloads above 50 slots, multiple platforms and mixed bay qualities.
+- [ ] **Include hub inventory geometry in platform layout invalidation.** The current platform signature records connected bay identity, name, quality and capacity, but not the hub's native inventory size or effective inventory size. Establish whether a hub capacity/quality/prototype change can shift bonus-slot ranges without changing the bay signature; include the relevant geometry in the signature and reset slot baselines whenever the actual slot mapping changes. Add a regression for every supported change path, or document why such a runtime change cannot occur.
+- [ ] **Validate active inserter preservation under real transfers.** The current held-stack regression manually places an item in an inserter hand and leaves it there; it does not exercise a continuously operating inserter. Build a generated active transfer line with spoilable items, measure actual spoil-tick recovery at representative tiers/settings, and decide whether polling provides meaningful preservation in normal operation. Document any short-transit limitation. Do not add per-tick scans unless measurements demonstrate they are necessary.
+- [ ] **Refresh the scheduler entry schema comments.** The entry documentation still lists the retired `full_freeze` field and omits the current `loader` kind and loader-specific state. Update it to match the actual saved entry shape and current runtime kinds.
 - [ ] **Fix only reproducible defects.** Add the smallest regression that demonstrates each confirmed root cause; do not replace the scheduler architecture without evidence that the current design cannot meet its invariants.
 
 **Completion:** every supported storage/transport path has a documented observation and invalidation path, with regression coverage for any identified edge case.
@@ -161,6 +284,7 @@ Use generated test worlds and known release sources, not the maintainer's person
 
 - [ ] **Trace thermal charge and spoilage recovery.** Verify cold accumulation, warming, temperature-to-spoilage interpolation, energy-buffer behaviour, sampling and chunk consumption across the full operating range.
 - [ ] **Verify power and lifecycle transitions.** Test power loss/restoration, insufficient power, entity removal/replacement, configuration changes, save/load and upgrades. Confirm no recovery is credited across an observed outage, no charge is lost or duplicated, and all chunks use the same building thermal state.
+- [ ] **Measure thermal sampling independently of inventory work.** `executor.check_warehouse_power()` visits every indexed powered warehouse on every game tick outside the inventory slot budget. Benchmark 40, 200 and 1,000 powered freezers at game speeds 1, 2, 4 and 8; report thermal-pass cost separately from inventory scheduling, plus scaling and total per-tick overhead. Determine whether thermal sampling needs pacing or another bound before changing it; do not optimise on speculation.
 - [ ] **Check power reporting against actual demand.** Confirm the visible electrical demand and measured energy use agree for the freezer and its supporting entities in the relevant operating states.
 
 **Completion:** thermal and energy invariants are covered by generated-world runtime tests, including complete charge, discharge and restoration cycles.
@@ -170,6 +294,8 @@ Use generated test worlds and known release sources, not the maintainer's person
 - [ ] **Reconcile the supported compatibility matrix.** Audit final loaded prototypes, recipes, technology prerequisites, capacities and optional-mod behaviour for base Factorio, Space Age, standalone PyIndustry, Full Py, PyHardMode and the six AAI configurations. Identify any other compatibility still claimed by the mod (including Tiberium or Cold Chain Rework, if retained) and either test it or correct the support claim.
 - [ ] **Verify progression and force state.** Check both research orders, late ordinary-equipment unlocks, recipe/technology resets, force creation/merge/reset, optional dependency absence and graphics-only modes. Confirm no refrigerated variant is craftable before both required gates are met.
 - [ ] **Audit historical save support.** Test migrations from the actual release sources the mod claims to support. The current fixtures do not directly cover releases earlier than 1.0.2; establish the supported upgrade boundary and add generated upgrade/reload fixtures where needed. Do not use a personal save.
+- [ ] **Exercise the shipped prototype-rename migrations with original IDs.** Generate upgrade fixtures containing the actual pre-rename entity/item/recipe/technology names mapped by `migrations/coldchainrework-to-fridge.json` and `migrations/preservation-inserter-rename.json`. Also test the pre-0.3.0 Space Age research restoration in `migrations/_pending.lua`. Upgrade and reload each save, then assert entity identity, inventories, recipes, technologies and research access. The existing 1.0.2/1.1.0/1.2.0 fixtures do not by themselves prove these distinct migration mappings.
+- [ ] **Validate declared minimum dependency versions.** `info.json` declares `base >= 2.1.2`, while CI is pinned to Factorio 2.1.25. Test the declared minimum where the runner permits it, or raise the minimum to the oldest version actually supported and tested. Add a dedicated Factorio-Tiberium configuration for the optional fuel-cell recipe substitution, or narrow/remove that compatibility claim. Keep the AAI 0.3.0 minimum explicit and verify the pinned test package matches it.
 
 **Completion:** every advertised configuration and supported upgrade path has a clear test result; unsupported combinations are not implied to be supported.
 
@@ -199,3 +325,152 @@ Use generated test worlds and known release sources, not the maintainer's person
 ## Preservation eligibility
 
 - [x] **Exclude Pyanodons nuclear materials from preservation.** Items in the `py-nuclear` subgroup are not slowed or frozen by refrigerators, inserters, wagons, warehouses, loaders or platform storage. Eligibility is cached from loaded item prototypes. The regression test discovers all spoilable items in the subgroup (21 in the current tested Py data) rather than relying only on a fixed list. Existing stacks whose spoil ticks were already extended before upgrading retain their current deadlines; the original deadlines cannot be reconstructed reliably.
+
+
+## Optional compatibility — Transport Drones (Continuous) refrigerated item depots
+
+**Status:** Planned; implementation is blocked until Priority 0 — Repository structural reorganisation above is complete. Detailed handoff and technical source notes: [docs/transport-drones-continued-compatibility.md](docs/transport-drones-continued-compatibility.md).
+
+**Objective:** Add refrigerated variants of the Transport Drones (Continuous) supply depot and request depot for item cargo, using pyColdChainLogistics' existing Mk1/Mk2/Mk3 preservation rates (5x/10x/20x).
+
+**Agreed scope and constraints**
+- Support only the item supply depot and item request depot initially.
+- Keep Transport Drones responsible for depot construction/lifecycle, road networks, dispatch, reservations, delivery, blueprints and circuits.
+- Keep pyColdChainLogistics responsible for refrigeration and spoilage preservation.
+- Reuse the existing pyColdChain scheduler/executor. No second scheduler, continuous map scan or additional per-tick inventory-processing loop.
+- Refrigerate only the supply depot's front cargo chest and the request depot's hidden stock chest.
+- Do not refrigerate request declaration chests, drone chests, depot machines, fuel, fluids, other depot families or cargo while carried by a drone.
+- Do not modify, fork, vendor or patch Transport Drones. Do not test against the user's personal save.
+- Initial source baseline: Transport Drones (Continuous) 2.1.14, mod ID Transport_Drones_Continued_Fixed. The supplied archive SHA-256 and exact source findings are recorded in the handoff document.
+- The integration currently depends on a proof that Transport Drones' external family-library registration can safely reuse its existing supply/request family modules and extend the required internal shared name maps. This is a blocking feasibility check, not an established stable public API.
+- Cooling-unit costs and exact names/order remain open until prototype capacities and recipes have been audited.
+
+### Block 0 — Research baseline (complete)
+
+- [x] Inspect the supplied Transport Drones 2.1.14 source archive and record mod ID, version, Factorio requirement and SHA-256.
+- [x] Identify the supply depot's machine/front-chest pairing and actual cargo inventory.
+- [x] Identify the request depot's item entity, hidden stock chest, declaration chest and drone chest.
+- [x] Trace Transport Drones' spoilage handoff between supply inventory, drone delivery data and request inventory.
+- [x] Inspect the external depot-family extension seam and the existing pyColdChain prototype, tracking and scheduler integration points.
+- [x] Record scope, decisions, constraints and chat-resume procedure in docs/transport-drones-continued-compatibility.md.
+
+### Block 1 — Prove the integration seam (blocking; after Priority 0)
+
+- [ ] Confirm optional dependency and mod load ordering when Transport Drones is installed; ensure pyColdChain data-final-fixes runs after its depot prototypes.
+- [ ] Confirm how pyColdChain declares the transport_drones_add_<entity-name> startup string settings and the exact module-path format expected by Transport Drones' family registry.
+- [ ] Build a minimal supply adapter that loads the existing Transport Drones supply family library from its mod namespace. Prove cross-mod require() and module-cache behaviour in Factorio, not just plain Lua.
+- [ ] Build a minimal request adapter that loads the existing request family library in the same way.
+- [ ] Prove each adapter can access and extend the same Transport Drones shared tables used by its family code.
+- [ ] Verify the required supply mappings: machine-to-front-chest names, front-chest-to-machine ownership, quality level for each front chest name, and companion-family identification.
+- [ ] Verify the required request mappings: request-entity-to-declaration/stock chest names and companion-family identification.
+- [ ] Verify every new entity name is registered before build/revive events, and the existing libraries receive their injected runtime dependencies.
+- [ ] Build a temporary generated-world proof of concept for one supply and one request variant. Verify creation, road attachment, first update, removal and save/load.
+- [ ] Verify both supply build orders, including chest-first blueprint ghost revival.
+- [ ] Define and test an explicit supported-version policy. Do not silently use private module paths with untested Transport Drones versions.
+- [ ] If existing-family reuse cannot be proven reliable, stop. Do not duplicate the family implementation; reassess an upstream extension request or abandon the feature.
+
+**Completion gate:** both existing family libraries successfully manage new entity names in a headless Factorio test, including their companion entities and save/load lifecycle. No prototype-matrix implementation before this gate passes.
+
+### Block 2 — Design and generate depot prototypes
+
+- [ ] Define collision-free names for each refrigerated supply machine/item/front chest and request item/entity/stock chest.
+- [ ] Add a dedicated Transport Drones prototype generator. Do not force these runtime cargo chests through the generic thermal generator, which expects ordinary equipment items and recipes.
+- [ ] Generate supply depot variants as coordinated machine/item/recipe prototypes plus tier- and quality-specific front cargo chest prototypes.
+- [ ] Generate request depot variants from request-depot-item, with corresponding item/recipe/entity and tier- and quality-specific stock chest prototypes.
+- [ ] Reuse the existing request declaration chest and drone chest; do not create refrigerated variants of them.
+- [ ] Preserve native entity properties: collision/selection, health, direction, graphics, corpse offsets, fuel handling, crafting categories, circuits, wires, filters, mining results and blueprint behaviour.
+- [ ] Preserve all Transport Drones quality levels. Supply front-chest prototype names encode quality; request stock chest selection is based on request entity quality.
+- [ ] Derive inventory capacities from Transport Drones' loaded prototypes/settings, not hardcoded assumptions.
+- [ ] Ensure mining and replacement return the correct refrigerated item and never strand cargo between the supply machine and front chest.
+- [ ] Ensure no Transport Drones-specific prototypes or settings are generated when Transport Drones is absent.
+- [ ] Audit prototype uniqueness, item place results, recipe results, entity ownership maps and hidden companion relationships.
+
+**Completion:** prototype assertions pass with and without Transport Drones, at every supported quality level, with original Transport Drones prototypes unchanged.
+
+### Block 3 — Implement the depot-family adapters
+
+- [ ] Add a narrowly scoped supply adapter and request adapter under compatibility/transport-drones/.
+- [ ] Each adapter returns the existing Transport Drones family library; do not reimplement new, update, on_removed, dispatch or road-network behaviour.
+- [ ] Extend only the required Transport Drones shared maps for the refrigerated names.
+- [ ] Add the required startup settings for each new depot entity name. Include supply machine variants and every supply front-chest quality name, plus each request depot entity variant.
+- [ ] Verify the settings point to the correct adapter and are loaded before the family registry consumes them.
+- [ ] Verify the existing Transport Drones library is fully initialised with its normal runtime dependencies after registration.
+- [ ] Add explicit compatibility/version guards for any private module or shared-table dependency.
+- [ ] Confirm the integration is inert when the optional mod is absent.
+
+**Completion:** Transport Drones owns the complete lifecycle of all refrigerated variants, including blueprint revival and companion creation.
+
+### Block 4 — Register only cargo inventories with pyColdChain
+
+- [ ] Add supply front cargo chest names and request stock chest names to pyColdChain's TRACKED map as ordinary container inventories with the correct fixed Mk tier rate.
+- [ ] Resolve entity-name-to-tier mappings once; do not look up prototypes or rates per slot/per tick.
+- [ ] Add targeted one-shot discovery after the original depot build event because Transport Drones creates the cargo companions through surface.create_entity() without normal build events.
+- [ ] Prove the deferred discovery works regardless of mod event-handler ordering. Search only the exact depot position and expected cargo prototype names.
+- [ ] Use the existing initial/configuration entity scan to discover already-placed refrigerated cargo chests after load.
+- [ ] Reuse existing cached inventory handles, slot budgets, adaptive intervals, spoilage signatures and invalid-entity cleanup.
+- [ ] Ensure each cargo inventory is tracked once and stale entries disappear after depot removal/replacement.
+- [ ] Do not track the supply/request machine, declaration chest, drone chest, fuel inventory, fluid inventory or in-transit cargo.
+- [ ] Do not add another scheduler, a per-tier queue, a recurring map scan or an unbounded event-triggered inventory walk.
+
+**Completion:** only the two cargo inventory types are tracked; every built or loaded refrigerated depot is discovered exactly once and processed by the existing bounded scheduler.
+
+### Block 5 — Recipes, research, balance and presentation
+
+- [ ] Reuse existing Refrigeration Mk1/Mk2/Mk3 technologies and cooling-unit progression.
+- [ ] Mk1 upgrades the ordinary depot; Mk2 upgrades Mk1; Mk3 upgrades Mk2. Later tiers must not consume another ordinary depot.
+- [ ] Preserve both unlock conditions: the native Transport Drones depot recipe must be available and the relevant pyColdChain refrigeration tier must be researched.
+- [ ] Review cooling-unit quantities against actual Transport Drones cargo capacity and existing chest/warehouse costs. Do not assume the ordinary steel-chest cost is automatically balanced for a much larger depot.
+- [ ] Confirm ingredients and technology gates in supported base, Space Age and Pyanodons configurations where Transport Drones itself is compatible.
+- [ ] Reuse existing tier icons/tints where practical; preserve the depot's multi-entity artwork.
+- [ ] Add English item/entity/recipe/technology names and descriptions, then reconcile all shipped locales.
+- [ ] State clearly that refrigeration applies to depot storage, not drone transit.
+
+**Completion:** both research orders work, ingredients are available at the intended stage, and player-facing descriptions accurately describe the feature.
+
+### Block 6 — Automated integration and regression tests
+
+- [ ] Add a dedicated generated-world Factorio Test configuration pinned to the supported Transport Drones release. Keep existing standard configurations independent of Transport Drones.
+- [ ] Assert no extra prototypes/settings are generated when Transport Drones is absent.
+- [ ] Assert unique names, correct supply machine/front-chest pairing, request stock/declaration mapping, recipe results, mining results and all quality capacities.
+- [ ] Test player, robot and script builds.
+- [ ] Test supply machine-first and chest-first/blueprint ghost revival.
+- [ ] Test request depot creation and exactly one expected drone, declaration and stock companion.
+- [ ] Test road attachment, depot registration, dispatch, collection and delivery.
+- [ ] Test Mk1/Mk2/Mk3 spoilage preservation at 5x/10x/20x; ordinary depots must remain unchanged.
+- [ ] Test freshness/spoilage handoff through drone transit; confirm transit itself receives no preservation.
+- [ ] Test normal, uncommon, rare, epic and legendary quality.
+- [ ] Test tier upgrade/downgrade, inventory conservation and spoilage deadline conservation.
+- [ ] Test mining, death, robot mining, replacement, rotation, flipping, circuits, wires, filters, request declarations and blueprints.
+- [ ] Test save/load, configuration change and supported version upgrade behaviour.
+- [ ] Test failed or missing companion creation without silent item loss or a permanently inert depot.
+- [ ] Require complete test reports: no skips, TODOs, missing completion markers or silently incomplete configurations.
+
+**Completion:** the dedicated integration suite and all existing regression configurations pass on the exact candidate commit.
+
+### Block 7 — Performance validation
+
+- [ ] Establish a baseline with Transport Drones alone, ordinary depots and the same generated workload.
+- [ ] Measure refrigerated supply and request depots at all tiers and representative inventory sizes.
+- [ ] Include a larger stress workload and mixed depot tiers.
+- [ ] Record cargo inventory count/slots, tracked entry count, scheduler work units, maximum refresh delay, queue size, memory and profiler timings.
+- [ ] Verify each cargo chest is registered once and stays within the existing scheduler slot budget.
+- [ ] Verify ordinary Transport Drones depots add zero preservation work.
+- [ ] Verify there are no additional per-tick map scans, duplicate inventory handles, per-slot prototype lookups or work multiplied by tier count.
+- [ ] Compare equivalent workloads; do not use hardware-specific absolute timing as a CI pass/fail threshold.
+- [ ] Keep synthetic scheduler benchmarks distinct from whole-factory UPS measurements.
+
+**Completion:** work remains bounded and no material regression is observed relative to equivalent existing scheduler workloads.
+
+### Block 8 — Documentation, release and handoff
+
+- [ ] Update README, changelog, in-game text, locales and Mod Portal information.
+- [ ] Document tested Transport Drones versions and unsupported-version behaviour.
+- [ ] Document the storage-only preservation scope and normal spoilage during drone transit.
+- [ ] Verify the candidate ZIP contains required compatibility files but no test fixtures or upstream Transport Drones source.
+- [ ] Run the full existing CI matrix and dedicated integration tests against the exact release commit.
+- [ ] Open a normal pull request. Do not merge or publish without the user's approval.
+- [ ] Update this handoff document and the TODO status with exact commits, PR, CI runs, evidence and the next task.
+
+**Completion:** the tested release, repository documentation, in-game text and Mod Portal listing agree.
+
+**Next action:** start Block 1, task 1. No implementation is authorised by this plan alone.
