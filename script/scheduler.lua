@@ -44,15 +44,13 @@ local scheduler = {}
 
 ---- Keys ----
 --
--- Three key namespaces, disjoint by construction: container chunks are the
--- bare unit_number (chunk 0) or "N#k"; platform entries are "surface:<name>".
--- Surface names are user input, so nothing may ever be appended AFTER them -
--- a suffix scheme would let one surface's name forge another's key. (Probes
--- have no keys at all; they live in a ring indexed by unit_number or raw
--- surface name, two spaces a number and a string can never confuse.)
+-- A platform's original key remains chunk zero for old saves and probes.
+-- Extra chunks prefix the chunk number so arbitrary surface names cannot
+-- collide with each other or with entity keys.
 
-function scheduler.platform_key(surface_name)
-    return "surface:" .. surface_name
+function scheduler.platform_key(surface_name, chunk)
+    if not chunk or chunk == 0 then return "surface:" .. surface_name end
+    return "surface-chunk:" .. chunk .. ":" .. surface_name
 end
 
 --- Key for one slot range of an entity. Chunk 0 keeps the bare unit_number, so
@@ -328,41 +326,28 @@ function scheduler.queue_add(entry)
     schedule_at(entry, now, config.PERIOD_MIN + stagger)
 end
 
---- Follow a surface rename: platform entries are keyed by surface name.
--- Without this, building a bay after a rename grew a SECOND entry for the
--- same hub - each counting part of the capacity, both walking from slot 1,
--- the front slots preserved twice and the back ones left to rot.
+--- Follow a surface rename while preserving each chunk's timing.
 function scheduler.rename_surface(old_name, new_name)
-    local old_key = scheduler.platform_key(old_name)
-    local position = storage.index[old_key]
-    if not position then return end
-    local entry = storage.queue[position]
-    local new_key = scheduler.platform_key(new_name)
+    if not scheduler.entry_for(scheduler.platform_key(old_name)) then return end
 
-    local clash = storage.index[new_key]
-    if clash then
-        -- Pathological: some earlier holder of this name left an entry
-        -- behind. The renamed entry is the one whose timeline - last,
-        -- deadline, primed - is current, so IT survives: absorb the stale
-        -- holder's bays (contents_of prunes any dead ones) and drop it.
-        local holder = storage.queue[clash]
-        for _, bay in pairs(holder.bays) do
-            entry.bays[#entry.bays + 1] = bay
-        end
-        scheduler.queue_remove(new_key)
+    local chunk = 0
+    while scheduler.entry_for(scheduler.platform_key(new_name, chunk)) do
+        scheduler.queue_remove(scheduler.platform_key(new_name, chunk))
+        chunk = chunk + 1
     end
 
-    -- Re-read the position: the removal above may have swapped the queue.
-    storage.index[new_key] = storage.index[old_key]
-    storage.index[old_key] = nil
-    entry.key = new_key
-    entry.surface = new_name
-    -- Heap pairs still carry the old key; they will surface as stale and be
-    -- discarded, so give the entry a fresh pair under its new name.
-    heap_push(entry.due, new_key)
-    if clash then
-        -- Absorbed bays change the capacity; re-walk promptly.
-        scheduler.expedite(entry, game.tick)
+    chunk = 0
+    while true do
+        local old_key = scheduler.platform_key(old_name, chunk)
+        local position = storage.index[old_key]
+        if not position then break end
+        local entry = storage.queue[position]
+        local new_key = scheduler.platform_key(new_name, chunk)
+        storage.index[new_key], storage.index[old_key] = position, nil
+        entry.key, entry.surface = new_key, new_name
+        -- The old heap pair is now stale.
+        heap_push(entry.due, new_key)
+        chunk = chunk + 1
     end
 end
 

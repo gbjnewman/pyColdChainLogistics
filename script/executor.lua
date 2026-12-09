@@ -443,102 +443,109 @@ local function bay_capacity(bay)
     return bonus
 end
 
---- Allocate deterministic hub inventory ranges to connected cargo bays.
---
--- Factorio exposes one shared hub inventory, not separate bay inventories or
--- per-slot bay ownership. The mod therefore defines an allocation policy:
--- connected bays are ordered by unit_number (creation order), then each bay's
--- quality-adjusted capacity receives a contiguous block after the hub's native
--- inventory. Ordinary bays advance the cursor but are not preserved; freezing
--- bays contribute ranges to the walk. This keeps their ranges separate when
--- ordinary bays sit between them.
---
--- @return array ranges, number of slots to walk, string bay-layout signature
-local function platform_ranges(hub, inventory_size, connected_bays)
-    local quality = hub.quality
+--- Rebuild bounded scheduler entries from the hub's actual cargo-bay layout.
+-- Factorio exposes one shared inventory. Allocate the quality-adjusted bay
+-- bonuses in unit-number order, after the hub's native slots. Ordinary bays
+-- advance the cursor without creating work.
+function executor.refresh_platform(hub, tick, excluded_bay)
+    if not (hub and hub.valid and hub.type == "space-platform-hub") then return end
+
+    local name = hub.surface.name
+    local inv = hub.get_inventory(defines.inventory.hub_main)
+    local inventory_size = inv and #inv or 0
     local base_size = hub.prototype.get_inventory_size(
-        defines.inventory.hub_main, quality and quality.name or "normal")
-    if not base_size then return {}, 0, "" end
-
-    local ranges = {}
-    local work = 0
+        defines.inventory.hub_main, hub.quality.name) or 0
+    local connected_bays = hub.get_cargo_bays()
+    local bays, freezing_bays, ranges = {}, {}, {}
+    local signature = {hub.unit_number, base_size, inventory_size}
     local cursor = base_size + 1
-    local signature = {}
-    local bays = connected_bays or hub.get_cargo_bays()
-    if not connected_bays then
-        table.sort(bays, function(a, b) return a.unit_number < b.unit_number end)
-    end
+    table.sort(connected_bays, function(a, b) return a.unit_number < b.unit_number end)
 
-    for _, bay in ipairs(bays) do
-        if bay.valid and bay.cargo_bay_connection_owner == hub then
-            local bay_quality = bay.quality
-            local quality_name = bay_quality and bay_quality.name or "normal"
+    for _, bay in ipairs(connected_bays) do
+        if bay ~= excluded_bay and bay.valid and bay.cargo_bay_connection_owner == hub then
             local capacity = bay_capacity(bay)
-
+            bays[#bays + 1] = bay
             signature[#signature + 1] = table.concat({
-                bay.unit_number, bay.name, quality_name, capacity,
+                bay.unit_number, bay.name, bay.quality.name, capacity,
             }, ":")
-
-            if capacity > 0 then
-                local from = cursor
-                local to = cursor + capacity - 1
-                if inventory_size and from <= inventory_size then
-                    if to > inventory_size then to = inventory_size end
-                    if PRESERVATION_BAYS[bay.name] then
-                        ranges[#ranges + 1] = { from = from, to = to }
-                        work = work + to - from + 1
-                    end
+            if PRESERVATION_BAYS[bay.name] then
+                freezing_bays[#freezing_bays + 1] = bay
+                local last = math.min(inventory_size, cursor + capacity - 1)
+                for first = cursor, last, config.MAX_ENTRY_SLOTS do
+                    ranges[#ranges + 1] = {
+                        from = first, to = math.min(last, first + config.MAX_ENTRY_SLOTS - 1),
+                    }
                 end
-                cursor = cursor + capacity
             end
+            cursor = cursor + capacity
         end
     end
 
-    return ranges, work, table.concat(signature, "|")
+    local layout = table.concat(signature, "|")
+    for i, range in ipairs(ranges) do
+        local key = scheduler.platform_key(name, i - 1)
+        local entry = scheduler.entry_for(key)
+        local work = range.to - range.from + 1
+        if entry then
+            if entry.bay_signature ~= layout or entry.from ~= range.from or entry.to ~= range.to then
+                entry.slot_state, entry.slot_state_ready = {}, false
+                entry.last, entry.deadline, entry.count = tick, nil, nil
+                entry.primed = false
+                executor.forget(key)
+                scheduler.set_work(entry, work)
+                scheduler.expedite(entry, tick)
+            end
+        else
+            entry = {key = key, kind = "platform", rate_key = "platform", surface = name,
+                work = work, slot_state = {}, slot_state_ready = false}
+            scheduler.queue_add(entry)
+        end
+        entry.entity, entry.hub_size = hub, inventory_size
+        entry.from, entry.to = range.from, range.to
+        entry.bays, entry.connected_bays, entry.bay_signature = freezing_bays, bays, layout
+    end
+
+    local chunk = #ranges
+    while true do
+        local key = scheduler.platform_key(name, chunk)
+        if not scheduler.entry_for(key) then break end
+        executor.forget(key)
+        scheduler.queue_remove(key)
+        chunk = chunk + 1
+    end
+    if #ranges == 0 then
+        executor.probe_remove(name)
+    elseif config.probes_on then
+        executor.probe_add {surface = name}
+    end
 end
 
---- Estimate the platform entry's initial scheduler workload and layout.
-function executor.platform_work(hub, connected_bays)
-    local inv = hub.get_inventory(defines.inventory.hub_main)
-    if not inv then return 1, "" end
-    local _, work, signature = platform_ranges(hub, #inv, connected_bays)
-    return work > 0 and work or 1, signature
+local function platform_inventory(entry, tick)
+    local hub = entry.entity
+    if not (hub and hub.valid) then
+        local surface = game.surfaces[entry.surface]
+        hub = surface and surface.platform and surface.platform.hub
+        if not (hub and hub.valid) then
+            executor.forget(entry.key)
+            scheduler.queue_remove(entry.key)
+            return nil
+        end
+    end
+
+    local inv = hub == entry.entity and inv_for(entry.key, hub, defines.inventory.hub_main)
+    -- A same-version save can still have one unbounded entry. Missing geometry
+    -- triggers the same rebuild as a resized inventory or a replacement hub.
+    if not inv or #inv ~= entry.hub_size then
+        executor.refresh_platform(hub, tick)
+        if scheduler.entry_for(entry.key) ~= entry then return nil end
+        inv = inv_for(entry.key, hub, defines.inventory.hub_main)
+    end
+    return inv
 end
 
---- Find what an entry preserves, and how much of it.
--- @return LuaInventory|nil, number|nil The inventory and its stack cap/ranges,
---   or nil if this entry has nothing to do right now
+--- Find an ordinary entry's inventory, or nil when it cannot preserve now.
 local function contents_of(entry)
     local kind = entry.kind
-
-    if kind == "platform" then
-        local bays = entry.bays
-        local hub = entry.entity
-        if not (hub and hub.valid) then
-            local surface = game.surfaces[entry.surface]
-            hub = surface and surface.platform and surface.platform.hub
-            entry.entity = hub
-            -- A replaced hub is a new entity: its predecessor's slot handles
-            -- can never be valid again.
-            executor.forget(entry.key)
-        end
-        if not hub then return nil end
-
-        for i = #bays, 1, -1 do
-            if not (bays[i] and bays[i].valid
-                and bays[i].cargo_bay_connection_owner == hub) then
-                bays[i] = bays[#bays]
-                bays[#bays] = nil
-            end
-        end
-        if #bays == 0 then return nil end
-
-        local inv = inv_for(entry.key, hub, defines.inventory.hub_main)
-        local ranges = platform_ranges(hub, #inv, entry.connected_bays)
-        if #ranges == 0 then return nil end
-        return inv, ranges
-    end
-
     if kind == "warehouse" and not entry.cold_state
         and entry.proxy.energy <= config.WAREHOUSE_ENERGY then
         return nil  -- unpowered: its contents spoil normally
@@ -549,36 +556,13 @@ end
 
 --- Is this entry still real? Cleans up after itself if not.
 local function alive(entry)
-    if entry.kind == "platform" then
-        local hub = entry.entity
-        if not (hub and hub.valid) then
-            local surface = game.surfaces[entry.surface]
-            hub = surface and surface.platform and surface.platform.hub
-            entry.entity = hub
-            executor.forget(entry.key)
-        end
-        if hub and hub.valid then
-            local bays = entry.bays or {}
-            entry.bays = bays
-            for i = #bays, 1, -1 do
-                local bay = bays[i]
-                if not (bay and bay.valid
-                    and bay.cargo_bay_connection_owner == hub) then
-                    bays[i] = bays[#bays]
-                    bays[#bays] = nil
-                end
-            end
-            if #bays > 0 then return true end
-        end
-    else
-        local entity = entry.entity
-        if entity and entity.valid then
-            if entry.kind ~= "warehouse" then return true end
-            local proxy = entry.proxy
-            if proxy and proxy.valid then return true end
-        elseif entry.proxy and entry.proxy.valid then
-            entry.proxy.destroy()
-        end
+    local entity = entry.entity
+    if entity and entity.valid then
+        if entry.kind ~= "warehouse" then return true end
+        local proxy = entry.proxy
+        if proxy and proxy.valid then return true end
+    elseif entry.proxy and entry.proxy.valid then
+        entry.proxy.destroy()
     end
     executor.forget(entry.key)
     scheduler.queue_remove(entry.key)
@@ -587,9 +571,14 @@ end
 
 --- Preserve one entry's contents. Returns the slots the visit actually cost.
 local function process(entry, tick)
-    if not alive(entry) then return 0 end
-
-    local inv, cap = contents_of(entry)
+    local inv, cap
+    if entry.kind == "platform" then
+        inv = platform_inventory(entry, tick)
+        if not inv then return 0 end
+    else
+        if not alive(entry) then return 0 end
+        inv, cap = contents_of(entry)
+    end
     if not inv then
         -- Nothing to preserve: an unpowered warehouse, a platform without a
         -- hub. Do not bank the elapsed time - a warehouse that lost power must
@@ -663,26 +652,9 @@ local function process(entry, tick)
         return 0
     end
 
-    local scanned, deadline
-    if entry.kind == "platform" then
-        scanned = 0
-        for _, range in ipairs(cap) do
-            local cost, range_deadline = walk(
-                inv, stacks_for(entry.key), range.from, range.to,
-                recover, tick, nil, slot_state, entry.slot_state_ready)
-            scanned = scanned + cost
-            if range_deadline and (not deadline or range_deadline < deadline) then
-                deadline = range_deadline
-            end
-        end
-        if scanned < 1 then scanned = 1 end
-    else
-        local to = entry.to or #inv
-        scanned, deadline = walk(inv, stacks_for(entry.key),
-                                 entry.from or 1, to,
-                                 recover, tick, cap,
-                                 slot_state, entry.slot_state_ready)
-    end
+    local scanned, deadline = walk(inv, stacks_for(entry.key),
+        entry.from or 1, entry.to or #inv, recover, tick, cap,
+        slot_state, entry.slot_state_ready)
     if slot_state then entry.slot_state_ready = true end
     scheduler.set_work(entry, scanned)
     entry.deadline = deadline
@@ -937,7 +909,8 @@ local function check_probe(probe, tick)
         -- summing only names eligible for preservation.
         local target = scheduler.entry_for(scheduler.platform_key(probe.surface))
         if not target then return false end
-        local inv = contents_of(target)
+        local hub = target.entity
+        local inv = hub and hub.valid and inv_for(target.key, hub, defines.inventory.hub_main)
         if inv then
             count = 0
             local contents = inv.get_contents()
@@ -950,8 +923,13 @@ local function check_probe(probe, tick)
             end
         end
         if count and probe.baseline and count > probe.baseline then
-            target.count = nil
-            scheduler.expedite(target, tick)
+            local chunk = 0
+            while target do
+                target.count = nil
+                scheduler.expedite(target, tick + chunk)
+                chunk = chunk + 1
+                target = scheduler.entry_for(scheduler.platform_key(probe.surface, chunk))
+            end
         end
     else
         local entity = probe.entity
