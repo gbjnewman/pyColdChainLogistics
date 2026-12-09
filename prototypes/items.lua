@@ -7,7 +7,7 @@ local items = {
   {
       type = "item",
       name = "refrigerater",
-      icon = "__pyColdChainLogistics__/graphics/icon/refrigerater.png",
+      icon = "__pyColdChainLogistics__/graphics/icons/refrigerator.png",
       icon_size = 64,
       subgroup = "storage",
       order = "a[items]-d[refrigerater]",
@@ -19,7 +19,7 @@ local items = {
   {
       type = "item",
       name = "preservation-warehouse",
-      icon = "__pyColdChainLogistics__/graphics/icon/large-chest.png",
+      icon = "__pyColdChainLogistics__/graphics/icons/preservation-warehouse.png",
       icon_size = 256,
       subgroup = "storage",
       order = "a[items]-e[preservation-warehouse]",
@@ -95,7 +95,7 @@ for _, fridge_type in pairs(logistic_fridge_types) do
       name = fridge_type.name,
       icons = {
           {
-              icon = "__pyColdChainLogistics__/graphics/icon/refrigerater.png",
+              icon = "__pyColdChainLogistics__/graphics/icons/refrigerator.png",
               icon_size = 64,
               tint = fridge_type.color
           }

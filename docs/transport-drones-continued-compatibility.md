@@ -4,7 +4,8 @@
 **Last updated:** 2026-12-09  
 **Repository:** gbjnewman/pyColdChainLogistics  
 **Planning branch:** docs/transport-drones-compatibility-plan  
-**Baseline:** main at 17ac6859b6fec7f2c0a0e40c717fd079ec95f566  
+**Planning snapshot:** main at 17ac6859b6fec7f2c0a0e40c717fd079ec95f566. See the [engineering baseline](baselines/00c8ea48.md) for the pre-reorganisation evidence.
+
 **Current pyColdChainLogistics version:** 1.3.1
 
 > This is the handoff source of truth for this feature. A new chat should read this file and the matching section in the tracked TODO before proposing work or asking the user for context. The repository structural reorganisation in Priority 0 of the TODO is a prerequisite; do not start the implementation blocks below until it is complete.
@@ -136,7 +137,7 @@ Current code already provides the refrigeration rates and runtime machinery:
 
 | File | Existing responsibility |
 |---|---|
-| script/thermal.lua | Tier definitions, rates and ordinary equipment descriptors. |
+| shared/thermal.lua | Tier definitions, rates and ordinary equipment descriptors. |
 | prototypes/thermal.lua | Generic refrigerated prototype generation. |
 | data-final-fixes.lua | Late prototype compatibility work. |
 | control.lua | Builds the TRACKED entity map, registers built entities and performs initial entity discovery. |
@@ -153,7 +154,7 @@ A discovery issue must be solved explicitly: Transport Drones creates the supply
 
 ## 5. Implementation worklist
 
-The authoritative checkboxes are in the Transport Drones section appended to TODO.txt. Work in this order.
+The authoritative checkboxes are in the Transport Drones section appended to TODO.md. Work in this order.
 
 ### Block 1 — Prove the integration seam (blocking)
 
@@ -298,7 +299,7 @@ Runtime coverage:
 A new chat continuing this feature should:
 
 1. Read this entire file.
-2. Read the Transport Drones compatibility section at the end of TODO.txt.
+2. Read the Transport Drones compatibility section at the end of TODO.md.
 3. Check the current repository main commit, feature branch, open PRs and CI status. Do not assume this document's branch is still active.
 4. Check the current CCL version and whether another change has altered shared/thermal.lua, prototypes/thermal.lua, control.lua, executor.lua, settings.lua or info.json.
 5. If the source archive is needed, verify the exact version and SHA-256 above. Do not ask the user to upload it again if it is already available in the current Project/conversation context.

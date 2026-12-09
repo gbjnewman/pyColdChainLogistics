@@ -19,8 +19,8 @@ local scheduler = require("script.scheduler")
 local executor = require("script.executor")
 local thermal = require("shared.thermal")
 local unlocks = require("script.thermal-unlocks")
-local cold = require("script.cold")
-local legacy = require("script.legacy")
+local cold = require("script.thermal-state")
+local legacy = require("script.legacy-recipe-access")
 
 local floor = math.floor
 

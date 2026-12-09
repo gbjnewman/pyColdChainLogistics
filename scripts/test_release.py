@@ -58,10 +58,10 @@ class ReleaseTests(unittest.TestCase):
     def test_required_thermal_files_and_locale_placeholders(self):
         folder = f"{self.name}_{self.version}/"
         required = {
-            "shared/thermal.lua", "script/cold.lua",
-            "script/thermal-unlocks.lua", "script/legacy.lua",
-            "prototypes/thermal.lua", "graphics/icon/cooling-unit.png",
-            *(f"graphics/icon/thermal-mk{i}.png" for i in range(1, 5)),
+            "shared/thermal.lua", "script/thermal-state.lua",
+            "script/thermal-unlocks.lua", "script/legacy-recipe-access.lua",
+            "prototypes/thermal.lua", "graphics/icons/cooling-unit.png",
+            *(f"graphics/icons/thermal-mk{i}.png" for i in range(1, 5)),
         }
         with zipfile.ZipFile(self.archive) as bundle:
             self.assertTrue({folder + name for name in required} <= set(bundle.namelist()))

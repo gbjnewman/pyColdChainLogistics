@@ -107,6 +107,18 @@ bin\x64\factorio.exe
 
 The junction points directly at the repository, so local testing reads the working tree without a separate copy or packaging step. If the repository is checked out elsewhere, change the second path in the `mklink` command.
 
+### Repository layout
+
+Factorio loads the root entry points. Ordinary prototypes live in
+`prototypes/`, with thermal tiers generated in the final data stage.
+`shared/` holds definitions used by both data and runtime. `script/` holds
+runtime logic and `compatibility/` holds integration and legacy adaptations.
+
+Test suites and helpers live in `tests/`, profiles and scenarios in
+`test-configs/`, and standalone fixture mods in `test-fixtures/`.
+The root `factorio-dev.code-workspace` opens the source and portable Factorio
+directories in the documented Windows layout.
+
 ### Automated regression tests
 
 The repository uses [Factorio Test](https://github.com/GlassBricks/FactorioTest) to run integration tests inside the actual Factorio engine. CI runs the suite with Space Age, with the base game alone, and with standalone PyIndustry (without PyAlienLife). The Space Age suite covers refrigerator and wagon preservation, stack insertion/replacement/removal, player fast-transfer events, count-probe detection of unannounced insertions, preservation-rate history, warehouse power transitions, existing-save timing migration, scheduler workload bounds, and platform cargo-bay allocation and layout changes. A diagnostic profiler run exercises 50 refrigerators and 10 powered warehouses; its timing is saved as `script-output/preservation-benchmark.txt` in the workflow artifact, not used as a hardware-dependent pass/fail threshold.
@@ -147,7 +159,7 @@ The project draws on code, fixes, compatibility work, and ideas from those devel
 ## Project files
 
 - [Changelog](changelog.txt) — version-by-version changes.
-- [TODO](TODO.txt) — outstanding work and decisions.
+- [TODO](TODO.md) — outstanding work and decisions.
 
 ## Mod Portal information
 

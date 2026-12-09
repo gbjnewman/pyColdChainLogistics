@@ -17,14 +17,14 @@ local settings = {
 local refrigerator = table.deepcopy(data.raw.container["steel-chest"])
 refrigerator.type = "container"
 refrigerator.name = "refrigerater"
-refrigerator.icon = "__pyColdChainLogistics__/graphics/icon/refrigerater.png"
+refrigerator.icon = "__pyColdChainLogistics__/graphics/icons/refrigerator.png"
 refrigerator.icon_size = 64
 refrigerator.minable.result = "refrigerater"
 refrigerator.order = "a[items]-c[refrigerater]"
 refrigerator.picture = {
   layers = {
       {
-          filename = "__pyColdChainLogistics__/graphics/hr-refrigerater.png",
+          filename = "__pyColdChainLogistics__/graphics/hr-refrigerator.png",
           priority = "extra-high",
           width = 66,
           height = 74,
@@ -32,7 +32,7 @@ refrigerator.picture = {
           scale = 0.5
       },
       {
-          filename = "__pyColdChainLogistics__/graphics/hr-refrigerater-shadow.png",
+          filename = "__pyColdChainLogistics__/graphics/hr-refrigerator-shadow.png",
           priority = "extra-high",
           width = 112,
           height = 46,
@@ -57,7 +57,7 @@ logistic_fridge.trash_inventory_size = fridge_type.trash_inventory_size
 logistic_fridge.minable.result = fridge_type.name
 logistic_fridge.icons = {
   {
-    icon = "__pyColdChainLogistics__/graphics/icon/refrigerater.png",
+    icon = "__pyColdChainLogistics__/graphics/icons/refrigerator.png",
     icon_size = 64,
     tint = fridge_type.color
   }
@@ -79,7 +79,7 @@ local warehouse_collision_box = {{-2.8, -2.8}, {2.8, 2.8}}
 -- Create hidden power entity for warehouse power consumption
 local power_proxy = table.deepcopy(data.raw["roboport"]["roboport"])
 power_proxy.name = "warehouse-power-proxy"
-power_proxy.icon = "__pyColdChainLogistics__/graphics/icon/large-chest.png"
+power_proxy.icon = "__pyColdChainLogistics__/graphics/icons/preservation-warehouse.png"
 power_proxy.icon_size = 256
 
 -- Configure power settings
@@ -160,7 +160,7 @@ warehouse.type = "container"
 
 -- Basic properties
 warehouse.flags = {"placeable-neutral", "placeable-player", "player-creation"}
-warehouse.icon = "__pyColdChainLogistics__/graphics/icon/large-chest.png"
+warehouse.icon = "__pyColdChainLogistics__/graphics/icons/preservation-warehouse.png"
 warehouse.icon_size = 256
 warehouse.minable = {mining_time = 6, result = "preservation-warehouse"}
 warehouse.inventory_size = settings.large_chest_capacity
@@ -170,7 +170,7 @@ warehouse.corpse = "big-remnants"
 warehouse.picture = {
   layers = {
       {
-          filename = "__pyColdChainLogistics__/graphics/large-chest-front.png",
+          filename = "__pyColdChainLogistics__/graphics/preservation-warehouse-front.png",
           priority = "extra-high",
           width = 1024,
           height = 1024,
@@ -178,7 +178,7 @@ warehouse.picture = {
           scale = 0.25
       },
       {
-          filename = "__pyColdChainLogistics__/graphics/large-chest-shadow.png",
+          filename = "__pyColdChainLogistics__/graphics/preservation-warehouse-shadow.png",
           priority = "extra-high",
           width = 1024,
           height = 600,

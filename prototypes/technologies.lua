@@ -50,7 +50,7 @@ local technologies = {
       type = "technology",
       name = "refrigerater",
       icons = {{
-          icon = "__pyColdChainLogistics__/graphics/icon/refrigerater.png",
+          icon = "__pyColdChainLogistics__/graphics/icons/refrigerator.png",
           icon_size = 64
       }},
       prerequisites = {"electric-engine", "processing-unit", "plastics"},
@@ -71,7 +71,7 @@ local technologies = {
   {
       type = "technology",
       name = "logistic-refrigerater",
-      icon = "__pyColdChainLogistics__/graphics/icon/refrigerater.png",
+      icon = "__pyColdChainLogistics__/graphics/icons/refrigerator.png",
       icon_size = 64,
       prerequisites = {"refrigerater", "logistic-system"},
       effects = {
@@ -90,7 +90,7 @@ local technologies = {
   {
       type = "technology",
       name = "preservation-warehouse-tech",
-      icon = "__pyColdChainLogistics__/graphics/icon/large-chest.png",
+      icon = "__pyColdChainLogistics__/graphics/icons/preservation-warehouse.png",
       icon_size = 256,
       prerequisites = {"logistic-refrigerater"},
       unit = {

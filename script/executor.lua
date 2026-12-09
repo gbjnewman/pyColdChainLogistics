@@ -281,7 +281,7 @@ local RATE_KEY_BY_KIND = {
     platform = "platform",
 }
 
-local cold = require("script.cold")
+local cold = require("script.thermal-state")
 local space_age = script.active_mods["space-age"] ~= nil
 
 local function rate_for(entry)

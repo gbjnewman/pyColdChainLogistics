@@ -13,7 +13,7 @@ Work on this repository must preserve the mod's existing gameplay, save compatib
 Before making changes:
 
 1. Read this file.
-2. Read the current tracked worklist (`TODO.txt` at present; Priority 0 includes renaming it to `TODO.md`).
+2. Read the tracked worklist (`TODO.md`).
 3. Read the relevant README, design/handoff documents and existing code.
 4. Inspect the current branch, working-tree status and recent changes.
 5. Identify the exact task the user has authorised.
