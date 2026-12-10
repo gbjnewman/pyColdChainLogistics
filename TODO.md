@@ -5,7 +5,6 @@ Outstanding work only. Completed work is recorded in Git history and the changel
 ## 1. Powered freezing and performance
 
 - [ ] **Check electrical reporting.** Compare visible demand with actual energy use by freezers and supporting entities when charging, fully cold, underpowered and recovering.
-- [ ] Review only uncovered thermal lifecycle cases: insufficient power, replacement/removal, configuration changes, upgrade/reload, shared charge across chunks and recovery across outages. Existing native charge/discharge/restoration tests already cover the ordinary cycles; do not rerun a separate general audit.
 - [ ] **Assess practical logistics and factory-scale performance.** Use generated representative belt/train routes and factory workloads to measure dwell behaviour and UPS. Extend existing 50/10 and 200/40 refrigerator/warehouse and 100/1,000 AAI loader workloads only for meaningful gaps (including mixed tiers and accelerated speeds). Record work units, queue size, refresh delay, memory and profiler time; distinguish inventory and thermal costs and whole-factory UPS. Compare equivalent workloads without hardware-specific absolute timing gates.
 
 ## 2. Compatibility and migrations
