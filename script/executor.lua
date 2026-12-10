@@ -800,8 +800,13 @@ function executor.check_warehouse_power(tick)
     local index = storage.warehouse_index
     if not index then return end
 
+    -- The warehouse index stores stable keys, not queue positions. Resolve
+    -- them against the current queue so swap-removal remains safe. Hoist
+    -- the table lookups out of the per-warehouse loop.
+    local positions, queue = storage.index, storage.queue
     for uid, key in pairs(index) do
-        local entry = scheduler.entry_for(key)
+        local position = positions[key]
+        local entry = position and queue[position]
         local proxy = entry and entry.proxy
 
         if not (proxy and proxy.valid) then
@@ -811,7 +816,7 @@ function executor.check_warehouse_power(tick)
             -- On a freezing planet the native proxy must still be heated.
             local frozen = space_age and proxy.frozen or false
             cold.sample(state, proxy.energy, tick, frozen)
-            local degrees = math.floor(state.level * 100)
+            local degrees = floor(state.level * 100)
             if (degrees ~= state.displayed or frozen ~= state.frozen) and entry.entity.valid then
                 state.displayed, state.frozen = degrees, frozen
                 entry.entity.custom_status = {

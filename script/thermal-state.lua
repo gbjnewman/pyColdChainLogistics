@@ -1,15 +1,18 @@
 -- Native electrical charge is the magnitude of cold, not literal heat.
 -- One state per powered freezer, shared by all its inventory chunks.
 local cold = {}
+local min, max = math.min, math.max
 
-function cold.level(energy, capacity, frozen)
+local function level_for(energy, capacity, frozen)
     if frozen or capacity <= 0 then return 0 end
-    return math.max(0, math.min(1, energy / capacity))
+    return max(0, min(1, energy / capacity))
 end
+
+cold.level = level_for
 
 function cold.new(capacity, energy, tick)
     return {
-        capacity = capacity, level = cold.level(energy, capacity),
+        capacity = capacity, level = level_for(energy, capacity),
         total = 0, tick = tick,
     }
 end
@@ -18,9 +21,9 @@ end
 -- Use the colder interval's LOWER preservation bound, so a rapid change
 -- never credits time before it happened. Unknown/missed ticks get no credit.
 function cold.sample(state, energy, tick, frozen)
-    local level = cold.level(energy, state.capacity, frozen)
+    local level = level_for(energy, state.capacity, frozen)
     if tick == state.tick + 1 then
-        state.total = state.total + math.min(state.level, level)
+        state.total = state.total + min(state.level, level)
     end
     state.level, state.tick = level, tick
 end

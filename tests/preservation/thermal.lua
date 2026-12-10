@@ -31,6 +31,29 @@ return function()
         assert(cold.recovery(a, 10) == 0, "Unobserved interval gained preservation")
         cold.sample(state, 100, 21, true)
         assert(cold.recovery(a, 1) == 0 and state.level == 0, "Unheated proxy preserved items")
+
+        -- Check the original integration formula, including clamping and
+        -- non-consecutive samples, independently of the hot-path implementation.
+        for _, capacity in ipairs({0, 100}) do
+            local actual = cold.new(capacity, 25, 0)
+            local previous = capacity > 0 and 25 / capacity or 0
+            local total, last = 0, 0
+            for _, sample in ipairs({
+                {1, 0}, {2, 25}, {3, 100}, {4, 125}, {5, 25, true},
+                {6, 75}, {6, 100}, {9, 100}, {10, 50}, {11, 0},
+            }) do
+                local tick, energy, frozen = sample[1], sample[2], sample[3]
+                local level = 0
+                if not frozen and capacity > 0 then
+                    level = math.max(0, math.min(1, energy / capacity))
+                end
+                if tick == last + 1 then total = total + math.min(previous, level) end
+                cold.sample(actual, energy, tick, frozen)
+                assert(actual.level == level and actual.total == total and actual.tick == tick,
+                    "Thermal sampling changed the integration formula")
+                previous, last = level, tick
+            end
+        end
     end)
 
     test("Native energy buffer charge and discharge", function()
