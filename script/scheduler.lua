@@ -14,7 +14,7 @@
 -- Entry schema. Entries live in storage.queue; optional fields depend on kind.
 -- entry = {
 --   -- Every current kind:
---   key          unit_number (or unit_number#chunk), or a surface key for a platform range
+--   key          unit_number (or unit_number#chunk), or "surface:<name>" /\n--                "surface-chunk:<chunk>:<name>" for platform ranges
 --   kind         "container" | "warehouse" | "inserter" | "loader" | "platform"
 --   entity       tracked LuaEntity; platform entries refer to the hub
 --   work         work units for one visit (slots, one held stack, or loader lanes/items)
@@ -54,7 +54,7 @@
 --   hub_size     current shared hub inventory size
 --   bays         connected preservation bays
 --   connected_bays all connected cargo bays
---   bay_signature hub/bay IDs, qualities and capacities used to invalidate ranges
+--   bay_signature hub/bay IDs, names, qualities, capacities and inventory geometry
 -- }
 --
 -- slot_state, stack_state and line_state are observation snapshots, not stack
