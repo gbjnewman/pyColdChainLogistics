@@ -13,6 +13,11 @@ local create_warehouse = fixtures.create_warehouse
 local register_fixture = fixtures.register_fixture
 local set_rate = fixtures.set_rate
 
+-- Factorio runtime energy rates are stored in joules per tick (60 ticks/second).
+local function watts_to_joules_per_tick(watts)
+    return watts / 60
+end
+
 local function network_power_watts(pole, prototype_name)
     local stats = pole.electric_network_statistics
     assert(stats and stats.valid, "Power test pole has no valid network statistics")
@@ -108,7 +113,7 @@ return function()
         }
         assert(generator, "Could not create power test source")
         register_fixture(generator)
-        generator.power_production = 100000000
+        generator.power_production = watts_to_joules_per_tick(100000000)
         generator.power_usage = 0
         generator.energy = generator.electric_buffer_size
         proxy.energy = 0
@@ -120,7 +125,7 @@ return function()
 
         local idle = settings.startup["fridge-power-consumption"].value * 1000000
         local capacity = settings.startup["fridge-power-capacity"].value * 1000000
-        local input_limit = proxy.get_electric_input_flow_limit()
+        local input_limit = proxy.get_electric_input_flow_limit() * 60
         assert(math.abs(input_limit - idle * 3) < 1,
             "Freezer input-flow limit does not match its configured 3x charging limit")
         assert(math.abs(proxy.electric_buffer_size - capacity) < 1,
@@ -183,7 +188,7 @@ return function()
                     }
                     assert(restored, "Could not restore the test power source")
                     register_fixture(restored)
-                    restored.power_production = 100000000
+                    restored.power_production = watts_to_joules_per_tick(100000000)
                     restored.power_usage = 0
                     restored.energy = restored.electric_buffer_size
                     assert(pole.electric_network_id == restored.electric_network_id,
@@ -236,11 +241,12 @@ return function()
         }
         assert(generator, "Could not create the underpowered test source")
         register_fixture(generator)
-        generator.power_production = 5000000
+        local supply_watts = 5000000
+        generator.power_production = watts_to_joules_per_tick(supply_watts)
         generator.power_usage = 0
         generator.energy = generator.electric_buffer_size
         local demand = settings.startup["fridge-power-consumption"].value * 1000000
-        assert(generator.power_production < demand,
+        assert(supply_watts < demand,
             "The test source must provide less power than the freezer's configured demand")
 
         proxy.energy = proxy.electric_buffer_size / 2
@@ -249,7 +255,7 @@ return function()
             executor.check_warehouse_power(game.tick)
             local reported = network_power_watts(pole, proxy.name)
             local buffer_rate = (proxy.energy - initial_energy) / 6
-            assert_power_watts(reported, 5000000, "Underpowered network draw")
+            assert_power_watts(reported, supply_watts, "Underpowered network draw")
             assert_power_watts(buffer_rate, -5000000, "Underpowered buffer loss")
             assert_power_watts(reported - buffer_rate,
                 settings.startup["fridge-power-consumption"].value * 1000000,
