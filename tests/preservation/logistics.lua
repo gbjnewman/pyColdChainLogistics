@@ -179,8 +179,15 @@ return function()
             local destination_inventory = destination.get_inventory(defines.inventory.chest)
 
             local stack = source_inventory[1]
-            assert(stack.set_stack {name = SPOILABLE_ITEM, count = 1},
-                "Could not seed " .. name .. " with the test item")
+            assert(stack.set_stack {
+                name = SPOILABLE_ITEM,
+                count = prototypes.item[SPOILABLE_ITEM].stack_size,
+            }, "Could not seed " .. name .. " with the test item")
+            local transfer_count = inserter.inserter_target_pickup_count
+            assert(transfer_count > 0 and transfer_count <= stack.count,
+                name .. " reported an invalid natural pickup count: " .. transfer_count)
+            assert(stack.set_stack {name = SPOILABLE_ITEM, count = transfer_count},
+                "Could not set the natural hand size for " .. name)
             local remaining = math.floor(full_life * remaining_fraction)
             stack.spoil_tick = start_tick + remaining
             assert(stack.spoil_percent > 0 and stack.spoil_percent < 1,
@@ -202,6 +209,7 @@ return function()
                 entry = entry,
                 initial_spoil_tick = stack.spoil_tick,
                 remaining = remaining,
+                transfer_count = transfer_count,
                 observation_ticks = {},
                 last_observation_tick = entry.last,
                 pickup_tick = nil,
@@ -223,6 +231,8 @@ return function()
             if held.valid_for_read then
                 assert(held.name == SPOILABLE_ITEM,
                     rig.name .. " spoiled the item before completing its transfer")
+                assert(held.count == rig.transfer_count,
+                    rig.name .. " did not move its natural pickup count")
                 if not rig.pickup_tick then rig.pickup_tick = tick end
                 if rig.blocked and not rig.destination_blocked then
                     rig.destination_inventory.insert {name = "stone", count = 100000}
@@ -259,8 +269,9 @@ return function()
             local final_spoil_tick
             local held_ticks
             if blocked then
-                assert(held.valid_for_read and held.name == SPOILABLE_ITEM,
-                    "Blocked control did not retain its item")
+                assert(held.valid_for_read and held.name == SPOILABLE_ITEM
+                    and held.count == rig.transfer_count,
+                    "Blocked control did not retain its complete pickup stack")
                 assert(rig.destination_blocked
                     and rig.destination_inventory.get_item_count(SPOILABLE_ITEM) == 0,
                     "Blocked control destination was not full")
@@ -270,14 +281,14 @@ return function()
                 held_ticks = tick - rig.pickup_tick
             else
                 assert(rig.source_inventory.get_item_count(SPOILABLE_ITEM) == 0
-                    and rig.destination_inventory.get_item_count(SPOILABLE_ITEM) == 1
+                    and rig.destination_inventory.get_item_count(SPOILABLE_ITEM) == rig.transfer_count
                     and not held.valid_for_read,
                     rig.name .. " did not complete its transfer")
                 local output
                 for i = 1, #rig.destination_inventory do
                     local stack = rig.destination_inventory[i]
                     if stack.valid_for_read then
-                        assert(stack.name == SPOILABLE_ITEM and stack.count == 1,
+                        assert(stack.name == SPOILABLE_ITEM and stack.count == rig.transfer_count,
                             rig.name .. " delivered an unexpected stack")
                         output = stack
                         break
@@ -310,8 +321,8 @@ return function()
                 log(("INSERTER-BLOCKED rate=%d held=%d observations=%d intervals=%s recovery=%d"):format(
                     rate, held_ticks, #rig.observation_ticks, interval_report, actual))
             else
-                log(("INSERTER-TRANSFER rate=%d type=%s remaining=%d held=%d observations=%d intervals=%s recovery=%d"):format(
-                    rate, rig.name, rig.remaining, held_ticks,
+                log(("INSERTER-TRANSFER rate=%d type=%s count=%d remaining=%d held=%d observations=%d intervals=%s recovery=%d"):format(
+                    rate, rig.name, rig.transfer_count, rig.remaining, held_ticks,
                     #rig.observation_ticks, interval_report, actual))
             end
         end
@@ -347,7 +358,7 @@ return function()
                 for _, rig in ipairs(group) do
                     sample(rig, tick)
                     if rig.source_inventory.get_item_count(SPOILABLE_ITEM) ~= 0
-                        or rig.destination_inventory.get_item_count(SPOILABLE_ITEM) ~= 1
+                        or rig.destination_inventory.get_item_count(SPOILABLE_ITEM) ~= rig.transfer_count
                         or rig.inserter.held_stack.valid_for_read then
                         complete = false
                     end
