@@ -114,9 +114,10 @@ pattern = re.compile(
     r"Power pass total \((\d+ ticks)\): Duration: ([\d.]+)ms"
 )
 records = {}
-for freezers, speed, ticks, _, duration in pattern.findall(report):
+for freezers, speed, ticks, profiled_ticks, duration in pattern.findall(report):
     key = (int(freezers), int(speed))
     assert key not in records, f"Duplicate benchmark result: {key}"
+    assert int(profiled_ticks.split()[0]) == int(ticks), key
     records[key] = (int(ticks), float(duration))
 
 expected = {(count, speed) for count in (40, 200, 1000) for speed in (1, 2, 4, 8)}
@@ -125,7 +126,7 @@ assert set(records) == expected, (
     f"unexpected={set(records) - expected}"
 )
 
-print("Freezers  Speed  Total ms  ms/tick  CPU ms/wall-second  One-core share")
+print("Freezers  Speed  Total ms  ms/tick  Est. CPU ms/s  Est. one-core share")
 for count in (40, 200, 1000):
     for speed in (1, 2, 4, 8):
         ticks, total_ms = records[(count, speed)]
@@ -134,6 +135,6 @@ for count in (40, 200, 1000):
         per_second = per_tick * 60 * speed
         core_share = per_second / 10
         print(f"{count:8d}  {speed:5d}x  {total_ms:8.3f}  {per_tick:7.5f}  "
-              f"{per_second:18.3f}  {core_share:13.2f}%")
+              f"{per_second:14.3f}  {core_share:18.2f}%")
 print("THERMAL SAMPLING BENCHMARK PASS")
 PY
