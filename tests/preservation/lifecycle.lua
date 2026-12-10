@@ -161,6 +161,70 @@ return function()
         end)
     end)
 
+    test("Freezer removal and replacement discard the old proxy and cold history", function()
+        local freezer = fixtures.create_entity("freezing-warehouse")
+        local surface, position, force = freezer.surface, freezer.position, freezer.force
+        local uid = freezer.unit_number
+        local proxy = assert(surface.find_entity(config.COLD_PROXY_NAME, position))
+        local keys = scheduler.chunk_keys(uid)
+        local first = assert(scheduler.entry_for(keys[1]))
+        local state = assert(first.cold_state)
+        assert(#keys > 1, "The freezer lifecycle test requires multiple chunks")
+        proxy.energy = proxy.electric_buffer_size / 2
+
+        after_ticks(5, function()
+            assert(state.total > 0, "The original freezer did not accumulate thermal history")
+            freezer.destroy {raise_destroy = true}
+            assert(not proxy.valid, "Removing the freezer left its power proxy behind")
+            assert(not storage.warehouse_index[uid], "Removing the freezer left its power index entry")
+            for _, key in ipairs(keys) do
+                assert(not scheduler.entry_for(key), "Removing the freezer left a scheduler chunk")
+            end
+            assert(#surface.find_entities_filtered {
+                name = config.COLD_PROXY_NAME, position = position,
+            } == 0, "Removing the freezer left a cold proxy at its position")
+
+            local replacement = fixtures.register_fixture(assert(surface.create_entity {
+                name = "freezing-warehouse", position = position,
+                force = force, raise_built = true,
+            }))
+            local replacement_uid = replacement.unit_number
+            local replacement_proxy = assert(surface.find_entity(
+                config.COLD_PROXY_NAME, position))
+            local replacement_keys = scheduler.chunk_keys(replacement_uid)
+            local replacement_first = assert(scheduler.entry_for(replacement_keys[1]))
+            local replacement_state = assert(replacement_first.cold_state)
+            assert(replacement_uid ~= uid and replacement_state ~= state,
+                "The replacement inherited the removed freezer's identity or thermal state")
+            assert(replacement_proxy.energy == 0 and replacement_state.level == 0
+                and replacement_state.total == 0 and replacement_state.tick == game.tick,
+                "The replacement did not start with a fresh, warm thermal baseline")
+            assert(#replacement_keys == #keys, "The replacement did not rebuild every inventory chunk")
+            for _, key in ipairs(replacement_keys) do
+                local entry = assert(scheduler.entry_for(key))
+                assert(entry.cold_state == replacement_state and entry.cold_seen == 0,
+                    "Replacement chunks did not share a fresh thermal state and independent baseline")
+            end
+            assert(#surface.find_entities_filtered {
+                name = config.COLD_PROXY_NAME, position = position,
+            } == 1, "The replacement did not own exactly one cold proxy")
+
+            local inventory = replacement.get_inventory(defines.inventory.chest)
+            local stack = fixtures.add_spoilable_at(inventory, #inventory)
+            local tail = assert(scheduler.entry_for(replacement_keys[#replacement_keys]))
+            executor.process_entry(tail, game.tick)
+            local deadline = stack.spoil_tick
+            after_ticks(2 * config.PERIOD_MIN + 2, function()
+                assert(replacement_state.total == 0 and stack.spoil_tick == deadline,
+                    "A warm replacement inherited preservation from the removed freezer")
+                replacement.destroy {raise_destroy = true}
+                assert(not replacement_proxy.valid
+                    and #scheduler.chunk_keys(replacement_uid) == 0,
+                    "Removing the replacement left its proxy or scheduler chunks")
+            end)
+        end)
+    end)
+
     test("Count-only skip schedules a visit by the drift limit", function()
         config.skip_unchanged = true
         local fridge = fixtures.create_entity("refrigerater")
