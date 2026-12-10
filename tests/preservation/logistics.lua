@@ -168,6 +168,7 @@ return function()
 
             inserter.pickup_target = source
             inserter.drop_target = destination
+            inserter.inserter_stack_size_override = 1
             assert(inserter.pickup_target == source and inserter.drop_target == destination,
                 name .. " could not bind its source and destination")
             generator.power_production = 100000000
@@ -176,15 +177,6 @@ return function()
 
             local source_inventory = source.get_inventory(defines.inventory.chest)
             local destination_inventory = destination.get_inventory(defines.inventory.chest)
-            if blocked then
-                destination_inventory.insert {name = "stone", count = 100000}
-                for i = 1, #destination_inventory do
-                    assert(destination_inventory[i].valid_for_read,
-                        "Blocked destination has an empty slot")
-                end
-                assert(destination_inventory.insert {name = SPOILABLE_ITEM, count = 1} == 0,
-                    "Blocked destination unexpectedly accepts the test item")
-            end
 
             local stack = source_inventory[1]
             assert(stack.set_stack {name = SPOILABLE_ITEM, count = 1},
@@ -198,6 +190,8 @@ return function()
                 name .. " was not registered with the preservation scheduler")
             return {
                 name = name,
+                blocked = blocked,
+                destination_blocked = false,
                 inserter = inserter,
                 source = source,
                 destination = destination,
@@ -230,6 +224,16 @@ return function()
                 assert(held.name == SPOILABLE_ITEM,
                     rig.name .. " spoiled the item before completing its transfer")
                 if not rig.pickup_tick then rig.pickup_tick = tick end
+                if rig.blocked and not rig.destination_blocked then
+                    rig.destination_inventory.insert {name = "stone", count = 100000}
+                    for i = 1, #rig.destination_inventory do
+                        assert(rig.destination_inventory[i].valid_for_read,
+                            "Blocked destination has an empty slot")
+                    end
+                    assert(rig.destination_inventory.insert {name = SPOILABLE_ITEM, count = 1} == 0,
+                        "Blocked destination unexpectedly accepts the test item")
+                    rig.destination_blocked = true
+                end
             elseif rig.pickup_tick and not rig.drop_tick then
                 rig.drop_tick = tick
             end
@@ -257,6 +261,9 @@ return function()
             if blocked then
                 assert(held.valid_for_read and held.name == SPOILABLE_ITEM,
                     "Blocked control did not retain its item")
+                assert(rig.destination_blocked
+                    and rig.destination_inventory.get_item_count(SPOILABLE_ITEM) == 0,
+                    "Blocked control destination was not full")
                 final_spoil_tick = held.spoil_tick
                 assert(rig.pickup_tick and tick - rig.pickup_tick >= blocked_hold_ticks,
                     "Blocked control did not hold its item for the measurement window")
