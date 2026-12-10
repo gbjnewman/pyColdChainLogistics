@@ -80,6 +80,21 @@ local function warehouse(surface, x, y)
     fill(entity, defines.inventory.chest, #inv)
 end
 
+local function legacy_freezer(surface, x, y)
+    local name = prototypes.entity["freezing-py-warehouse-basic"] and "freezing-py-warehouse-basic"
+        or prototypes.entity["freezing-warehouse"] and "freezing-warehouse"
+    if not name then return end
+
+    local entity = record(create(surface, name, x, y))
+    local proxy = assert(surface.find_entity("cold-chain-power-proxy", entity.position))
+    proxy.energy = proxy.electric_buffer_size / 2
+    storage.legacy_freezer = entity
+    storage.legacy_freezer_proxy_unit = proxy.unit_number
+    storage.legacy_freezer_capacity = proxy.electric_buffer_size
+    local inventory = entity.get_inventory(defines.inventory.chest)
+    storage.legacy_freezer_slot = fill(entity, defines.inventory.chest, #inventory)
+end
+
 local function research(force, name)
     local tech = force.technologies[name]
     if tech then tech.researched = true end
@@ -171,6 +186,7 @@ script.on_init(function()
     local fridge = record(create(surface, "refrigerater", 0, 0, quality))
     storage.fridge = fill(fridge, defines.inventory.chest, 1)
     warehouse(surface, 12, 0)
+    if version == "1.2.0" then legacy_freezer(surface, 72, 0) end
     research(game.forces.player, "logistic-system")
     research(game.forces.player, "logistic-robotics")
     local requester = record(create(surface, "logistic-refrigerater-requester", 24, 0))
@@ -260,9 +276,20 @@ local function snapshot()
     for _, w in ipairs(storage.warehouses) do
         w.energy = assert(w.entity.surface.find_entity("warehouse-power-proxy", w.entity.position)).energy
     end
+    if storage.legacy_freezer then
+        local proxy = assert(storage.legacy_freezer.surface.find_entity(
+            "cold-chain-power-proxy", storage.legacy_freezer.position))
+        storage.legacy_freezer_energy = proxy.energy
+        storage.legacy_freezer_proxy_unit = proxy.unit_number
+        if storage.item ~= "iron-plate" then
+            storage.legacy_freezer_spoil_tick = stack_of(storage.legacy_freezer_slot).spoil_tick
+        end
+    end
     if storage.new_freezer then
-        storage.new_energy = assert(storage.new_freezer.surface.find_entity(
-            "cold-chain-power-proxy", storage.new_freezer.position)).energy
+        local proxy = assert(storage.new_freezer.surface.find_entity(
+            "cold-chain-power-proxy", storage.new_freezer.position))
+        storage.new_energy = proxy.energy
+        storage.new_freezer_proxy_unit = proxy.unit_number
     end
     storage.earned = {}
     for _, name in ipairs{"player", "upgrade-prerequisites-missing", "upgrade-unresearched"} do
@@ -315,6 +342,30 @@ local function verify(upgrading)
         assert(#w.entity.surface.find_entities_filtered{name = "warehouse-power-proxy", position = w.entity.position} == 1,
             "Duplicate warehouse power proxy")
     end
+    if storage.legacy_freezer then
+        local freezer = assert(storage.legacy_freezer)
+        local proxy = assert(freezer.surface.find_entity("cold-chain-power-proxy", freezer.position))
+        assert(proxy.electric_buffer_size == storage.legacy_freezer_capacity,
+            "Upgraded freezer changed its native buffer capacity")
+        assert(#freezer.surface.find_entities_filtered{name = "cold-chain-power-proxy", position = freezer.position} == 1,
+            "Upgraded freezer did not retain exactly one power proxy")
+        if upgrading then
+            assert(proxy.unit_number ~= storage.legacy_freezer_proxy_unit,
+                "Configuration change did not rebuild the freezer power proxy")
+            assert(math.abs(storage.legacy_freezer_energy - proxy.energy) <= 500000,
+                "Configuration change lost the freezer's stored cold")
+            if storage.item ~= "iron-plate" then
+                assert(stack_of(storage.legacy_freezer_slot).spoil_tick == storage.legacy_freezer_spoil_tick,
+                    "Configuration change credited preservation from before the new thermal baseline")
+            end
+            storage.legacy_freezer_proxy_unit = proxy.unit_number
+        else
+            assert(proxy.unit_number == storage.legacy_freezer_proxy_unit,
+                "A normal save reload unexpectedly replaced the freezer power proxy")
+            assert(math.abs(storage.legacy_freezer_energy - proxy.energy) <= 500000,
+                "Normal save reload changed the freezer's stored cold")
+        end
+    end
     if not upgrading then
         local freezer = assert(storage.new_freezer)
         local proxy = assert(freezer.surface.find_entity("cold-chain-power-proxy", freezer.position))
@@ -322,6 +373,8 @@ local function verify(upgrading)
             "New freezer charge changed across a normal reload")
         assert(proxy.energy > 0 and proxy.energy < proxy.electric_buffer_size,
             "New freezer did not retain partial cold")
+        assert(proxy.unit_number == storage.new_freezer_proxy_unit,
+            "A normal save reload unexpectedly replaced the new freezer power proxy")
         assert(#freezer.surface.find_entities_filtered{name = "cold-chain-power-proxy", position = freezer.position} == 1,
             "Duplicate new freezer proxy")
     end
@@ -381,24 +434,45 @@ end
 
 if script.test_arg == "release-reload" then
     script.on_nth_tick(1, function()
-        verify(false)
-        if script.active_mods.pyalternativeenergy then
-            local waiting = game.forces["upgrade-prerequisites-missing"]
-            local function check_access(expected)
-                for _, name in ipairs{"preservation-long-inserter", "preservation-bulk-inserter"} do
-                    assert(waiting.recipes[name].enabled == expected, "Incorrect legacy entitlement lifecycle")
+        if not storage.reload_checked then
+            verify(false)
+            storage.reload_checked = game.tick
+            if storage.item ~= "iron-plate" then
+                storage.reload_new_freezer_spoil_tick = stack_of(storage.new_freezer_slot).spoil_tick
+                if storage.legacy_freezer then
+                    storage.reload_legacy_freezer_spoil_tick = stack_of(storage.legacy_freezer_slot).spoil_tick
                 end
             end
-            waiting.technologies["preservation-fast-inserter"].researched = false
-            check_access(false)
-            waiting.technologies["preservation-fast-inserter"].researched = true
-            check_access(storage.old_version == "1.0.2")
-            waiting.reset()
-            waiting.technologies["preservation-fast-inserter"].researched = true
-            check_access(false)
+            if script.active_mods.pyalternativeenergy then
+                local waiting = game.forces["upgrade-prerequisites-missing"]
+                local function check_access(expected)
+                    for _, name in ipairs{"preservation-long-inserter", "preservation-bulk-inserter"} do
+                        assert(waiting.recipes[name].enabled == expected, "Incorrect legacy entitlement lifecycle")
+                    end
+                end
+                waiting.technologies["preservation-fast-inserter"].researched = false
+                check_access(false)
+                waiting.technologies["preservation-fast-inserter"].researched = true
+                check_access(storage.old_version == "1.0.2")
+                waiting.reset()
+                waiting.technologies["preservation-fast-inserter"].researched = true
+                check_access(false)
+            end
+            return
         end
-        log("RELEASE-RELOAD PASS: " .. storage.old_version)
-        script.finish_test(true)
+
+        if game.tick == storage.reload_checked + 60 then
+            if storage.item ~= "iron-plate" then
+                assert(stack_of(storage.new_freezer_slot).spoil_tick > storage.reload_new_freezer_spoil_tick,
+                    "A freezer tail chunk did not resume preservation after save reload")
+                if storage.legacy_freezer then
+                    assert(stack_of(storage.legacy_freezer_slot).spoil_tick > storage.reload_legacy_freezer_spoil_tick,
+                        "An upgraded freezer tail chunk did not resume preservation after save reload")
+                end
+            end
+            log("RELEASE-RELOAD PASS: " .. storage.old_version)
+            script.finish_test(true)
+        end
     end)
 else
     -- --test-save suppresses autosaves. Run the historical source and the
@@ -416,12 +490,16 @@ else
             verify(true)
             storage.checked = game.tick
             storage.initial_spoil_tick = stack_of(storage.fridge).spoil_tick
+            if storage.legacy_freezer and storage.item ~= "iron-plate" then
+                storage.legacy_freezer_upgrade_spoil_tick = stack_of(storage.legacy_freezer_slot).spoil_tick
+            end
             local name = prototypes.entity["freezing-py-warehouse-basic"] and "freezing-py-warehouse-basic" or "freezing-warehouse"
             local freezer = record(create(game.surfaces.nauvis, name, 84, 0))
             local proxy = assert(freezer.surface.find_entity("cold-chain-power-proxy", freezer.position))
             proxy.energy = proxy.electric_buffer_size / 2
             storage.new_freezer = freezer
-            fill(freezer, defines.inventory.chest, #freezer.get_inventory(defines.inventory.chest))
+            storage.new_freezer_slot = fill(
+                freezer, defines.inventory.chest, #freezer.get_inventory(defines.inventory.chest))
 
             -- Recipe entitlements must survive the engine's effect reset.
             local waiting = game.forces["upgrade-prerequisites-missing"]
@@ -434,6 +512,10 @@ else
         elseif game.tick == storage.checked + 100 then
             if storage.item ~= "iron-plate" then
                 assert(stack_of(storage.fridge).spoil_tick > storage.initial_spoil_tick, "Preservation did not resume")
+                if storage.legacy_freezer then
+                    assert(stack_of(storage.legacy_freezer_slot).spoil_tick > storage.legacy_freezer_upgrade_spoil_tick,
+                        "Freezer preservation did not resume after configuration change")
+                end
             end
             snapshot()
             game.server_save("legacy-upgrade-migrated")
