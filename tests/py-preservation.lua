@@ -331,7 +331,7 @@ local function cold_trial()
             name = "electric-energy-interface", position = {x = pos.x + 8, y = pos.y},
             force = freezer.force,
         })
-        generator.power_production = 100000000
+        generator.power_production = 100000000 / 60 -- 100 MW; runtime values are J/tick.
         generator.power_usage = 0
         generator.energy = generator.electric_buffer_size
         trial = {start = game.tick, freezer = freezer, proxy = proxy, entry = entry,
@@ -396,7 +396,7 @@ local function cold_trial()
             name = "electric-energy-interface", position = {x = pos.x + 8, y = pos.y},
             force = t.freezer.force,
         })
-        t.generator.power_production = 100000000
+        t.generator.power_production = 100000000 / 60 -- 100 MW; runtime values are J/tick.
         t.generator.power_usage = 0
         t.generator.energy = t.generator.electric_buffer_size
     elseif elapsed == outage_tick + warm_ticks + 120 then
