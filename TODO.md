@@ -2,7 +2,6 @@
 
 Outstanding work only. Completed work is recorded in Git history and the changelog. Follow [AGENTS.md](AGENTS.md) for standing engineering rules.
 
-
 ## 1. Powered freezing and performance
 
 - [ ] **Measure thermal sampling separately.** `executor.check_warehouse_power()` visits every indexed powered warehouse every tick outside the inventory budget. Measure 40, 200 and 1,000 freezers at speeds 1, 2, 4 and 8. Report scaling and per-tick cost before deciding whether pacing or another bound is warranted.
