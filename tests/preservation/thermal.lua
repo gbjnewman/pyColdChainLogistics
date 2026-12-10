@@ -18,7 +18,9 @@ local function watts_to_joules_per_tick(watts)
     return watts / 60
 end
 
-local function network_power_watts(pole, prototype_name)
+-- Factorio's electric-network input statistics are the power-consumption
+-- values shown in the GUI. They represent demand, including buffer refill.
+local function reported_demand_watts(pole, prototype_name)
     local stats = pole.electric_network_statistics
     assert(stats and stats.valid, "Power test pole has no valid network statistics")
     return stats.get_flow_count {
@@ -135,17 +137,18 @@ return function()
         local initial_energy = proxy.energy
         after_ticks(ticks, function()
             local gained = proxy.energy - initial_energy
-            local reported = network_power_watts(pole, proxy.name)
+            local reported = reported_demand_watts(pole, proxy.name)
             local buffer_rate = gained / seconds
-            assert_power_watts(reported, input_limit, "Charging network draw")
+            local delivered = idle + buffer_rate
+            assert_power_watts(reported, input_limit, "Charging reported demand")
+            assert_power_watts(delivered, input_limit, "Charging delivered power")
             assert_power_watts(buffer_rate, idle * 2, "Charging buffer growth")
-            assert_power_watts(reported - buffer_rate, idle, "Charging idle consumption")
             assert_only_proxy_consumes(pole.electric_network_statistics, proxy.name)
             assert(math.abs(state.level - proxy.energy / capacity) < 0.000001,
                 "Thermal level did not follow the charging buffer")
-            log(("COLD-POWER charging: network=%gMW buffer=%gMW idle=%gMW")
-                :format(reported / 1000000, buffer_rate / 1000000,
-                    (reported - buffer_rate) / 1000000))
+            log(("COLD-POWER charging: demand=%gMW delivered=%gMW buffer=%gMW")
+                :format(reported / 1000000, delivered / 1000000,
+                    buffer_rate / 1000000))
 
             proxy.energy = proxy.electric_buffer_size
             local full_start = proxy.energy
@@ -153,14 +156,14 @@ return function()
             local stack = add_spoilable_at(inv, #inv)
             after_ticks(ticks, function()
                 local full = proxy.energy
-                local full_draw = network_power_watts(pole, proxy.name)
+                local full_draw = reported_demand_watts(pole, proxy.name)
                 local full_buffer_rate = (full - full_start) / seconds
                 assert(full == proxy.electric_buffer_size, "Powered buffer did not stay full")
                 assert(state.level == 1, "Full charge is not full preservation")
-                assert_power_watts(full_draw, idle, "Fully charged network draw")
+                assert_power_watts(full_draw, idle, "Fully charged reported demand")
+                assert_power_watts(idle + full_buffer_rate, idle,
+                    "Fully charged delivered power")
                 assert_power_watts(full_buffer_rate, 0, "Fully charged buffer growth")
-                assert_power_watts(full_draw - full_buffer_rate, idle,
-                    "Fully charged idle consumption")
                 assert_only_proxy_consumes(pole.electric_network_statistics, proxy.name)
 
                 -- Start the outage from a known partial charge so recovery
@@ -172,8 +175,9 @@ return function()
                 after_ticks(ticks, function()
                     local outage_energy = proxy.energy
                     local loss_rate = (outage_energy - outage_start) / seconds
-                    local outage_draw = network_power_watts(pole, proxy.name)
-                    assert_power_watts(outage_draw, 0, "Power-outage network draw")
+                    local outage_draw = reported_demand_watts(pole, proxy.name)
+                    assert_power_watts(outage_draw, input_limit, "Power-outage reported demand")
+                    assert_power_watts(idle + loss_rate, 0, "Power-outage delivered power")
                     assert_power_watts(loss_rate, -idle, "Power-outage buffer loss")
                     assert(state.level < 0.5 and state.level > 0.4,
                         "Cold did not decay gradually during the outage")
@@ -197,21 +201,22 @@ return function()
                     after_ticks(ticks, function()
                         local recovered = proxy.energy - outage_energy
                         local recovery_rate = recovered / seconds
-                        local recovery_draw = network_power_watts(pole, proxy.name)
+                        local recovery_draw = reported_demand_watts(pole, proxy.name)
                         assert_power_watts(recovery_draw, input_limit,
-                            "Power-restoration network draw")
+                            "Power-restoration reported demand")
+                        assert_power_watts(idle + recovery_rate, input_limit,
+                            "Power-restoration delivered power")
                         assert_power_watts(recovery_rate, idle * 2,
                             "Power-restoration buffer growth")
-                        assert_power_watts(recovery_draw - recovery_rate, idle,
-                            "Power-restoration idle consumption")
                         assert(state.level < 1 and state.level > 0.4,
                             "Cold did not recover gradually with restored power")
                         assert(math.abs(state.level - proxy.energy / capacity) < 0.000001,
                             "Thermal level did not follow the recovering buffer")
                         assert_only_proxy_consumes(pole.electric_network_statistics, proxy.name)
-                        log(("COLD-POWER recovery: network=%gMW buffer=%gMW idle=%gMW")
-                            :format(recovery_draw / 1000000, recovery_rate / 1000000,
-                                (recovery_draw - recovery_rate) / 1000000))
+                        log(("COLD-POWER recovery: demand=%gMW delivered=%gMW buffer=%gMW")
+                            :format(recovery_draw / 1000000,
+                                (idle + recovery_rate) / 1000000,
+                                recovery_rate / 1000000))
                     end)
                 end)
             end)
@@ -245,21 +250,25 @@ return function()
         generator.power_production = watts_to_joules_per_tick(supply_watts)
         generator.power_usage = 0
         generator.energy = generator.electric_buffer_size
-        local demand = settings.startup["fridge-power-consumption"].value * 1000000
-        assert(supply_watts < demand,
-            "The test source must provide less power than the freezer's configured demand")
+        local idle = settings.startup["fridge-power-consumption"].value * 1000000
+        local input_limit = proxy.get_electric_input_flow_limit() * 60
+        assert(math.abs(input_limit - idle * 3) < 1,
+            "Freezer input-flow limit does not match its configured 3x charging limit")
+        assert(supply_watts < idle,
+            "The test source must provide less power than the freezer's idle consumption")
+        assert_power_watts(generator.power_production * 60, supply_watts,
+            "Underpowered test generator output")
 
         proxy.energy = proxy.electric_buffer_size / 2
         local initial_energy = proxy.energy
         after_ticks(360, function()
             executor.check_warehouse_power(game.tick)
-            local reported = network_power_watts(pole, proxy.name)
+            local reported = reported_demand_watts(pole, proxy.name)
             local buffer_rate = (proxy.energy - initial_energy) / 6
-            assert_power_watts(reported, supply_watts, "Underpowered network draw")
-            assert_power_watts(buffer_rate, -5000000, "Underpowered buffer loss")
-            assert_power_watts(reported - buffer_rate,
-                settings.startup["fridge-power-consumption"].value * 1000000,
-                "Underpowered inferred idle consumption")
+            local delivered = idle + buffer_rate
+            assert_power_watts(reported, input_limit, "Underpowered reported demand")
+            assert_power_watts(delivered, supply_watts, "Underpowered delivered power")
+            assert_power_watts(buffer_rate, -supply_watts, "Underpowered buffer loss")
             assert_only_proxy_consumes(pole.electric_network_statistics, proxy.name)
             assert(proxy.energy > proxy.electric_buffer_size * 0.4
                 and proxy.energy < proxy.electric_buffer_size * 0.6,
