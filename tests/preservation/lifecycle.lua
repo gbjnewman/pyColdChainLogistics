@@ -143,11 +143,12 @@ return function()
         end)
     end).after_reload_mods(function()
         local saved = assert(storage.lifecycle_merge_test, "The merged warehouse fixture was not saved")
-        local warehouse = assert(game.get_entity_by_unit_number(saved.uid))
-        local proxy = assert(game.get_entity_by_unit_number(saved.proxy_uid))
+        local entry = assert(scheduler.entry_for(saved.uid), "Reload lost the scheduler entry")
+        local warehouse, proxy = entry.entity, entry.proxy
         local force = assert(game.forces[saved.force])
-        local entry = assert(scheduler.entry_for(saved.uid))
-        assert(entry.proxy == proxy and proxy.force == force and warehouse.force == force,
+        assert(warehouse.valid and warehouse.unit_number == saved.uid and warehouse.force == force
+            and proxy.valid and proxy.unit_number == saved.proxy_uid and proxy.force == force
+            and proxy_count(warehouse, proxy.name) == 1,
             "Reload lost the merged warehouse or its tracked power proxy")
         local stack = warehouse.get_inventory(defines.inventory.chest)[1]
         assert(stack.spoil_tick >= saved.deadline, "Reload lost the merged warehouse's spoil deadline")
