@@ -100,8 +100,8 @@ local function setup()
     end
 
     local tiles = {}
-    for x = 0, extent_x - 1 do
-        for y = 0, extent_y - 1 do
+    for x = -8, extent_x + 8 do
+        for y = -8, extent_y + 8 do
             tiles[#tiles + 1] = {name = "grass-1", position = {x, y}}
         end
     end
