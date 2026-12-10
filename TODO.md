@@ -4,7 +4,6 @@ Outstanding work only. Completed work is recorded in Git history and the changel
 
 ## 1. Runtime correctness
 
-- [ ] Update scheduler entry schema comments: remove retired `full_freeze`, document loader kind/state and actual saved fields.
 
 ## 2. Powered freezing and performance
 
