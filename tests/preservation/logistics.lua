@@ -427,6 +427,12 @@ return function()
                             tostring(rig.inserter.status),
                             rig.inserter.energy)
                     end
+                    details[#details + 1] = ("blocked source=%d destination=%d held=%s status=%s energy=%.0f"):format(
+                        blocked.source_inventory.get_item_count(SPOILABLE_ITEM),
+                        blocked.destination_inventory.get_item_count(SPOILABLE_ITEM),
+                        tostring(blocked.inserter.held_stack.valid_for_read),
+                        tostring(blocked.inserter.status),
+                        blocked.inserter.energy)
                     error(("Inserter transfer timed out at rate %d: %s"):format(
                         rate, table.concat(details, "; ")))
                 else
