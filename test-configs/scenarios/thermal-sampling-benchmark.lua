@@ -8,25 +8,17 @@ local scheduler = require("script.scheduler")
 local executor = require("script.executor")
 
 local FREEZER = "freezing-warehouse"
-local FREEZER_COUNT = 1000
-local GRID_WIDTH = 32
+local FREEZER_COUNT = tonumber((script.test_arg or ""):match("^thermal%-sampling%-(%d+)$"))
+assert(FREEZER_COUNT == 40 or FREEZER_COUNT == 200 or FREEZER_COUNT == 1000,
+    "Expected thermal-sampling-40, thermal-sampling-200 or thermal-sampling-1000")
+
 local SPACING = 9
 local WARMUP_TICKS = 120
 local MEASURE_TICKS = 1200
+local speeds = {1, 2, 4, 8}
 
--- Descending counts keep every freezer in each measured subset continuously
--- sampled from the first phase. This avoids introducing missed-tick paths
--- merely by changing the size of the active sample set.
-local phases = {}
-for _, count in ipairs({1000, 200, 40}) do
-    for _, speed in ipairs({1, 2, 4, 8}) do
-        phases[#phases + 1] = {freezers = count, speed = speed}
-    end
-end
-
-local uids, proxies, all_index = {}, {}, {}
 local results = {}
-local phase_index, phase = 0, nil
+local phase_index, phase_speed = 0, nil
 local warmup_remaining, measured_ticks = 0, 0
 local profiler
 local started, finished, report_written = false, false, false
@@ -40,25 +32,8 @@ end
 
 local function select_phase(index)
     phase_index = index
-    phase = phases[index]
-    local index_subset = {}
-
-    for i = 1, phase.freezers do
-        local uid = uids[i]
-        local key = assert(all_index[uid], "Freezer missing from warehouse index")
-        local entry = assert(scheduler.entry_for(key), "Freezer scheduler entry missing")
-        assert(entry.cold_state, "Freezer has no thermal state")
-        local proxy = assert(proxies[i] and proxies[i].valid and proxies[i],
-            "Freezer power proxy missing")
-
-        index_subset[uid] = key
-    end
-
-    storage.warehouse_index = index_subset
-    assert(count_keys(storage.warehouse_index) == phase.freezers,
-        "Incorrect active freezer sample count")
-
-    game.speed = phase.speed
+    phase_speed = speeds[index]
+    game.speed = phase_speed
     warmup_remaining = WARMUP_TICKS
     measured_ticks = 0
     profiler = helpers.create_profiler(true)
@@ -67,7 +42,7 @@ end
 local original_power = executor.check_warehouse_power
 function executor.check_warehouse_power(tick)
     if finished then return end
-    if not started or not phase then
+    if not started then
         return original_power(tick)
     end
 
@@ -83,21 +58,20 @@ function executor.check_warehouse_power(tick)
     measured_ticks = measured_ticks + 1
 
     if measured_ticks == MEASURE_TICKS then
-        assert(count_keys(storage.warehouse_index) == phase.freezers,
+        assert(count_keys(storage.warehouse_index) == FREEZER_COUNT,
             "A freezer power proxy became invalid during measurement")
         results[#results + 1] = {
-            freezers = phase.freezers,
-            speed = phase.speed,
+            freezers = FREEZER_COUNT,
+            speed = phase_speed,
             ticks = measured_ticks,
             profiler = profiler,
         }
         log(("THERMAL-SAMPLE freezers=%d speed=%dx ticks=%d")
-            :format(phase.freezers, phase.speed, measured_ticks))
+            :format(FREEZER_COUNT, phase_speed, measured_ticks))
 
-        if phase_index < #phases then
+        if phase_index < #speeds then
             select_phase(phase_index + 1)
         else
-            phase = nil
             finished = true
         end
     end
@@ -106,12 +80,19 @@ end
 local function setup()
     assert(prototypes.entity[FREEZER], "Freezing warehouse prototype is unavailable")
 
+    local grid_width = math.ceil(math.sqrt(FREEZER_COUNT))
+    local grid_height = math.ceil(FREEZER_COUNT / grid_width)
+    local extent_x, extent_y = grid_width * SPACING, grid_height * SPACING
+    local radius = math.ceil(math.max(extent_x, extent_y) / 64) + 2
+
     local surface = game.surfaces.nauvis
-    local extent = GRID_WIDTH * SPACING
-    surface.request_to_generate_chunks({x = extent / 2, y = extent / 2}, 10)
+    surface.request_to_generate_chunks({
+        x = extent_x / 2,
+        y = extent_y / 2,
+    }, radius)
     surface.force_generate_chunk_requests()
 
-    local area = {{-8, -8}, {extent + 8, extent + 8}}
+    local area = {{-8, -8}, {extent_x + 8, extent_y + 8}}
     for _, obstacle in ipairs(surface.find_entities_filtered{
         area = area, type = {"tree", "simple-entity", "cliff"},
     }) do
@@ -119,16 +100,16 @@ local function setup()
     end
 
     local tiles = {}
-    for x = 0, extent - 1 do
-        for y = 0, extent - 1 do
+    for x = 0, extent_x - 1 do
+        for y = 0, extent_y - 1 do
             tiles[#tiles + 1] = {name = "grass-1", position = {x, y}}
         end
     end
     surface.set_tiles(tiles, true)
 
     for i = 1, FREEZER_COUNT do
-        local x = ((i - 1) % GRID_WIDTH) * SPACING
-        local y = math.floor((i - 1) / GRID_WIDTH) * SPACING
+        local x = ((i - 1) % grid_width) * SPACING
+        local y = math.floor((i - 1) / grid_width) * SPACING
         local entity = assert(surface.create_entity{
             name = FREEZER,
             position = {x, y},
@@ -138,18 +119,14 @@ local function setup()
         local proxy = assert(surface.find_entity("cold-chain-power-proxy", entity.position),
             "Freezer power proxy was not created")
         proxy.energy = proxy.electric_buffer_size
-        uids[i], proxies[i] = entity.unit_number, proxy
     end
 
-    for uid, key in pairs(storage.warehouse_index) do
-        all_index[uid] = key
-    end
-    assert(count_keys(all_index) == FREEZER_COUNT,
-        "Expected exactly 1,000 indexed freezers")
+    assert(count_keys(storage.warehouse_index) == FREEZER_COUNT,
+        "Indexed freezer count does not match the requested workload")
 
     local cold_states = {}
-    for i = 1, FREEZER_COUNT do
-        local entry = assert(scheduler.entry_for(all_index[uids[i]]))
+    for _, key in pairs(storage.warehouse_index) do
+        local entry = assert(scheduler.entry_for(key), "Freezer scheduler entry missing")
         assert(entry.cold_state, "Freezer entry has no thermal state")
         cold_states[entry.cold_state] = true
     end
@@ -189,7 +166,7 @@ script.on_nth_tick(1, function()
     if not started then
         setup()
     elseif finished and not report_written then
-        assert(#results == #phases, "Thermal sampling benchmark ended early")
+        assert(#results == #speeds, "Thermal sampling benchmark ended early")
         assert(#storage.queue == queue_size and storage.total_work == total_work,
             "Inventory queue changed during isolated thermal sampling")
         write_report()
