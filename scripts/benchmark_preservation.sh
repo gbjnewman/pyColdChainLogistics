@@ -42,6 +42,10 @@ for revision in old new; do
     source="$scratch/$revision"
     cp "$root/test-configs/scenarios/thermal-benchmark.lua" "$source/tests/thermal-benchmark.lua"
     printf '\nif script.test_arg and script.test_arg:match("^benchmark-") then require("tests.thermal-benchmark") end\n' >> "$source/control.lua"
+    if [[ "$revision" == new ]]; then
+        cp "$root/test-configs/scenarios/thermal-sampling-benchmark.lua" "$source/tests/thermal-sampling-benchmark.lua"
+        printf '\nif script.test_arg == "thermal-sampling" then require("tests.thermal-sampling-benchmark") end\n' >> "$source/control.lua"
+    fi
     ln -sfn "$source" "$dir/mods/pyColdChainLogistics"
     factorio --create "$dir/benchmark-$revision.zip" --map-gen-seed 12345 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/benchmark-$revision-create.log"
     cases=(legacy-small legacy-large)
@@ -79,4 +83,44 @@ for other in tiers[1:]:
     for key in ("fridges", "warehouses", "slots", "queue", "cold_states"):
         assert other[key] == tiers[0][key], (key, tiers)
 print("BENCH COMPARISON PASS")
+PY
+
+rm -f "$dir/script-output/benchmark-thermal-sampling.txt"
+factorio --test-save "$dir/benchmark-new.zip" --test-arg thermal-sampling --test-ticks 18000 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/benchmark-thermal-sampling.log"
+grep -F "THERMAL-SAMPLE freezers=40 speed=8x ticks=1200" "$dir/benchmark-thermal-sampling.log"
+cp "$dir/script-output/benchmark-thermal-sampling.txt" "$dir/benchmark-thermal-sampling.txt"
+cat "$dir/benchmark-thermal-sampling.txt"
+
+python - "$dir/benchmark-thermal-sampling.txt" <<'PY'
+import re, sys
+from pathlib import Path
+
+report = Path(sys.argv[1]).read_text()
+pattern = re.compile(
+    r"THERMAL-SAMPLE freezers=(\d+) speed=(\d+)x ticks=(\d+)\n"
+    r"Power pass total \((\d+ ticks)\): Duration: ([\d.]+)ms"
+)
+records = {}
+for freezers, speed, ticks, _, duration in pattern.findall(report):
+    key = (int(freezers), int(speed))
+    assert key not in records, f"Duplicate benchmark result: {key}"
+    records[key] = (int(ticks), float(duration))
+
+expected = {(count, speed) for count in (40, 200, 1000) for speed in (1, 2, 4, 8)}
+assert set(records) == expected, (
+    f"Missing or unexpected thermal benchmark cases: missing={expected - set(records)}, "
+    f"unexpected={set(records) - expected}"
+)
+
+print("Freezers  Speed  Total ms  ms/tick  CPU ms/wall-second  One-core share")
+for count in (40, 200, 1000):
+    for speed in (1, 2, 4, 8):
+        ticks, total_ms = records[(count, speed)]
+        assert ticks == 1200 and total_ms > 0, (count, speed, ticks, total_ms)
+        per_tick = total_ms / ticks
+        per_second = per_tick * 60 * speed
+        core_share = per_second / 10
+        print(f"{count:8d}  {speed:5d}x  {total_ms:8.3f}  {per_tick:7.5f}  "
+              f"{per_second:18.3f}  {core_share:13.2f}%")
+print("THERMAL SAMPLING BENCHMARK PASS")
 PY
