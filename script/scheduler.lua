@@ -14,7 +14,8 @@
 -- Entry schema. Entries live in storage.queue; optional fields depend on kind.
 -- entry = {
 --   -- Every current kind:
---   key          unit_number (or unit_number#chunk), or "surface:<name>" /\n--                "surface-chunk:<chunk>:<name>" for platform ranges
+--   key          unit_number (or unit_number#chunk), or "surface:<name>" /
+--                "surface-chunk:<chunk>:<name>" for platform ranges
 --   kind         "container" | "warehouse" | "inserter" | "loader" | "platform"
 --   entity       tracked LuaEntity; platform entries refer to the hub
 --   work         work units for one visit (slots, one held stack, or loader lanes/items)
