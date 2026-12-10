@@ -176,6 +176,7 @@ local function write_report()
         -- its duration. One small file per case stays below the 20-parameter
         -- LocalisedString limit.
         helpers.write_file(filename, {
+            "",
             ("THERMAL-SAMPLE freezers=%d speed=%dx ticks=%d\nPower pass total (%d ticks): ")
                 :format(result.freezers, result.speed, result.ticks, result.ticks),
             result.profiler,
