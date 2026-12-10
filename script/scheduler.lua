@@ -11,28 +11,61 @@
 -- or an entity. It reads only game.tick and game.speed. What a visit *does*
 -- is the executor's business, handed in as a callback to `tick`.
 --
+-- Entry schema. Entries live in storage.queue; optional fields depend on kind.
 -- entry = {
---   key          unit_number, or "surface:<name>" for a platform hub
---   kind         "container" | "warehouse" | "inserter" | "platform"
---   entity       the container, inserter or hub
---   uid          the walked entity's unit_number, links its probe
---   proxy        power proxy (warehouse only)
---   bays         freezing cargo bays granting capacity (platform only)
---   surface      surface name (platform only)
+--   -- Every current kind:
+--   key          unit_number, or a surface key for a platform hub range
+--   kind         "container" | "warehouse" | "inserter" | "loader" | "platform"
+--   entity       tracked LuaEntity; platform entries refer to the hub
+--   work         work units for one visit (slots, or loader lanes/items)
+--   last         tick of the last visit
+--   due          tick of the next scheduled visit
+--   rate         work / period; this entry's contribution to storage.demand
+--   deadline     earliest observed spoil tick, or nil
+--   rate_key     configurable rate group, where applicable
+--   fixed_rate   immutable refrigeration-tier rate, where applicable
+--   count        optional item-count snapshot for skip_unchanged
+--   primed       has completed a real inventory visit
+--
+--   -- Container / warehouse inventory ranges:
+--   uid          owning entity's unit_number
 --   inventory    defines.inventory.* to walk
---   from,to      slot range this entry owns (a large inventory is split)
---   full_freeze  stop spoilage rather than slow it
---   work         slots this range examines
---   last         tick this entry was last processed
---   due          tick it should next be processed
---   rate         its share of the per-tick slot budget, work/period
---   deadline     earliest tick anything it holds spoils
---   primed       has completed a real read since it was (re)created
---   count        item total at the last walk, for the large-factory skip
---   slot_state   per-slot {name, count, spoil_tick} baseline (containers/platforms)
---   stack_state  held-stack {name, count, spoil_tick} baseline (inserters)
---   powered      previous warehouse proxy power-threshold state
+--   from,to      inclusive slot range (also used by platform entries)
+--   slot_state   per-slot {name, count, quality, spoil_tick} observations
+--   slot_state_ready whether slot_state is an established baseline
+--
+--   -- Warehouses:
+--   proxy        owned power-proxy LuaEntity
+--   powered      previous power-threshold state (non-freezing warehouse)
+--   cold_state   shared freezer state {capacity, level, total, tick,
+--                displayed?, frozen?}
+--   cold_seen    cumulative cold recovery already consumed by this chunk
+--
+--   -- Inserters:
+--   stack_state  held-stack {name, count, quality, spoil_tick} observation
+--   stack_state_ready whether the held-stack baseline is established
+--
+--   -- AAI loaders:
+--   loader_direction, loader_type  geometry signature; changes reset line_state
+--   line_state   lane -> line index -> {position, name, count, quality, spoil_tick}
+--
+--   -- Space Age platform ranges:
+--   surface      platform surface name
+--   hub_size     current shared hub inventory size
+--   bays         connected preservation bays
+--   connected_bays all connected cargo bays
+--   bay_signature hub and cargo-bay layout used to invalidate slot ranges
 -- }
+--
+-- slot_state, stack_state and line_state are observation snapshots, not stack
+-- or transport-line handles. Inventory and stack handles are module-local
+-- executor caches and are rebuilt lazily. Entity references (entity, proxy,
+-- bays and connected_bays) are held by the entry.
+--
+-- cold_state is shared by all chunks of one freezer; cold_seen is per chunk.
+-- Active probes live separately in storage.probes. Old queue entries with
+-- kind "probe" are compatibility leftovers and are removed when processed.
+-- full_freeze is retired. The old seen flag is cleared on an inventory walk.
 --
 -- @module script.scheduler
 
