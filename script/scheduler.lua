@@ -14,15 +14,15 @@
 -- Entry schema. Entries live in storage.queue; optional fields depend on kind.
 -- entry = {
 --   -- Every current kind:
---   key          unit_number, or a surface key for a platform hub range
+--   key          unit_number (or unit_number#chunk), or a surface key for a platform range
 --   kind         "container" | "warehouse" | "inserter" | "loader" | "platform"
 --   entity       tracked LuaEntity; platform entries refer to the hub
---   work         work units for one visit (slots, or loader lanes/items)
+--   work         work units for one visit (slots, one held stack, or loader lanes/items)
 --   last         tick of the last visit
 --   due          tick of the next scheduled visit
 --   rate         work / period; this entry's contribution to storage.demand
 --   deadline     earliest observed spoil tick, or nil
---   rate_key     configurable rate group, where applicable
+--   rate_key     rate-table key, where used
 --   fixed_rate   immutable refrigeration-tier rate, where applicable
 --   count        optional item-count snapshot for skip_unchanged
 --   primed       has completed a real inventory visit
@@ -31,30 +31,30 @@
 --   uid          owning entity's unit_number
 --   inventory    defines.inventory.* to walk
 --   from,to      inclusive slot range (also used by platform entries)
---   slot_state   per-slot {name, count, quality, spoil_tick} observations
+--   slot_state   per-slot {name, count, quality?, spoil_tick} observations
 --   slot_state_ready whether slot_state is an established baseline
 --
 --   -- Warehouses:
 --   proxy        owned power-proxy LuaEntity
---   powered      previous power-threshold state (non-freezing warehouse)
+--   powered      previous power-threshold state (legacy powered warehouse)
 --   cold_state   shared freezer state {capacity, level, total, tick,
 --                displayed?, frozen?}
 --   cold_seen    cumulative cold recovery already consumed by this chunk
 --
 --   -- Inserters:
---   stack_state  held-stack {name, count, quality, spoil_tick} observation
+--   stack_state  held-stack {name, count, quality?, spoil_tick} observation
 --   stack_state_ready whether the held-stack baseline is established
 --
 --   -- AAI loaders:
 --   loader_direction, loader_type  geometry signature; changes reset line_state
---   line_state   lane -> line index -> {position, name, count, quality, spoil_tick}
+--   line_state   lane -> line index -> {position, name, count, quality, spoil_tick} or false
 --
 --   -- Space Age platform ranges:
 --   surface      platform surface name
 --   hub_size     current shared hub inventory size
 --   bays         connected preservation bays
 --   connected_bays all connected cargo bays
---   bay_signature hub and cargo-bay layout used to invalidate slot ranges
+--   bay_signature hub/bay IDs, qualities and capacities used to invalidate ranges
 -- }
 --
 -- slot_state, stack_state and line_state are observation snapshots, not stack
