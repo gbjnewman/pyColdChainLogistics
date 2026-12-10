@@ -25,7 +25,7 @@ for _, count in ipairs({1000, 200, 40}) do
 end
 
 local uids, proxies, all_index = {}, {}, {}
-local active_proxies, results = {}, {}
+local results = {}
 local phase_index, phase = 0, nil
 local warmup_remaining, measured_ticks = 0, 0
 local profiler
@@ -42,7 +42,6 @@ local function select_phase(index)
     phase_index = index
     phase = phases[index]
     local index_subset = {}
-    active_proxies = {}
 
     for i = 1, phase.freezers do
         local uid = uids[i]
@@ -53,7 +52,6 @@ local function select_phase(index)
             "Freezer power proxy missing")
 
         index_subset[uid] = key
-        active_proxies[i] = proxy
     end
 
     storage.warehouse_index = index_subset
