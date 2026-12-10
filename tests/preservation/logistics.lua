@@ -357,7 +357,34 @@ return function()
                     destroy_rig(blocked)
                     after_ticks(1, function() start_group(index + 1) end)
                 elseif tick - start_tick > timeout then
-                    error(("Inserter transfer timed out at rate %d"):format(rate))
+                    local details = {}
+                    for _, rig in ipairs(group) do
+                        local pick = rig.inserter.pickup_position
+                        local drop = rig.inserter.drop_position
+                        details[#details + 1] = ("%s source=%d destination=%d held=%s status=%s energy=%.0f targets=%s/%s pick=(%.1f,%.1f) drop=(%.1f,%.1f)"):format(
+                            rig.name,
+                            rig.source_inventory.get_item_count(SPOILABLE_ITEM),
+                            rig.destination_inventory.get_item_count(SPOILABLE_ITEM),
+                            tostring(rig.inserter.held_stack.valid_for_read),
+                            tostring(rig.inserter.status),
+                            rig.inserter.energy,
+                            tostring(rig.inserter.pickup_target == rig.source),
+                            tostring(rig.inserter.drop_target == rig.destination),
+                            pick.x, pick.y, drop.x, drop.y)
+                    end
+                    local pick = blocked.inserter.pickup_position
+                    local drop = blocked.inserter.drop_position
+                    details[#details + 1] = ("blocked source=%d destination=%d held=%s status=%s energy=%.0f targets=%s/%s pick=(%.1f,%.1f) drop=(%.1f,%.1f)"):format(
+                        blocked.source_inventory.get_item_count(SPOILABLE_ITEM),
+                        blocked.destination_inventory.get_item_count(SPOILABLE_ITEM),
+                        tostring(blocked.inserter.held_stack.valid_for_read),
+                        tostring(blocked.inserter.status),
+                        blocked.inserter.energy,
+                        tostring(blocked.inserter.pickup_target == blocked.source),
+                        tostring(blocked.inserter.drop_target == blocked.destination),
+                        pick.x, pick.y, drop.x, drop.y)
+                    error(("Inserter transfer timed out at rate %d: %s"):format(
+                        rate, table.concat(details, "; ")))
                 else
                     after_ticks(1, step)
                 end
