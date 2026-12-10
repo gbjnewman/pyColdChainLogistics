@@ -85,14 +85,16 @@ function executor.check_warehouse_power(tick)
     if measured_ticks == MEASURE_TICKS then
         assert(count_keys(storage.warehouse_index) == phase.freezers,
             "A freezer power proxy became invalid during measurement")
+        local profiler_text = tostring(profiler)
+        assert(profiler_text ~= "", "Profiler returned no timing data")
         results[#results + 1] = {
             freezers = phase.freezers,
             speed = phase.speed,
             ticks = measured_ticks,
-            profiler = profiler,
+            profiler_text = profiler_text,
         }
-        log(("THERMAL-SAMPLE freezers=%d speed=%dx ticks=%d")
-            :format(phase.freezers, phase.speed, measured_ticks))
+        log(("THERMAL-SAMPLE freezers=%d speed=%dx ticks=%d profiler=%s")
+            :format(phase.freezers, phase.speed, measured_ticks, profiler_text))
 
         if phase_index < #phases then
             select_phase(phase_index + 1)
@@ -174,10 +176,12 @@ local function write_report()
         output[#output + 1] = (
             "THERMAL-SAMPLE freezers=%d speed=%dx ticks=%d\nPower pass total (%d ticks): "
         ):format(result.freezers, result.speed, result.ticks, result.ticks)
-        output[#output + 1] = result.profiler
+        output[#output + 1] = result.profiler_text
         output[#output + 1] = "\n"
     end
-    helpers.write_file("benchmark-thermal-sampling.txt", output)
+    -- helpers.write_file accepts one localised string; a 12-case table would
+    -- exceed Factorio's 20-parameter localised-string limit.
+    helpers.write_file("benchmark-thermal-sampling.txt", table.concat(output))
 end
 
 script.on_nth_tick(1, function()
