@@ -139,6 +139,7 @@ return function()
         proxy.energy = proxy.electric_buffer_size / 2
         local initial_energy = proxy.energy
         after_ticks(60, function()
+            executor.check_warehouse_power(game.tick)
             assert(proxy.energy > 0 and proxy.energy < initial_energy,
                 "A 5 MW supply did not leave the 10 MW freezer drawing down its buffer")
             assert(math.abs(state.level - proxy.energy / state.capacity) < 0.000001,
@@ -151,6 +152,7 @@ return function()
             local integrated_before = math.floor(state.total)
 
             after_ticks(60, function()
+                executor.check_warehouse_power(game.tick)
                 executor.process_entry(tail, game.tick)
                 local credited = math.floor(state.total) - integrated_before
                 assert(credited > 0 and credited < 60,
