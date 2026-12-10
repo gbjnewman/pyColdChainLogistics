@@ -23,6 +23,7 @@ local floor = math.floor
 
 local FRESHNESS_MARGIN = config.FRESHNESS_MARGIN
 local SKIP_DRIFT = config.SKIP_DRIFT
+local quality_enabled = script.feature_flags.quality
 
 local executor = {}
 
@@ -212,11 +213,13 @@ local function walk(inv, stacks, from, to, recover, tick, cap,
         if stack.valid_for_read then
             local spoils_at = stack.spoil_tick
             if spoils_at > 0 and item_is_preservable(stack.name) then
+                local quality = quality_enabled and stack.quality.name
                 local previous = slot_state and slot_state[i]
                 local unchanged = not slot_state or
                     (slot_state_ready and previous
                      and previous.name == stack.name
                      and previous.count == stack.count
+                     and previous.quality == quality
                      and previous.spoil_tick == spoils_at)
 
                 if unchanged then
@@ -239,6 +242,7 @@ local function walk(inv, stacks, from, to, recover, tick, cap,
                     end
                     state.name = stack.name
                     state.count = stack.count
+                    state.quality = quality
                     state.spoil_tick = spoils_at
                 end
             else
@@ -621,10 +625,10 @@ local function process(entry, tick)
     -- signal. A count-neutral replacement can therefore wait until the next
     -- full walk; it is off by default.
     if config.skip_unchanged and entry.count and entry.deadline then
-        local drift = tick - entry.last
-        if drift * SKIP_DRIFT < entry.deadline - entry.last
+        local full_walk_by = entry.last + math.ceil((entry.deadline - entry.last) / SKIP_DRIFT)
+        if tick < full_walk_by
             and inv.get_item_count() == entry.count then
-            scheduler.schedule(entry, tick)
+            scheduler.schedule(entry, tick, full_walk_by)
             return 1
         end
     end
@@ -676,17 +680,19 @@ local function process_inserter(entry, tick)
     if elapsed > 0 then entry.last = tick end
 
     local held = entry.entity.held_stack
-    local spoils_at
+    local spoils_at, quality
     local unchanged = false
 
     if held and held.valid_for_read then
         local spoil_tick = held.spoil_tick
         if spoil_tick > 0 and item_is_preservable(held.name) then
             spoils_at = spoil_tick
+            quality = quality_enabled and held.quality.name
             local previous = entry.stack_state
             unchanged = entry.stack_state_ready and previous
                 and previous.name == held.name
                 and previous.count == held.count
+                and previous.quality == quality
                 and previous.spoil_tick == spoils_at
         end
     end
@@ -711,6 +717,7 @@ local function process_inserter(entry, tick)
         end
         state.name = held.name
         state.count = held.count
+        state.quality = quality
         state.spoil_tick = held.spoil_tick
     else
         entry.stack_state = nil
