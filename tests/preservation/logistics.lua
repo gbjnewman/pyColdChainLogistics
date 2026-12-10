@@ -14,6 +14,7 @@ local create_warehouse = fixtures.create_warehouse
 local extend_platform = fixtures.extend_platform
 local register_fixture = fixtures.register_fixture
 local set_rate = fixtures.set_rate
+local reserve_position = fixtures.reserve_position
 
 return function()
     test("Independent equipment preservation rates", function()
@@ -114,6 +115,353 @@ return function()
                     "A preservation inserter did not extend its held item's spoil tick")
             end)
         end)
+    end)
+
+    test("Active inserter transfer measurements", function()
+        local inserter_types = {
+            "preservation-fast-inserter",
+            "preservation-long-inserter",
+            "preservation-bulk-inserter",
+            "preservation-stack-inserter",
+        }
+        local rates = {20, 10, 5, 0}
+        local remaining_fractions = {0.10, 0.35, 0.60, 0.85}
+        local qualities = {"normal", "uncommon", "rare", "epic"}
+        local full_life = prototypes.item[SPOILABLE_ITEM].get_spoil_ticks()
+        local recovery_window = math.floor(full_life * 0.20)
+        local timeout = math.min(2000, math.floor(full_life * 0.10))
+        local blocked_hold_ticks = 120
+        assert(timeout > blocked_hold_ticks,
+            "The test item does not have enough spoil life for the transfer measurement")
+
+        local function count_item(inventory, name)
+            local count = 0
+            for i = 1, #inventory do
+                local stack = inventory[i]
+                if stack.valid_for_read and stack.name == name then
+                    count = count + stack.count
+                end
+            end
+            return count
+        end
+
+        local function create_rig(name, start_tick, blocked)
+            local surface = game.surfaces.nauvis
+            local force = game.forces.player
+            local target = {x = reserve_position() * 24, y = 100}
+            local position = surface.find_non_colliding_position(name, target, 32, 1)
+            if not position then
+                surface.request_to_generate_chunks(target, 1)
+                surface.force_generate_chunk_requests()
+                position = surface.find_non_colliding_position(name, target, 32, 1)
+            end
+            assert(position, "Could not find a position for " .. name)
+
+            local inserter = register_fixture(assert(surface.create_entity {
+                name = name, position = position, direction = defines.direction.east,
+                force = force, raise_built = true,
+            }, "Could not create " .. name))
+            local source = register_fixture(assert(surface.create_entity {
+                name = "steel-chest", position = inserter.pickup_position,
+                force = force, raise_built = true,
+            }, "Could not create the source chest for " .. name))
+            local destination = register_fixture(assert(surface.create_entity {
+                name = "steel-chest", position = inserter.drop_position,
+                force = force, raise_built = true,
+            }, "Could not create the destination chest for " .. name))
+            local pole = register_fixture(assert(surface.create_entity {
+                name = "substation", position = {x = position.x, y = position.y + 5},
+                force = force, raise_built = true,
+            }, "Could not power " .. name))
+            local generator = register_fixture(assert(surface.create_entity {
+                name = "electric-energy-interface",
+                position = {x = position.x, y = position.y + 8},
+                force = force, raise_built = true,
+            }, "Could not create the power source for " .. name))
+
+            inserter.pickup_target = source
+            inserter.drop_target = destination
+            assert(inserter.pickup_target == source and inserter.drop_target == destination,
+                name .. " could not bind its source and destination")
+            generator.power_production = 100000000
+            generator.power_usage = 0
+            generator.energy = generator.electric_buffer_size
+
+            local source_inventory = source.get_inventory(defines.inventory.chest)
+            local destination_inventory = destination.get_inventory(defines.inventory.chest)
+            local probe = source_inventory[1]
+            assert(probe.set_stack {
+                name = SPOILABLE_ITEM,
+                count = prototypes.item[SPOILABLE_ITEM].stack_size,
+            }, "Could not seed " .. name .. " with the pickup-capacity probe")
+            local transfer_count = inserter.inserter_target_pickup_count
+            assert(transfer_count > 0 and transfer_count <= probe.count,
+                name .. " reported an invalid natural pickup count: " .. transfer_count)
+
+            local items = {}
+            local fractions = blocked and {remaining_fractions[1]} or remaining_fractions
+            for i, fraction in ipairs(fractions) do
+                local stack = source_inventory[i]
+                local quality_name = blocked and qualities[1] or qualities[i]
+                assert(prototypes.quality[quality_name], "Missing test quality " .. quality_name)
+                assert(stack.set_stack {
+                    name = SPOILABLE_ITEM, count = transfer_count, quality = quality_name,
+                }, "Could not seed " .. name .. " transfer batch " .. i)
+                local remaining = math.floor(full_life * fraction)
+                local spoil_tick = start_tick + remaining
+                stack.spoil_tick = spoil_tick
+                assert(stack.spoil_percent > 0 and stack.spoil_percent < 1,
+                    "Test item did not retain the requested freshness")
+                items[i] = {
+                    initial_spoil_tick = spoil_tick,
+                    remaining = remaining,
+                    quality_name = quality_name,
+                    observation_ticks = {},
+                }
+            end
+
+            local entry = assert(scheduler.entry_for(inserter.unit_number),
+                name .. " was not registered with the preservation scheduler")
+            return {
+                name = name,
+                blocked = blocked,
+                destination_blocked = false,
+                inserter = inserter,
+                source = source,
+                destination = destination,
+                pole = pole,
+                generator = generator,
+                source_inventory = source_inventory,
+                destination_inventory = destination_inventory,
+                entry = entry,
+                items = items,
+                transfer_count = transfer_count,
+                last_observation_tick = entry.last,
+                active_item = nil,
+            }
+        end
+
+        local function item_for_tick(rig, spoil_tick)
+            for _, item in ipairs(rig.items) do
+                local recovered = spoil_tick - item.initial_spoil_tick
+                if recovered >= 0 and recovered <= recovery_window then return item end
+            end
+        end
+
+        local function sample(rig, tick)
+            if rig.entry.last ~= rig.last_observation_tick then
+                rig.last_observation_tick = rig.entry.last
+                local state = rig.entry.stack_state
+                if state then
+                    local item = item_for_tick(rig, state.spoil_tick)
+                    if item then
+                        item.observation_ticks[#item.observation_ticks + 1] = rig.entry.last
+                    end
+                end
+            end
+
+            local held = rig.inserter.held_stack
+            local item
+            if held.valid_for_read then
+                assert(held.name == SPOILABLE_ITEM and held.count == rig.transfer_count,
+                    rig.name .. " did not hold the expected spoilable stack")
+                item = item_for_tick(rig, held.spoil_tick)
+                assert(item and held.quality.name == item.quality_name,
+                    rig.name .. " held a stack with an unrecognised spoil tick or quality")
+                if not item.pickup_tick then item.pickup_tick = tick end
+                item.held_samples = (item.held_samples or 0) + 1
+
+                if rig.blocked and not rig.destination_blocked then
+                    rig.destination_inventory.insert {name = "stone", count = 100000}
+                    for i = 1, #rig.destination_inventory do
+                        assert(rig.destination_inventory[i].valid_for_read,
+                            "Blocked destination has an empty slot")
+                    end
+                    assert(rig.destination_inventory.insert {name = SPOILABLE_ITEM, count = 1} == 0,
+                        "Blocked destination unexpectedly accepts the test item")
+                    rig.destination_blocked = true
+                end
+            end
+
+            if item ~= rig.active_item then
+                if rig.active_item then rig.active_item.drop_tick = tick end
+                if item then assert(not item.drop_tick, rig.name .. " picked up the same stack twice") end
+                rig.active_item = item
+            end
+        end
+
+        local function expected_recovery(item, rate)
+            local recovered = 0
+            for i = 2, #item.observation_ticks do
+                local from_tick, to_tick = item.observation_ticks[i - 1], item.observation_ticks[i]
+                local elapsed = to_tick - from_tick
+                if rate == 0 then
+                    recovered = recovered + elapsed
+                else
+                    local aged = math.floor(to_tick / rate) - math.floor(from_tick / rate)
+                    recovered = recovered + elapsed - aged
+                end
+            end
+            return recovered
+        end
+
+        local function report_item(rig, item, rate, blocked, tick)
+            local held_ticks
+            if blocked then
+                held_ticks = tick - item.pickup_tick
+            else
+                held_ticks = item.drop_tick - item.pickup_tick
+            end
+            assert(held_ticks >= 1 and item.held_samples,
+                rig.name .. " did not expose a complete sampled hand interval")
+
+            local actual = item.final_spoil_tick - item.initial_spoil_tick
+            local expected = expected_recovery(item, rate)
+            assert(actual == expected,
+                string.format("%s at rate %d: actual recovery %d, expected %d from %d observations",
+                    rig.name, rate, actual, expected, #item.observation_ticks))
+            if #item.observation_ticks < 2 then
+                assert(actual == 0, rig.name .. " recovered a stack without repeated observations")
+            end
+
+            local intervals = {}
+            for i = 2, #item.observation_ticks do
+                intervals[#intervals + 1] = item.observation_ticks[i] - item.observation_ticks[i - 1]
+            end
+            local interval_report = #intervals > 0 and table.concat(intervals, ",") or "none"
+            if blocked then
+                assert(#item.observation_ticks >= 2 and actual > 0,
+                    "Blocked control did not demonstrate repeated-observation recovery")
+                log(("INSERTER-BLOCKED rate=%d count=%d held=%d observations=%d intervals=%s recovery=%d"):format(
+                    rate, rig.transfer_count, held_ticks, #item.observation_ticks, interval_report, actual))
+            else
+                log(("INSERTER-TRANSFER rate=%d type=%s count=%d remaining=%d held=%d observations=%d intervals=%s recovery=%d"):format(
+                    rate, rig.name, rig.transfer_count, item.remaining, held_ticks,
+                    #item.observation_ticks, interval_report, actual))
+            end
+        end
+
+        local function report(rig, rate, blocked, tick)
+            if blocked then
+                local item = rig.items[1]
+                local held = rig.inserter.held_stack
+                assert(held.valid_for_read and held.name == SPOILABLE_ITEM
+                    and held.count == rig.transfer_count,
+                    "Blocked control did not retain its complete pickup stack")
+                assert(rig.destination_blocked
+                    and count_item(rig.destination_inventory, SPOILABLE_ITEM) == 0,
+                    "Blocked control destination was not full")
+                item.final_spoil_tick = held.spoil_tick
+                assert(item.pickup_tick and tick - item.pickup_tick >= blocked_hold_ticks,
+                    "Blocked control did not hold its stack for the measurement window")
+                report_item(rig, item, rate, true, tick)
+                return
+            end
+
+            assert(count_item(rig.source_inventory, SPOILABLE_ITEM) == 0
+                and count_item(rig.destination_inventory, SPOILABLE_ITEM)
+                    == rig.transfer_count * #rig.items
+                and not rig.inserter.held_stack.valid_for_read,
+                rig.name .. " did not complete all transfer cycles")
+
+            local found = 0
+            for i = 1, #rig.destination_inventory do
+                local stack = rig.destination_inventory[i]
+                if stack.valid_for_read then
+                    local item = item_for_tick(rig, stack.spoil_tick)
+                    assert(stack.name == SPOILABLE_ITEM and stack.count == rig.transfer_count
+                        and item and stack.quality.name == item.quality_name
+                        and not item.final_spoil_tick,
+                        string.format("%s delivered unexpected output: name=%s count=%d quality=%s spoil_tick=%d expected_count=%d",
+                            rig.name, stack.name, stack.count, stack.quality.name,
+                            stack.spoil_tick, rig.transfer_count))
+                    item.final_spoil_tick = stack.spoil_tick
+                    found = found + 1
+                end
+            end
+            assert(found == #rig.items, rig.name .. " did not deliver every transfer batch")
+
+            for _, item in ipairs(rig.items) do
+                assert(item.pickup_tick and item.drop_tick,
+                    rig.name .. " did not expose a complete transfer interval")
+                report_item(rig, item, rate, false, tick)
+            end
+        end
+
+        local function destroy_rig(rig)
+            local unit_number = rig.inserter.unit_number
+            if rig.inserter.valid then rig.inserter.destroy {raise_destroy = true} end
+            executor.probe_remove(unit_number)
+            for _, key in ipairs(scheduler.chunk_keys(unit_number)) do
+                executor.forget(key)
+                scheduler.queue_remove(key)
+            end
+            for _, entity in ipairs({rig.source, rig.destination, rig.pole, rig.generator}) do
+                if entity.valid then entity.destroy {raise_destroy = true} end
+            end
+        end
+
+        local function start_group(index)
+            local rate = rates[index]
+            if not rate then return end
+            set_rate("inserter", rate)
+            local start_tick = game.tick
+            local group = {}
+            for _, name in ipairs(inserter_types) do
+                group[#group + 1] = create_rig(name, start_tick, false)
+            end
+            local blocked = create_rig("preservation-fast-inserter", start_tick, true)
+
+            local function step()
+                local tick = game.tick
+                local complete = true
+                for _, rig in ipairs(group) do
+                    sample(rig, tick)
+                    if count_item(rig.source_inventory, SPOILABLE_ITEM) ~= 0
+                        or count_item(rig.destination_inventory, SPOILABLE_ITEM)
+                            ~= rig.transfer_count * #rig.items
+                        or rig.inserter.held_stack.valid_for_read then
+                        complete = false
+                    end
+                end
+                sample(blocked, tick)
+                local blocked_complete = blocked.inserter.held_stack.valid_for_read
+                    and blocked.items[1].pickup_tick
+                    and tick - blocked.items[1].pickup_tick >= blocked_hold_ticks
+
+                if complete and blocked_complete then
+                    for _, rig in ipairs(group) do report(rig, rate, false, tick) end
+                    report(blocked, rate, true, tick)
+                    for _, rig in ipairs(group) do destroy_rig(rig) end
+                    destroy_rig(blocked)
+                    after_ticks(1, function() start_group(index + 1) end)
+                elseif tick - start_tick > timeout then
+                    local details = {}
+                    for _, rig in ipairs(group) do
+                        details[#details + 1] = ("%s source=%d destination=%d held=%s status=%s energy=%.0f"):format(
+                            rig.name,
+                            count_item(rig.source_inventory, SPOILABLE_ITEM),
+                            count_item(rig.destination_inventory, SPOILABLE_ITEM),
+                            tostring(rig.inserter.held_stack.valid_for_read),
+                            tostring(rig.inserter.status),
+                            rig.inserter.energy)
+                    end
+                    details[#details + 1] = ("blocked source=%d destination=%d held=%s status=%s energy=%.0f"):format(
+                        count_item(blocked.source_inventory, SPOILABLE_ITEM),
+                        count_item(blocked.destination_inventory, SPOILABLE_ITEM),
+                        tostring(blocked.inserter.held_stack.valid_for_read),
+                        tostring(blocked.inserter.status),
+                        blocked.inserter.energy)
+                    error(("Inserter transfer timed out at rate %d: %s"):format(
+                        rate, table.concat(details, "; ")))
+                else
+                    after_ticks(1, step)
+                end
+            end
+            after_ticks(1, step)
+        end
+
+        start_group(1)
     end)
 
     test("Quality-scaled logistic chest preservation", function()
