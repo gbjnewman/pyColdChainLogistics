@@ -37,7 +37,7 @@
 --
 --   -- Warehouses:
 --   proxy        owned power-proxy LuaEntity
---   powered      previous power-threshold state (legacy powered warehouse)
+--   powered      previous power-threshold state (first legacy warehouse chunk)
 --   cold_state   shared freezer state {capacity, level, total, tick,
 --                displayed?, frozen?}
 --   cold_seen    cumulative cold recovery already consumed by this chunk
