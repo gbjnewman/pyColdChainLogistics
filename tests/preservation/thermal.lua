@@ -140,7 +140,6 @@ return function()
             "The test source must provide less power than the freezer's configured demand")
 
         proxy.energy = proxy.electric_buffer_size / 2
-        local initial_energy = proxy.energy
         after_ticks(60, function()
             executor.check_warehouse_power(game.tick)
             assert(proxy.energy > proxy.electric_buffer_size * 0.4
