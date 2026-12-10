@@ -44,7 +44,7 @@ for revision in old new; do
     printf '\nif script.test_arg and script.test_arg:match("^benchmark-") then require("tests.thermal-benchmark") end\n' >> "$source/control.lua"
     if [[ "$revision" == new ]]; then
         cp "$root/test-configs/scenarios/thermal-sampling-benchmark.lua" "$source/tests/thermal-sampling-benchmark.lua"
-        printf '\nif script.test_arg and script.test_arg:match("^thermal%-sampling%-") then require("tests.thermal-sampling-benchmark") end\n' >> "$source/control.lua"
+        printf '\n%s\n' 'if script.test_arg and script.test_arg:match("^thermal%-sampling%-") then require("tests.thermal-sampling-benchmark") end' >> "$source/control.lua"
     fi
     ln -sfn "$source" "$dir/mods/pyColdChainLogistics"
     factorio --create "$dir/benchmark-$revision.zip" --map-gen-seed 12345 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/benchmark-$revision-create.log"
