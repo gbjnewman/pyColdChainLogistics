@@ -168,7 +168,6 @@ return function()
 
             inserter.pickup_target = source
             inserter.drop_target = destination
-            inserter.inserter_stack_size_override = 1
             assert(inserter.pickup_target == source and inserter.drop_target == destination,
                 name .. " could not bind its source and destination")
             generator.power_production = 100000000
