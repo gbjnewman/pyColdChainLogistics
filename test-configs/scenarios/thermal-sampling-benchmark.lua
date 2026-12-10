@@ -85,16 +85,14 @@ function executor.check_warehouse_power(tick)
     if measured_ticks == MEASURE_TICKS then
         assert(count_keys(storage.warehouse_index) == phase.freezers,
             "A freezer power proxy became invalid during measurement")
-        local profiler_text = tostring(profiler)
-        assert(profiler_text ~= "", "Profiler returned no timing data")
         results[#results + 1] = {
             freezers = phase.freezers,
             speed = phase.speed,
             ticks = measured_ticks,
-            profiler_text = profiler_text,
+            profiler = profiler,
         }
-        log(("THERMAL-SAMPLE freezers=%d speed=%dx ticks=%d profiler=%s")
-            :format(phase.freezers, phase.speed, measured_ticks, profiler_text))
+        log(("THERMAL-SAMPLE freezers=%d speed=%dx ticks=%d")
+            :format(phase.freezers, phase.speed, measured_ticks))
 
         if phase_index < #phases then
             select_phase(phase_index + 1)
@@ -171,17 +169,19 @@ local function setup()
 end
 
 local function write_report()
-    local output = {}
     for _, result in ipairs(results) do
-        output[#output + 1] = (
-            "THERMAL-SAMPLE freezers=%d speed=%dx ticks=%d\nPower pass total (%d ticks): "
-        ):format(result.freezers, result.speed, result.ticks, result.ticks)
-        output[#output + 1] = result.profiler_text
-        output[#output + 1] = "\n"
+        local filename = ("benchmark-thermal-sampling-%d-%dx.txt")
+            :format(result.freezers, result.speed)
+        -- Keep the profiler as a LocalisedString parameter so Factorio renders
+        -- its duration. One small file per case stays below the 20-parameter
+        -- LocalisedString limit.
+        helpers.write_file(filename, {
+            ("THERMAL-SAMPLE freezers=%d speed=%dx ticks=%d\nPower pass total (%d ticks): ")
+                :format(result.freezers, result.speed, result.ticks, result.ticks),
+            result.profiler,
+            "\n",
+        })
     end
-    -- helpers.write_file accepts one localised string; a 12-case table would
-    -- exceed Factorio's 20-parameter localised-string limit.
-    helpers.write_file("benchmark-thermal-sampling.txt", table.concat(output))
 end
 
 script.on_nth_tick(1, function()
