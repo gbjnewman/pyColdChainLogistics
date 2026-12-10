@@ -253,12 +253,14 @@ return function()
         local function report(rig, rate, blocked, tick)
             local held = rig.inserter.held_stack
             local final_spoil_tick
+            local held_ticks
             if blocked then
                 assert(held.valid_for_read and held.name == SPOILABLE_ITEM,
                     "Blocked control did not retain its item")
                 final_spoil_tick = held.spoil_tick
                 assert(rig.pickup_tick and tick - rig.pickup_tick >= blocked_hold_ticks,
                     "Blocked control did not hold its item for the measurement window")
+                held_ticks = tick - rig.pickup_tick
             else
                 assert(rig.source_inventory.get_item_count(SPOILABLE_ITEM) == 0
                     and rig.destination_inventory.get_item_count(SPOILABLE_ITEM) == 1
@@ -278,6 +280,8 @@ return function()
                 final_spoil_tick = output.spoil_tick
                 assert(rig.pickup_tick and rig.drop_tick,
                     rig.name .. " did not expose a complete held interval")
+                held_ticks = rig.drop_tick - rig.pickup_tick
+                assert(held_ticks >= 1, rig.name .. " produced an invalid held interval")
             end
 
             local actual = final_spoil_tick - rig.initial_spoil_tick
@@ -288,16 +292,20 @@ return function()
             if #rig.observation_ticks < 2 then
                 assert(actual == 0, rig.name .. " recovered an item without repeated observations")
             end
+            local intervals = {}
+            for i = 2, #rig.observation_ticks do
+                intervals[#intervals + 1] = rig.observation_ticks[i] - rig.observation_ticks[i - 1]
+            end
+            local interval_report = #intervals > 0 and table.concat(intervals, ",") or "none"
             if blocked then
                 assert(#rig.observation_ticks >= 2 and actual > 0,
                     "Blocked control did not demonstrate repeated-observation recovery")
-                log(("INSERTER-BLOCKED rate=%d held=%d observations=%d recovery=%d"):format(
-                    rate, tick - rig.pickup_tick, #rig.observation_ticks, actual))
+                log(("INSERTER-BLOCKED rate=%d held=%d observations=%d intervals=%s recovery=%d"):format(
+                    rate, held_ticks, #rig.observation_ticks, interval_report, actual))
             else
-                local held_ticks = rig.drop_tick - rig.pickup_tick
-                log(("INSERTER-TRANSFER rate=%d type=%s remaining=%d held=%d observations=%d recovery=%d"):format(
+                log(("INSERTER-TRANSFER rate=%d type=%s remaining=%d held=%d observations=%d intervals=%s recovery=%d"):format(
                     rate, rig.name, rig.remaining, held_ticks,
-                    #rig.observation_ticks, actual))
+                    #rig.observation_ticks, interval_report, actual))
             end
         end
 
