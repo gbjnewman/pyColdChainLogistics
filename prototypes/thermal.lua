@@ -343,6 +343,8 @@ end
 -- warehouse (and platform bays) retain their old behavior and settings.
 local proxy = table.deepcopy(data.raw.roboport["warehouse-power-proxy"])
 proxy.name = "cold-chain-power-proxy"
+-- Attribute network statistics to the freezer the proxy powers.
+proxy.localised_name = table.deepcopy(freezer.localised_name or {"cold-chain.freezing-warehouse"})
 local freezer = data.raw.container["freezing-py-warehouse-basic"]
     or data.raw.container["freezing-warehouse"]
 proxy.collision_box = table.deepcopy(freezer.collision_box)
