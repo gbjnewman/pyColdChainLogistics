@@ -191,12 +191,11 @@ return function()
             local fractions = blocked and {remaining_fractions[1]} or remaining_fractions
             for i, fraction in ipairs(fractions) do
                 local stack = source_inventory[i]
-                assert(stack.set_stack {name = SPOILABLE_ITEM, count = transfer_count},
-                    "Could not seed " .. name .. " transfer batch " .. i)
                 local quality_name = blocked and qualities[1] or qualities[i]
-                local quality = assert(prototypes.quality[quality_name],
-                    "Missing test quality " .. quality_name)
-                stack.quality = quality
+                assert(prototypes.quality[quality_name], "Missing test quality " .. quality_name)
+                assert(stack.set_stack {
+                    name = SPOILABLE_ITEM, count = transfer_count, quality = quality_name,
+                }, "Could not seed " .. name .. " transfer batch " .. i)
                 local remaining = math.floor(full_life * fraction)
                 local spoil_tick = start_tick + remaining
                 stack.spoil_tick = spoil_tick
