@@ -134,6 +134,17 @@ return function()
         assert(timeout > blocked_hold_ticks,
             "The test item does not have enough spoil life for the transfer measurement")
 
+        local function count_item(inventory, name)
+            local count = 0
+            for i = 1, #inventory do
+                local stack = inventory[i]
+                if stack.valid_for_read and stack.name == name then
+                    count = count + stack.count
+                end
+            end
+            return count
+        end
+
         local function create_rig(name, start_tick, blocked)
             local surface = game.surfaces.nauvis
             local force = game.forces.player
@@ -338,7 +349,7 @@ return function()
                     and held.count == rig.transfer_count,
                     "Blocked control did not retain its complete pickup stack")
                 assert(rig.destination_blocked
-                    and rig.destination_inventory.get_item_count(SPOILABLE_ITEM) == 0,
+                    and count_item(rig.destination_inventory, SPOILABLE_ITEM) == 0,
                     "Blocked control destination was not full")
                 item.final_spoil_tick = held.spoil_tick
                 assert(item.pickup_tick and tick - item.pickup_tick >= blocked_hold_ticks,
@@ -347,8 +358,8 @@ return function()
                 return
             end
 
-            assert(rig.source_inventory.get_item_count(SPOILABLE_ITEM) == 0
-                and rig.destination_inventory.get_item_count(SPOILABLE_ITEM)
+            assert(count_item(rig.source_inventory, SPOILABLE_ITEM) == 0
+                and count_item(rig.destination_inventory, SPOILABLE_ITEM)
                     == rig.transfer_count * #rig.items
                 and not rig.inserter.held_stack.valid_for_read,
                 rig.name .. " did not complete all transfer cycles")
@@ -406,8 +417,8 @@ return function()
                 local complete = true
                 for _, rig in ipairs(group) do
                     sample(rig, tick)
-                    if rig.source_inventory.get_item_count(SPOILABLE_ITEM) ~= 0
-                        or rig.destination_inventory.get_item_count(SPOILABLE_ITEM)
+                    if count_item(rig.source_inventory, SPOILABLE_ITEM) ~= 0
+                        or count_item(rig.destination_inventory, SPOILABLE_ITEM)
                             ~= rig.transfer_count * #rig.items
                         or rig.inserter.held_stack.valid_for_read then
                         complete = false
@@ -429,15 +440,15 @@ return function()
                     for _, rig in ipairs(group) do
                         details[#details + 1] = ("%s source=%d destination=%d held=%s status=%s energy=%.0f"):format(
                             rig.name,
-                            rig.source_inventory.get_item_count(SPOILABLE_ITEM),
-                            rig.destination_inventory.get_item_count(SPOILABLE_ITEM),
+                            count_item(rig.source_inventory, SPOILABLE_ITEM),
+                            count_item(rig.destination_inventory, SPOILABLE_ITEM),
                             tostring(rig.inserter.held_stack.valid_for_read),
                             tostring(rig.inserter.status),
                             rig.inserter.energy)
                     end
                     details[#details + 1] = ("blocked source=%d destination=%d held=%s status=%s energy=%.0f"):format(
-                        blocked.source_inventory.get_item_count(SPOILABLE_ITEM),
-                        blocked.destination_inventory.get_item_count(SPOILABLE_ITEM),
+                        count_item(blocked.source_inventory, SPOILABLE_ITEM),
+                        count_item(blocked.destination_inventory, SPOILABLE_ITEM),
                         tostring(blocked.inserter.held_stack.valid_for_read),
                         tostring(blocked.inserter.status),
                         blocked.inserter.energy)
