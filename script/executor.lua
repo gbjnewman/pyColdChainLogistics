@@ -197,8 +197,8 @@ local function walk(inv, stacks, from, to, recover, tick, cap,
     -- that is worth the duplicated lines. See preserve_stack for why the
     -- ceiling comes from spoil_percent and not the prototype.
     --
-    -- A slot only receives recovery when its signature (item name, stack count
-    -- and spoil tick) matches the previous visit. A changed stack may contain
+    -- A slot only receives recovery when its signature (item name, stack count,
+    -- quality when enabled, and spoil tick) matches the previous visit. A changed stack may contain
     -- items inserted after that visit, so it becomes the new baseline without
     -- receiving recovery for that interval.
     local ceiling = tick - FRESHNESS_MARGIN
@@ -212,25 +212,29 @@ local function walk(inv, stacks, from, to, recover, tick, cap,
 
         if stack.valid_for_read then
             local spoils_at = stack.spoil_tick
-            if spoils_at > 0 and item_is_preservable(stack.name) then
-                local quality = quality_enabled and stack.quality.name
+            local name = spoils_at > 0 and stack.name
+            local eligible = name and preservable[name]
+            if eligible or (eligible == nil and item_is_preservable(name)) then
+                local count = stack.count
+                local quality
+                if quality_enabled then quality = stack.quality.name end
                 local previous = slot_state and slot_state[i]
                 local unchanged = not slot_state or
                     (slot_state_ready and previous
-                     and previous.name == stack.name
-                     and previous.count == stack.count
+                     and previous.name == name
+                     and previous.count == count
                      and previous.quality == quality
                      and previous.spoil_tick == spoils_at)
 
                 if unchanged then
                     local share = 1 - stack.spoil_percent
-                    if share > 0 and spoils_at < ceiling
-                        + floor((spoils_at - tick) / share + 0.5) then
-                        local limit = ceiling
-                            + floor((spoils_at - tick) / share + 0.5)
-                        local extended = spoils_at + recover
-                        spoils_at = extended < limit and extended or limit
-                        stack.spoil_tick = spoils_at
+                    if share > 0 then
+                        local limit = ceiling + floor((spoils_at - tick) / share + 0.5)
+                        if spoils_at < limit then
+                            local extended = spoils_at + recover
+                            spoils_at = extended < limit and extended or limit
+                            stack.spoil_tick = spoils_at
+                        end
                     end
                 end
 
@@ -240,9 +244,11 @@ local function walk(inv, stacks, from, to, recover, tick, cap,
                         state = {}
                         slot_state[i] = state
                     end
-                    state.name = stack.name
-                    state.count = stack.count
-                    state.quality = quality
+                    if not unchanged then
+                        state.name = name
+                        state.count = count
+                        state.quality = quality
+                    end
                     state.spoil_tick = spoils_at
                 end
             else
@@ -680,18 +686,20 @@ local function process_inserter(entry, tick)
     if elapsed > 0 then entry.last = tick end
 
     local held = entry.entity.held_stack
-    local spoils_at, quality
+    local spoils_at, name, count, quality
     local unchanged = false
 
     if held and held.valid_for_read then
         local spoil_tick = held.spoil_tick
-        if spoil_tick > 0 and item_is_preservable(held.name) then
+        name = spoil_tick > 0 and held.name
+        if name and item_is_preservable(name) then
             spoils_at = spoil_tick
-            quality = quality_enabled and held.quality.name
+            count = held.count
+            if quality_enabled then quality = held.quality.name end
             local previous = entry.stack_state
             unchanged = entry.stack_state_ready and previous
-                and previous.name == held.name
-                and previous.count == held.count
+                and previous.name == name
+                and previous.count == count
                 and previous.quality == quality
                 and previous.spoil_tick == spoils_at
         end
@@ -715,8 +723,8 @@ local function process_inserter(entry, tick)
             state = {}
             entry.stack_state = state
         end
-        state.name = held.name
-        state.count = held.count
+        state.name = name
+        state.count = count
         state.quality = quality
         state.spoil_tick = held.spoil_tick
     else

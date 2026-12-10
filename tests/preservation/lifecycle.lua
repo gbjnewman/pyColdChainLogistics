@@ -113,6 +113,11 @@ return function()
         local source = game.create_force("cold-chain-lifecycle-source")
         local destination = game.create_force("cold-chain-lifecycle-destination")
         warehouse.force, proxy.force = source, source
+        local source_index = source.index
+        -- Model the per-force grant that historical configuration migration records.
+        storage.legacy_recipe_access[source_index] = {["preservation-long-inserter"] = true}
+        source.technologies["preservation-fast-inserter"].researched = true
+        assert(source.recipes["preservation-long-inserter"].enabled, "The source grant was not applied")
         local entry = scheduler.entry_for(warehouse.unit_number)
         local stack = fixtures.add_spoilable_at(warehouse.get_inventory(defines.inventory.chest), 1)
         proxy.energy = fixtures.WAREHOUSE_POWER_CAPACITY
@@ -123,12 +128,35 @@ return function()
         after_ticks(1, function()
             assert(warehouse.force == destination and proxy.force == destination,
                 "The force merge split the warehouse from its proxy")
+            assert(not storage.legacy_recipe_access[source_index]
+                and not destination.recipes["preservation-long-inserter"].enabled,
+                "Merging a force retained its retired grant or passed it to the destination")
             assert(entry.proxy == proxy and proxy.energy > 0.9 * energy and proxy_count(warehouse, proxy.name) == 1,
                 "The force merge replaced or reset the original proxy")
         end)
         after_ticks(config.PERIOD_MIN + 2, function()
             assert(stack.spoil_tick > deadline, "The merged warehouse lost preservation")
-            game.merge_forces(destination, game.forces.player)
+            storage.lifecycle_merge_test = {
+                uid = warehouse.unit_number, proxy_uid = proxy.unit_number, force = destination.index,
+                deadline = stack.spoil_tick,
+            }
+        end)
+    end).after_reload_mods(function()
+        local saved = assert(storage.lifecycle_merge_test, "The merged warehouse fixture was not saved")
+        local warehouse = assert(game.get_entity_by_unit_number(saved.uid))
+        local proxy = assert(game.get_entity_by_unit_number(saved.proxy_uid))
+        local force = assert(game.forces[saved.force])
+        local entry = assert(scheduler.entry_for(saved.uid))
+        assert(entry.proxy == proxy and proxy.force == force and warehouse.force == force,
+            "Reload lost the merged warehouse or its tracked power proxy")
+        local stack = warehouse.get_inventory(defines.inventory.chest)[1]
+        assert(stack.spoil_tick >= saved.deadline, "Reload lost the merged warehouse's spoil deadline")
+        after_ticks(config.PERIOD_MIN + 2, function()
+            assert(stack.spoil_tick > saved.deadline, "Preservation did not resume after the reload")
+            warehouse.destroy {raise_destroy = true}
+            assert(not proxy.valid, "Removing the reloaded warehouse left its proxy")
+            game.merge_forces(force, game.forces.player)
+            storage.lifecycle_merge_test = nil
         end)
     end)
 
