@@ -65,7 +65,7 @@
 -- cold_state is shared by all chunks of one freezer; cold_seen is per chunk.
 -- Active probes live separately in storage.probes. Old queue entries with
 -- kind "probe" are compatibility leftovers and are removed when processed.
--- full_freeze is retired. The old seen flag is cleared on an inventory walk.
+-- The legacy seen flag is cleared on an inventory walk; it is not current state.
 --
 -- @module script.scheduler
 
