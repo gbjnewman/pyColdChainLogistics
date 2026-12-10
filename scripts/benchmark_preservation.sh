@@ -87,7 +87,7 @@ PY
 
 for freezers in 1000 200 40; do
     for speed in 1 2 4 8; do
-        rm -f "$dir/script-output/benchmark-thermal-sampling-$freezers-\${speed}x.txt"
+        rm -f "$dir/script-output/benchmark-thermal-sampling-$freezers-${speed}x.txt"
     done
 done
 factorio --test-save "$dir/benchmark-new.zip" --test-arg thermal-sampling --test-ticks 18000 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/benchmark-thermal-sampling.log"
@@ -95,7 +95,7 @@ grep -F "THERMAL-SAMPLE freezers=40 speed=8x ticks=1200" "$dir/benchmark-thermal
 : > "$dir/benchmark-thermal-sampling.txt"
 for freezers in 1000 200 40; do
     for speed in 1 2 4 8; do
-        report="$dir/script-output/benchmark-thermal-sampling-$freezers-\${speed}x.txt"
+        report="$dir/script-output/benchmark-thermal-sampling-$freezers-${speed}x.txt"
         test -s "$report"
         cat "$report" >> "$dir/benchmark-thermal-sampling.txt"
     done
