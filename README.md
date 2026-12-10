@@ -72,7 +72,7 @@ Automated upgrade and reload tests cover versions 1.0.2, 1.1.0 and 1.2.0. Older 
 ### Preservation limitations
 
 - Items in the Pyanodons `py-nuclear` subgroup decay normally, regardless of refrigeration or freezing.
-- AAI loaders preserve observed resident stacks on their own lines, not connected belts. Brief transit can receive less than the nominal slowdown. Active inserter transfer preservation has not yet been fully characterised.
+- AAI loaders preserve observed resident stacks on their own lines, not connected belts. Inserters only recover spoilage when the same stack remains held across multiple scheduler checks. Quick transfers may finish before a second check and receive little or no benefit; blocked hands are more likely to benefit. See [inserter preservation measurements](docs/inserter-preservation.md).
 - Space Age uses a shared hub inventory. Bay ranges are assigned in ascending entity unit-number order; this is a mod convention, not native bay-to-slot ownership.
 - Polling cannot guarantee preservation of items that spoil before their first observation. The optional large-factory optimisation may further delay detection of count-neutral replacements.
 
