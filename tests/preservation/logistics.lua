@@ -145,37 +145,35 @@ return function()
             end
             assert(position, "Could not find a position for " .. name)
 
-            local inserter = assert(surface.create_entity {
+            local inserter = register_fixture(assert(surface.create_entity {
                 name = name, position = position, direction = defines.direction.east,
                 force = force, raise_built = true,
-            }, "Could not create " .. name)
-            local source = assert(surface.create_entity {
+            }, "Could not create " .. name))
+            local source = register_fixture(assert(surface.create_entity {
                 name = "steel-chest", position = inserter.pickup_position,
                 force = force, raise_built = true,
-            }, "Could not create the source chest for " .. name)
-            local destination = assert(surface.create_entity {
+            }, "Could not create the source chest for " .. name))
+            local destination = register_fixture(assert(surface.create_entity {
                 name = "steel-chest", position = inserter.drop_position,
                 force = force, raise_built = true,
-            }, "Could not create the destination chest for " .. name)
-            local pole = assert(surface.create_entity {
+            }, "Could not create the destination chest for " .. name))
+            local pole = register_fixture(assert(surface.create_entity {
                 name = "substation", position = {x = position.x, y = position.y + 5},
                 force = force, raise_built = true,
-            }, "Could not power " .. name)
-            local generator = assert(surface.create_entity {
+            }, "Could not power " .. name))
+            local generator = register_fixture(assert(surface.create_entity {
                 name = "electric-energy-interface",
                 position = {x = position.x, y = position.y + 8},
                 force = force, raise_built = true,
-            }, "Could not create the power source for " .. name)
+            }, "Could not create the power source for " .. name))
 
             inserter.pickup_target = source
             inserter.drop_target = destination
+            assert(inserter.pickup_target == source and inserter.drop_target == destination,
+                name .. " could not bind its source and destination")
             generator.power_production = 100000000
             generator.power_usage = 0
             generator.energy = generator.electric_buffer_size
-
-            for _, entity in ipairs({inserter, source, destination, pole, generator}) do
-                register_fixture(entity)
-            end
 
             local source_inventory = source.get_inventory(defines.inventory.chest)
             local destination_inventory = destination.get_inventory(defines.inventory.chest)
@@ -202,6 +200,10 @@ return function()
             return {
                 name = name,
                 inserter = inserter,
+                source = source,
+                destination = destination,
+                pole = pole,
+                generator = generator,
                 source_inventory = source_inventory,
                 destination_inventory = destination_inventory,
                 entry = entry,
@@ -302,11 +304,14 @@ return function()
 
         local function destroy_rig(rig)
             local unit_number = rig.inserter.unit_number
-            rig.inserter.destroy {raise_destroy = true}
+            if rig.inserter.valid then rig.inserter.destroy {raise_destroy = true} end
             executor.probe_remove(unit_number)
             for _, key in ipairs(scheduler.chunk_keys(unit_number)) do
                 executor.forget(key)
                 scheduler.queue_remove(key)
+            end
+            for _, entity in ipairs({rig.source, rig.destination, rig.pole, rig.generator}) do
+                if entity.valid then entity.destroy {raise_destroy = true} end
             end
         end
 
