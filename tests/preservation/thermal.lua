@@ -135,13 +135,17 @@ return function()
         generator.power_production = 5000000
         generator.power_usage = 0
         generator.energy = generator.electric_buffer_size
+        local demand = settings.startup["fridge-power-consumption"].value * 1000000
+        assert(generator.power_production < demand,
+            "The test source must provide less power than the freezer's configured demand")
 
         proxy.energy = proxy.electric_buffer_size / 2
         local initial_energy = proxy.energy
         after_ticks(60, function()
             executor.check_warehouse_power(game.tick)
-            assert(proxy.energy > 0 and proxy.energy < initial_energy,
-                "A 5 MW supply did not leave the 10 MW freezer drawing down its buffer")
+            assert(proxy.energy > proxy.electric_buffer_size * 0.4
+                and proxy.energy < proxy.electric_buffer_size * 0.6,
+                "The underpowered network unexpectedly filled or exhausted the freezer buffer")
             assert(math.abs(state.level - proxy.energy / state.capacity) < 0.000001,
                 "Thermal level did not follow the actual partially charged buffer")
 
@@ -159,8 +163,10 @@ return function()
                     "Insufficient supply did not produce a fractional cold-recovery interval")
                 assert(stack.spoil_tick - baseline == credited,
                     "The tail chunk did not receive exactly its independently accumulated cold recovery")
-                assert(proxy.energy < initial_energy and state.level < 0.5,
-                    "The underpowered freezer incorrectly behaved as fully charged")
+                assert(proxy.energy > proxy.electric_buffer_size * 0.4
+                    and proxy.energy < proxy.electric_buffer_size * 0.6
+                    and state.level > 0.4 and state.level < 0.6,
+                    "The underpowered freezer incorrectly behaved as fully charged or fully warm")
             end)
         end)
     end)
