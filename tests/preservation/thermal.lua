@@ -13,6 +13,32 @@ local create_warehouse = fixtures.create_warehouse
 local register_fixture = fixtures.register_fixture
 local set_rate = fixtures.set_rate
 
+local function network_power_watts(pole, prototype_name)
+    local stats = pole.electric_network_statistics
+    assert(stats and stats.valid, "Power test pole has no valid network statistics")
+    return stats.get_flow_count {
+        name = prototype_name,
+        category = "input",
+        precision_index = defines.flow_precision_index.five_seconds,
+    } * 60
+end
+
+local function assert_power_watts(actual, expected, label)
+    local tolerance = math.max(1000, math.abs(expected) * 0.01)
+    assert(math.abs(actual - expected) <= tolerance,
+        ("%s: expected %.3f MW, got %.3f MW")
+            :format(label, expected / 1000000, actual / 1000000))
+end
+
+local function assert_only_proxy_consumes(stats, proxy_name)
+    for name, energy in pairs(stats.input_counts) do
+        if name ~= proxy_name and energy > 0 then
+            error(("Unexpected electrical consumer %s in isolated freezer network")
+                :format(name))
+        end
+    end
+end
+
 return function()
     test("Temperature history integration", function()
         local state = cold.new(100, 0, 0)
@@ -57,7 +83,7 @@ return function()
         end
     end)
 
-    test("Native energy buffer charge and discharge", function()
+    test("Native energy buffer and electrical network reporting", function()
         local warehouse = create_entity("freezing-warehouse")
         local proxy = assert(warehouse.surface.find_entity(config.COLD_PROXY_NAME, warehouse.position))
         register_fixture(proxy)
@@ -67,6 +93,7 @@ return function()
             assert(scheduler.entry_for(key).cold_state == state, "Inventory chunks do not share cold state")
         end
         assert(proxy.energy == 0 and state.level == 0, "New freezers must start warm")
+
         local p, surface = warehouse.position, warehouse.surface
         local pole = surface.create_entity {
             name = "substation", position = {x = p.x + 5, y = p.y},
@@ -74,8 +101,9 @@ return function()
         }
         assert(pole, "Could not place power test substation")
         register_fixture(pole)
+        local generator_position = {x = p.x + 8, y = p.y}
         local generator = surface.create_entity {
-            name = "electric-energy-interface", position = {x = p.x + 8, y = p.y},
+            name = "electric-energy-interface", position = generator_position,
             force = warehouse.force,
         }
         assert(generator, "Could not create power test source")
@@ -85,25 +113,101 @@ return function()
         generator.energy = generator.electric_buffer_size
         proxy.energy = 0
 
-        after_ticks(60, function()
-            local charge = proxy.energy
-            assert(math.abs(charge - 20000000) < 1000000, "Unexpected native charge: " .. charge)
-            assert(state.level > 0 and state.level < 0.01, "Native cold state did not follow energy")
+        assert(pole.electric_network_id == proxy.electric_network_id,
+            "Freezer power proxy is not connected to the measured network")
+        assert(pole.electric_network_id == generator.electric_network_id,
+            "Test generator is not connected to the measured network")
+
+        local idle = settings.startup["fridge-power-consumption"].value * 1000000
+        local capacity = settings.startup["fridge-power-capacity"].value * 1000000
+        local input_limit = proxy.get_electric_input_flow_limit()
+        assert(math.abs(input_limit - idle * 3) < 1,
+            "Freezer input-flow limit does not match its configured 3x charging limit")
+        assert(math.abs(proxy.electric_buffer_size - capacity) < 1,
+            "Freezer buffer does not match its configured capacity")
+
+        local ticks, seconds = 360, 6
+        local initial_energy = proxy.energy
+        after_ticks(ticks, function()
+            local gained = proxy.energy - initial_energy
+            local reported = network_power_watts(pole, proxy.name)
+            local buffer_rate = gained / seconds
+            assert_power_watts(reported, input_limit, "Charging network draw")
+            assert_power_watts(buffer_rate, idle * 2, "Charging buffer growth")
+            assert_power_watts(reported - buffer_rate, idle, "Charging idle consumption")
+            assert_only_proxy_consumes(pole.electric_network_statistics, proxy.name)
+            assert(math.abs(state.level - proxy.energy / capacity) < 0.000001,
+                "Thermal level did not follow the charging buffer")
+            log(("COLD-POWER charging: network=%gMW buffer=%gMW idle=%gMW")
+                :format(reported / 1000000, buffer_rate / 1000000,
+                    (reported - buffer_rate) / 1000000))
+
             proxy.energy = proxy.electric_buffer_size
+            local full_start = proxy.energy
             local inv = warehouse.get_inventory(defines.inventory.chest)
             local stack = add_spoilable_at(inv, #inv)
-            after_ticks(60, function()
+            after_ticks(ticks, function()
                 local full = proxy.energy
+                local full_draw = network_power_watts(pole, proxy.name)
+                local full_buffer_rate = (full - full_start) / seconds
                 assert(full == proxy.electric_buffer_size, "Powered buffer did not stay full")
                 assert(state.level == 1, "Full charge is not full preservation")
+                assert_power_watts(full_draw, idle, "Fully charged network draw")
+                assert_power_watts(full_buffer_rate, 0, "Fully charged buffer growth")
+                assert_power_watts(full_draw - full_buffer_rate, idle,
+                    "Fully charged idle consumption")
+                assert_only_proxy_consumes(pole.electric_network_statistics, proxy.name)
+
+                -- Start the outage from a known partial charge so recovery
+                -- remains below capacity for the entire measurement window.
+                proxy.energy = proxy.electric_buffer_size / 2
+                local outage_start = proxy.energy
                 local baseline = stack.spoil_tick
                 generator.destroy()
-                after_ticks(60, function()
-                    local loss = full - proxy.energy
-                    log(("COLD-NATIVE charge-J/s=%g full-J=%g loss-J/s=%g"):format(charge, full, loss))
-                    assert(math.abs(loss - 10000000) < 1000000, "Unexpected discharge rate")
-                    assert(state.level < 1 and state.level > 0.99, "Cold did not decay gradually")
-                    assert(stack.spoil_tick > baseline, "Outage discarded residual cold")
+                after_ticks(ticks, function()
+                    local outage_energy = proxy.energy
+                    local loss_rate = (outage_energy - outage_start) / seconds
+                    local outage_draw = network_power_watts(pole, proxy.name)
+                    assert_power_watts(outage_draw, 0, "Power-outage network draw")
+                    assert_power_watts(loss_rate, -idle, "Power-outage buffer loss")
+                    assert(state.level < 0.5 and state.level > 0.4,
+                        "Cold did not decay gradually during the outage")
+                    assert(stack.spoil_tick > baseline,
+                        "Outage discarded residual cold")
+                    assert_only_proxy_consumes(pole.electric_network_statistics, proxy.name)
+
+                    local restored = surface.create_entity {
+                        name = "electric-energy-interface",
+                        position = generator_position,
+                        force = warehouse.force,
+                    }
+                    assert(restored, "Could not restore the test power source")
+                    register_fixture(restored)
+                    restored.power_production = 100000000
+                    restored.power_usage = 0
+                    restored.energy = restored.electric_buffer_size
+                    assert(pole.electric_network_id == restored.electric_network_id,
+                        "Restored generator did not rejoin the freezer network")
+
+                    after_ticks(ticks, function()
+                        local recovered = proxy.energy - outage_energy
+                        local recovery_rate = recovered / seconds
+                        local recovery_draw = network_power_watts(pole, proxy.name)
+                        assert_power_watts(recovery_draw, input_limit,
+                            "Power-restoration network draw")
+                        assert_power_watts(recovery_rate, idle * 2,
+                            "Power-restoration buffer growth")
+                        assert_power_watts(recovery_draw - recovery_rate, idle,
+                            "Power-restoration idle consumption")
+                        assert(state.level < 1 and state.level > 0.4,
+                            "Cold did not recover gradually with restored power")
+                        assert(math.abs(state.level - proxy.energy / capacity) < 0.000001,
+                            "Thermal level did not follow the recovering buffer")
+                        assert_only_proxy_consumes(pole.electric_network_statistics, proxy.name)
+                        log(("COLD-POWER recovery: network=%gMW buffer=%gMW idle=%gMW")
+                            :format(recovery_draw / 1000000, recovery_rate / 1000000,
+                                (recovery_draw - recovery_rate) / 1000000))
+                    end)
                 end)
             end)
         end)
@@ -140,8 +244,17 @@ return function()
             "The test source must provide less power than the freezer's configured demand")
 
         proxy.energy = proxy.electric_buffer_size / 2
-        after_ticks(60, function()
+        local initial_energy = proxy.energy
+        after_ticks(360, function()
             executor.check_warehouse_power(game.tick)
+            local reported = network_power_watts(pole, proxy.name)
+            local buffer_rate = (proxy.energy - initial_energy) / 6
+            assert_power_watts(reported, 5000000, "Underpowered network draw")
+            assert_power_watts(buffer_rate, -5000000, "Underpowered buffer loss")
+            assert_power_watts(reported - buffer_rate,
+                settings.startup["fridge-power-consumption"].value * 1000000,
+                "Underpowered inferred idle consumption")
+            assert_only_proxy_consumes(pole.electric_network_statistics, proxy.name)
             assert(proxy.energy > proxy.electric_buffer_size * 0.4
                 and proxy.energy < proxy.electric_buffer_size * 0.6,
                 "The underpowered network unexpectedly filled or exhausted the freezer buffer")
