@@ -126,6 +126,7 @@ return function()
         }
         local rates = {20, 10, 5, 0}
         local remaining_fractions = {0.10, 0.35, 0.60, 0.85}
+        local qualities = {"normal", "uncommon", "rare", "epic"}
         local full_life = prototypes.item[SPOILABLE_ITEM].get_spoil_ticks()
         local recovery_window = math.floor(full_life * 0.20)
         local timeout = math.min(2000, math.floor(full_life * 0.10))
@@ -192,6 +193,10 @@ return function()
                 local stack = source_inventory[i]
                 assert(stack.set_stack {name = SPOILABLE_ITEM, count = transfer_count},
                     "Could not seed " .. name .. " transfer batch " .. i)
+                local quality_name = blocked and qualities[1] or qualities[i]
+                local quality = assert(prototypes.quality[quality_name],
+                    "Missing test quality " .. quality_name)
+                stack.quality = quality
                 local remaining = math.floor(full_life * fraction)
                 local spoil_tick = start_tick + remaining
                 stack.spoil_tick = spoil_tick
@@ -200,6 +205,7 @@ return function()
                 items[i] = {
                     initial_spoil_tick = spoil_tick,
                     remaining = remaining,
+                    quality_name = quality_name,
                     observation_ticks = {},
                 }
             end
@@ -250,7 +256,8 @@ return function()
                 assert(held.name == SPOILABLE_ITEM and held.count == rig.transfer_count,
                     rig.name .. " did not hold the expected spoilable stack")
                 item = item_for_tick(rig, held.spoil_tick)
-                assert(item, rig.name .. " held a stack with an unrecognised spoil tick")
+                assert(item and held.quality.name == item.quality_name,
+                    rig.name .. " held a stack with an unrecognised spoil tick or quality")
                 if not item.pickup_tick then item.pickup_tick = tick end
                 item.held_samples = (item.held_samples or 0) + 1
 
@@ -351,11 +358,13 @@ return function()
             for i = 1, #rig.destination_inventory do
                 local stack = rig.destination_inventory[i]
                 if stack.valid_for_read then
-                    assert(stack.name == SPOILABLE_ITEM and stack.count == rig.transfer_count,
-                        rig.name .. " delivered an unexpected transfer stack")
                     local item = item_for_tick(rig, stack.spoil_tick)
-                    assert(item and not item.final_spoil_tick,
-                        rig.name .. " delivered a stack with an unrecognised spoil tick")
+                    assert(stack.name == SPOILABLE_ITEM and stack.count == rig.transfer_count
+                        and item and stack.quality.name == item.quality_name
+                        and not item.final_spoil_tick,
+                        string.format("%s delivered unexpected output: name=%s count=%d quality=%s spoil_tick=%d expected_count=%d",
+                            rig.name, stack.name, stack.count, stack.quality.name,
+                            stack.spoil_tick, rig.transfer_count))
                     item.final_spoil_tick = stack.spoil_tick
                     found = found + 1
                 end
