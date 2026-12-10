@@ -4,7 +4,6 @@ Outstanding work only. Completed work is recorded in Git history and the changel
 
 ## 1. Runtime correctness
 
-- [ ] **Check remaining lifecycle/observation gaps.** Use the existing coverage for containers, logistic storage, wagons, inserters, loaders and platform ranges rather than repeating the whole audit. Investigate uncovered transfer or build/mine/rotate/upgrade, force and save/load paths where signatures or timing can grant unobserved recovery or lose tracking. Retain count-neutral replacement and SKIP_DRIFT invariants.
 - [ ] Update scheduler entry schema comments: remove retired `full_freeze`, document loader kind/state and actual saved fields.
 
 ## 2. Powered freezing and performance

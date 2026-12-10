@@ -229,7 +229,7 @@ scheduler.schedule_at = schedule_at
 -- time to keep its no-spoil promise; a refrigerator or wagon in time to apply
 -- the slowdown a dying item is owed, so it dies on the slowed schedule instead
 -- of the raw one; an inserter in time to preserve a blocked hand.
-function scheduler.schedule(entry, tick)
+function scheduler.schedule(entry, tick, visit_by)
     local period_min = config.PERIOD_MIN
     local period = scheduler.global_period()
     local deadline = entry.deadline
@@ -238,6 +238,9 @@ function scheduler.schedule(entry, tick)
         if slack < period then period = slack end
     end
     if period < period_min then period = period_min end
+    -- A skipped walk can use up the remaining drift allowance before the
+    -- usual minimum period. Its follow-up is a full visit at that boundary.
+    if visit_by then period = math.min(period, visit_by - tick) end
 
     schedule_at(entry, tick, period)
 end

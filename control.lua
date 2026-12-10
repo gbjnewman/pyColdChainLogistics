@@ -126,6 +126,10 @@ local function track(entity)
         return
     end
 
+    -- Build notifications can be raised again for the same entity. The
+    -- scheduler already deduplicates keys, so check before creating a proxy.
+    if scheduler.entry_for(entity.unit_number) then return end
+
     if not spec.inventory then
         local entry = {
             key = entity.unit_number,
@@ -605,9 +609,23 @@ local function init_events()
     -- bay and shift the slot ranges contributed by bays later in the chain.
     filter[#filter + 1] = { filter = "type", type = "cargo-bay" }
 
+    -- An area clone can copy the invisible proxy as well as the warehouse.
+    -- The warehouse's build path owns a new proxy regardless of clone order.
+    local clone_filter = {table.unpack(filter)}
+    clone_filter[#clone_filter + 1] = { filter = "name", name = config.PROXY_NAME }
+    clone_filter[#clone_filter + 1] = { filter = "name", name = config.COLD_PROXY_NAME }
+    script.on_event(defines.events.on_entity_cloned, function(event)
+        local destination = event.destination
+        if not destination.valid then return end
+        if destination.name == config.PROXY_NAME or destination.name == config.COLD_PROXY_NAME then
+            destination.destroy()
+        else
+            OnEntityCreated(event)
+        end
+    end, clone_filter)
+
     for _, event in pairs {
         defines.events.on_built_entity,                 -- player built
-        defines.events.on_entity_cloned,                -- copied
         defines.events.on_robot_built_entity,           -- robot built
         defines.events.on_space_platform_built_entity,  -- space platform
         defines.events.script_raised_built,             -- script created
