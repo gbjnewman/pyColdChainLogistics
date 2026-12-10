@@ -1,6 +1,7 @@
 local fixtures = require("tests.support.preservation-fixtures")
 local config = require("script.config")
 local scheduler = require("script.scheduler")
+local executor = require("script.executor")
 local cold = require("script.thermal-state")
 local DEFAULT_RATES = fixtures.DEFAULT_RATES
 local WAREHOUSE_POWER_CAPACITY = fixtures.WAREHOUSE_POWER_CAPACITY
@@ -104,6 +105,60 @@ return function()
                     assert(state.level < 1 and state.level > 0.99, "Cold did not decay gradually")
                     assert(stack.spoil_tick > baseline, "Outage discarded residual cold")
                 end)
+            end)
+        end)
+    end)
+
+    test("Insufficient electrical supply preserves in proportion to delivered energy", function()
+        local freezer = create_entity("freezing-warehouse")
+        local surface, position = freezer.surface, freezer.position
+        local proxy = assert(surface.find_entity(config.COLD_PROXY_NAME, position))
+        local keys = scheduler.chunk_keys(freezer.unit_number)
+        local first = assert(scheduler.entry_for(keys[1]))
+        local tail = assert(scheduler.entry_for(keys[#keys]))
+        local state = first.cold_state
+        assert(state and tail.cold_state == state and #keys > 1,
+            "Freezer chunks do not share their thermal state")
+
+        local pole = surface.create_entity {
+            name = "substation", position = {x = position.x + 5, y = position.y},
+            force = freezer.force,
+        }
+        assert(pole, "Could not place the underpowered test substation")
+        register_fixture(pole)
+        local generator = surface.create_entity {
+            name = "electric-energy-interface", position = {x = position.x + 8, y = position.y},
+            force = freezer.force,
+        }
+        assert(generator, "Could not create the underpowered test source")
+        register_fixture(generator)
+        generator.power_production = 5000000
+        generator.power_usage = 0
+        generator.energy = generator.electric_buffer_size
+
+        proxy.energy = proxy.electric_buffer_size / 2
+        local initial_energy = proxy.energy
+        after_ticks(60, function()
+            assert(proxy.energy > 0 and proxy.energy < initial_energy,
+                "A 5 MW supply did not leave the 10 MW freezer drawing down its buffer")
+            assert(math.abs(state.level - proxy.energy / state.capacity) < 0.000001,
+                "Thermal level did not follow the actual partially charged buffer")
+
+            local inventory = freezer.get_inventory(defines.inventory.chest)
+            local stack = add_spoilable_at(inventory, #inventory)
+            executor.process_entry(tail, game.tick)
+            local baseline = stack.spoil_tick
+            local integrated_before = math.floor(state.total)
+
+            after_ticks(60, function()
+                executor.process_entry(tail, game.tick)
+                local credited = math.floor(state.total) - integrated_before
+                assert(credited > 0 and credited < 60,
+                    "Insufficient supply did not produce a fractional cold-recovery interval")
+                assert(stack.spoil_tick - baseline == credited,
+                    "The tail chunk did not receive exactly its independently accumulated cold recovery")
+                assert(proxy.energy < initial_energy and state.level < 0.5,
+                    "The underpowered freezer incorrectly behaved as fully charged")
             end)
         end)
     end)
