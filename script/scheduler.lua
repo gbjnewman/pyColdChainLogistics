@@ -301,23 +301,21 @@ function scheduler.queue_add(entry)
         storage.warehouse_index[entry.uid or entry.key] = entry.key
     end
 
-    -- First visit within PERIOD_MIN, so a freshly stocked container's real
-    -- deadline is learned before anything short-lived inside it can spoil -
-    -- inheriting a large factory's long global period here could let a
-    -- freezer-load of nearly-spoiled goods rot before it was ever examined.
+    -- Aim to learn a new container's deadline after PERIOD_MIN. Using the
+    -- factory's longer global period here could let nearly-spoiled goods
+    -- rot before they were first examined.
     --
     -- Everything that arrives on one tick shares a cursor and each entry is
     -- pushed back by the work queued before it, so any bulk arrival - a
     -- blueprint paste, a script spawning a base, the rebuild after a mod
-    -- update - drains at about twice SLOT_BUDGET per tick instead of herding
-    -- onto one due tick. A single build adds nearly nothing to the cursor and
-    -- keeps the prompt first look.
+    -- update - is spread at about twice the speed-adjusted slot budget.
+    -- A single build still gets a prompt first look.
     local now = game.tick
     if arrivals_tick ~= now then
         arrivals_tick, arrivals_work = now, 0
     end
     arrivals_work = arrivals_work + entry.work
-    local stagger = floor(arrivals_work / (2 * config.SLOT_BUDGET))
+    local stagger = floor(arrivals_work / (2 * slot_budget_per_tick()))
     -- With very short-lived modded items even a drain queue can be too slow;
     -- past this point arrivals herd onto one due tick and the credit loop
     -- degrades to as-fast-as-budget-allows, trading smoothness for the

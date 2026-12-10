@@ -227,4 +227,6 @@ return function()
             })
         end)
     end)
+
+    require("tests.preservation.scheduler-speed")()
 end
