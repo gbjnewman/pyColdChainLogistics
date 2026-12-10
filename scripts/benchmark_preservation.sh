@@ -44,7 +44,7 @@ for revision in old new; do
     printf '\nif script.test_arg and script.test_arg:match("^benchmark-") then require("tests.thermal-benchmark") end\n' >> "$source/control.lua"
     if [[ "$revision" == new ]]; then
         cp "$root/test-configs/scenarios/thermal-sampling-benchmark.lua" "$source/tests/thermal-sampling-benchmark.lua"
-        printf '\nif script.test_arg == "thermal-sampling" then require("tests.thermal-sampling-benchmark") end\n' >> "$source/control.lua"
+        printf '\nif script.test_arg and script.test_arg:match("^thermal%-sampling%-") then require("tests.thermal-sampling-benchmark") end\n' >> "$source/control.lua"
     fi
     ln -sfn "$source" "$dir/mods/pyColdChainLogistics"
     factorio --create "$dir/benchmark-$revision.zip" --map-gen-seed 12345 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/benchmark-$revision-create.log"
@@ -90,8 +90,10 @@ for freezers in 1000 200 40; do
         rm -f "$dir/script-output/benchmark-thermal-sampling-$freezers-${speed}x.txt"
     done
 done
-factorio --test-save "$dir/benchmark-new.zip" --test-arg thermal-sampling --test-ticks 18000 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/benchmark-thermal-sampling.log"
-grep -F "THERMAL-SAMPLE freezers=40 speed=8x ticks=1200" "$dir/benchmark-thermal-sampling.log"
+for freezers in 1000 200 40; do
+    factorio --test-save "$dir/benchmark-new.zip" --test-arg "thermal-sampling-$freezers" --test-ticks 6000 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/benchmark-thermal-sampling-$freezers.log"
+    grep -F "THERMAL-SAMPLE freezers=$freezers speed=8x ticks=1200" "$dir/benchmark-thermal-sampling-$freezers.log"
+done
 : > "$dir/benchmark-thermal-sampling.txt"
 for freezers in 1000 200 40; do
     for speed in 1 2 4 8; do
