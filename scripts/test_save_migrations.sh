@@ -118,7 +118,7 @@ for entry in "1.0.2 019b38553759d02c373eb653189fd6bdc2e2ff55" "1.1.0 a68e9c1f4c0
     ln -sfn "$candidate" "$dir/mods/pyColdChainLogistics"
     save_on_server "$dir/saves/legacy-upgrade-ready.zip" "$dir/saves/legacy-upgrade-migrated.zip" "$dir/release-upgrade-$version.log" "RELEASE-UPGRADE PASS: $version"
 
-    factorio --test-save "$dir/saves/legacy-upgrade-migrated.zip" --test-arg release-reload --test-ticks 10 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/release-reload-$version.log"
+    factorio --test-save "$dir/saves/legacy-upgrade-migrated.zip" --test-arg release-reload --test-ticks 100 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/release-reload-$version.log"
     grep -Fq "RELEASE-RELOAD PASS: $version" "$dir/release-reload-$version.log"
 done
 
