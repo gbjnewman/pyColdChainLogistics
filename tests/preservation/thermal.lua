@@ -18,14 +18,14 @@ local function watts_to_joules_per_tick(watts)
     return watts / 60
 end
 
--- Factorio's electric-network input statistics are the power-consumption
--- values shown in the GUI. They represent demand, including buffer refill.
-local function reported_demand_watts(pole, prototype_name)
+-- The electric-network GUI lists input (consumption) and output (production).
+-- These are flow statistics, not the configured maximum input or output.
+local function reported_flow_watts(pole, prototype_name, category)
     local stats = pole.electric_network_statistics
     assert(stats and stats.valid, "Power test pole has no valid network statistics")
     return stats.get_flow_count {
         name = prototype_name,
-        category = "input",
+        category = category,
         precision_index = defines.flow_precision_index.five_seconds,
     } * 60
 end
@@ -137,16 +137,18 @@ return function()
         local initial_energy = proxy.energy
         after_ticks(ticks, function()
             local gained = proxy.energy - initial_energy
-            local reported = reported_demand_watts(pole, proxy.name)
+            local reported = reported_flow_watts(pole, proxy.name, "input")
             local buffer_rate = gained / seconds
             local delivered = idle + buffer_rate
-            assert_power_watts(reported, input_limit, "Charging reported demand")
+            assert_power_watts(reported, input_limit, "Charging reported consumption")
+            assert_power_watts(reported_flow_watts(pole, generator.name, "output"),
+                delivered, "Charging reported production")
             assert_power_watts(delivered, input_limit, "Charging delivered power")
             assert_power_watts(buffer_rate, idle * 2, "Charging buffer growth")
             assert_only_proxy_consumes(pole.electric_network_statistics, proxy.name)
             assert(math.abs(state.level - proxy.energy / capacity) < 0.000001,
                 "Thermal level did not follow the charging buffer")
-            log(("COLD-POWER charging: demand=%gMW delivered=%gMW buffer=%gMW")
+            log(("COLD-POWER charging: consumption=%gMW delivered=%gMW buffer=%gMW")
                 :format(reported / 1000000, delivered / 1000000,
                     buffer_rate / 1000000))
 
@@ -156,11 +158,13 @@ return function()
             local stack = add_spoilable_at(inv, #inv)
             after_ticks(ticks, function()
                 local full = proxy.energy
-                local full_draw = reported_demand_watts(pole, proxy.name)
+                local full_draw = reported_flow_watts(pole, proxy.name, "input")
                 local full_buffer_rate = (full - full_start) / seconds
                 assert(full == proxy.electric_buffer_size, "Powered buffer did not stay full")
                 assert(state.level == 1, "Full charge is not full preservation")
-                assert_power_watts(full_draw, idle, "Fully charged reported demand")
+                assert_power_watts(full_draw, idle, "Fully charged reported consumption")
+                assert_power_watts(reported_flow_watts(pole, generator.name, "output"),
+                    idle, "Fully charged reported production")
                 assert_power_watts(idle + full_buffer_rate, idle,
                     "Fully charged delivered power")
                 assert_power_watts(full_buffer_rate, 0, "Fully charged buffer growth")
@@ -175,8 +179,13 @@ return function()
                 after_ticks(ticks, function()
                     local outage_energy = proxy.energy
                     local loss_rate = (outage_energy - outage_start) / seconds
-                    local outage_draw = reported_demand_watts(pole, proxy.name)
-                    assert_power_watts(outage_draw, input_limit, "Power-outage reported demand")
+                    local outage_draw = reported_flow_watts(pole, proxy.name, "input")
+                    log(("COLD-POWER outage: consumption=%gMW delivered=%gMW buffer=%gMW")
+                        :format(outage_draw / 1000000, (idle + loss_rate) / 1000000,
+                            loss_rate / 1000000))
+                    -- With no source attached, the consumption graph is zero;
+                    -- the freezer still consumes stored buffer energy internally.
+                    assert_power_watts(outage_draw, 0, "Power-outage reported consumption")
                     assert_power_watts(idle + loss_rate, 0, "Power-outage delivered power")
                     assert_power_watts(loss_rate, -idle, "Power-outage buffer loss")
                     assert(state.level < 0.5 and state.level > 0.4,
@@ -201,9 +210,11 @@ return function()
                     after_ticks(ticks, function()
                         local recovered = proxy.energy - outage_energy
                         local recovery_rate = recovered / seconds
-                        local recovery_draw = reported_demand_watts(pole, proxy.name)
+                        local recovery_draw = reported_flow_watts(pole, proxy.name, "input")
                         assert_power_watts(recovery_draw, input_limit,
-                            "Power-restoration reported demand")
+                            "Power-restoration reported consumption")
+                        assert_power_watts(reported_flow_watts(pole, restored.name, "output"),
+                            idle + recovery_rate, "Power-restoration reported production")
                         assert_power_watts(idle + recovery_rate, input_limit,
                             "Power-restoration delivered power")
                         assert_power_watts(recovery_rate, idle * 2,
@@ -213,7 +224,7 @@ return function()
                         assert(math.abs(state.level - proxy.energy / capacity) < 0.000001,
                             "Thermal level did not follow the recovering buffer")
                         assert_only_proxy_consumes(pole.electric_network_statistics, proxy.name)
-                        log(("COLD-POWER recovery: demand=%gMW delivered=%gMW buffer=%gMW")
+                        log(("COLD-POWER recovery: consumption=%gMW delivered=%gMW buffer=%gMW")
                             :format(recovery_draw / 1000000,
                                 (idle + recovery_rate) / 1000000,
                                 recovery_rate / 1000000))
@@ -249,7 +260,14 @@ return function()
         local supply_watts = 5000000
         generator.power_production = watts_to_joules_per_tick(supply_watts)
         generator.power_usage = 0
+        -- Limit delivery as well as generation: a precharged interface can
+        -- otherwise supply more than its generation rate from stored energy.
+        generator.input_flow_limit = 0
+        generator.output_flow_limit = watts_to_joules_per_tick(supply_watts)
         generator.energy = generator.electric_buffer_size
+        assert(pole.electric_network_id == proxy.electric_network_id
+            and pole.electric_network_id == generator.electric_network_id,
+            "Underpowered source and freezer are not on the same network")
         local idle = settings.startup["fridge-power-consumption"].value * 1000000
         local input_limit = proxy.get_electric_input_flow_limit() * 60
         assert(math.abs(input_limit - idle * 3) < 1,
@@ -257,18 +275,25 @@ return function()
         assert(supply_watts < idle,
             "The test source must provide less power than the freezer's idle consumption")
         assert_power_watts(generator.power_production * 60, supply_watts,
-            "Underpowered test generator output")
+            "Underpowered test generator production setting")
+        assert_power_watts(generator.output_flow_limit * 60, supply_watts,
+            "Underpowered test generator output limit")
 
         proxy.energy = proxy.electric_buffer_size / 2
         local initial_energy = proxy.energy
         after_ticks(360, function()
             executor.check_warehouse_power(game.tick)
-            local reported = reported_demand_watts(pole, proxy.name)
+            local reported = reported_flow_watts(pole, proxy.name, "input")
             local buffer_rate = (proxy.energy - initial_energy) / 6
             local delivered = idle + buffer_rate
-            assert_power_watts(reported, input_limit, "Underpowered reported demand")
+            local produced = reported_flow_watts(pole, generator.name, "output")
+            log(("COLD-POWER underpowered: consumption=%gMW production=%gMW delivered=%gMW buffer=%gMW")
+                :format(reported / 1000000, produced / 1000000, delivered / 1000000,
+                    buffer_rate / 1000000))
+            assert_power_watts(produced, supply_watts, "Underpowered reported production")
             assert_power_watts(delivered, supply_watts, "Underpowered delivered power")
-            assert_power_watts(buffer_rate, -supply_watts, "Underpowered buffer loss")
+            assert_power_watts(buffer_rate, supply_watts - idle, "Underpowered buffer loss")
+            assert_power_watts(reported, produced, "Underpowered reported consumption")
             assert_only_proxy_consumes(pole.electric_network_statistics, proxy.name)
             assert(proxy.energy > proxy.electric_buffer_size * 0.4
                 and proxy.energy < proxy.electric_buffer_size * 0.6,
