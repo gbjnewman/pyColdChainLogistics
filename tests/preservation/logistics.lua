@@ -14,7 +14,6 @@ local create_warehouse = fixtures.create_warehouse
 local extend_platform = fixtures.extend_platform
 local register_fixture = fixtures.register_fixture
 local set_rate = fixtures.set_rate
-local register_fixture = fixtures.register_fixture
 local reserve_position = fixtures.reserve_position
 
 return function()
