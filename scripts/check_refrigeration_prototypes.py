@@ -99,7 +99,88 @@ def check_legacy_refrigerator_recipe(data, *, tiberium=False):
     print(f"PASS legacy refrigerator fuel cell: {cell}")
 
 
-def check(data, full_py, industry, space_age):
+def check_transport_drones(data, items):
+    """Validate the optional depot prototype matrix against final loaded upstream prototypes."""
+    recipes = data["recipe"]
+    machines = data["assembling-machine"]
+    containers = data["container"]
+    families = (
+        ("supply", "supply-depot", "supply-depot-machine",
+         "supply-depot-chest", "chests"),
+        ("request", "request-depot-item", "request-depot-item",
+         "request-depot-stock-chest", "stock"),
+    )
+    qualities = (
+        (0, ""), (1, "-uncommon"), (2, "-rare"),
+        (3, "-epic"), (5, "-legendary"),
+    )
+
+    active_qualities = []
+    for level, suffix in qualities:
+        supply_source = "supply-depot-chest" + suffix
+        request_source = "request-depot-stock-chest" + suffix
+        supply_present = supply_source in containers
+        request_present = request_source in containers
+        assert supply_present == request_present, (
+            "Transport Drones quality source prototypes are incomplete", level)
+        if supply_present:
+            active_qualities.append((level, suffix, supply_source, request_source))
+    assert active_qualities and active_qualities[0][0] == 0, (
+        "Transport Drones normal-quality cargo prototypes are missing")
+
+    for family, base_item, base_entity, source_chest_prefix, cargo_field in families:
+        source_item = items[base_item]
+        source_entity = machines[base_entity]
+        for tier in range(1, 4):
+            item_name = f"refrigerated-transport-{family}-depot-mk{tier}"
+            entity_name = item_name + "-machine" if family == "supply" else item_name
+            item = items[item_name]
+            entity = machines[entity_name]
+            assert item["place_result"] == entity_name, (family, tier, item.get("place_result"))
+            assert entity["minable"]["result"] == item_name, (family, tier)
+            assert item["stack_size"] == source_item["stack_size"], (family, tier)
+            for field in MECHANICAL_FIELDS:
+                assert source_entity.get(field) == entity.get(field), (
+                    family, tier, field, source_entity.get(field), entity.get(field))
+
+            recipe = recipes[item_name]
+            previous = base_item if tier == 1 else (
+                f"refrigerated-transport-{family}-depot-mk{tier-1}")
+            cooling_unit = f"cold-chain-cooling-unit-mk{tier}"
+            ingredients = quantities(recipe["ingredients"])
+            assert set(ingredients) == {previous, cooling_unit}, (
+                family, tier, ingredients)
+            assert ingredients[previous] == 1 and ingredients[cooling_unit] > 0, (
+                family, tier, ingredients)
+            assert quantities(recipe["results"]) == {item_name: 1}, (family, tier)
+            assert recipe.get("alternative_unlock_methods") == [
+                f"cold-chain-refrigeration-mk{tier}"], (family, tier)
+            assert not recipe.get("enabled", True) and not recipe.get("hidden", False), (
+                family, tier, recipe)
+            assert f"request-{item_name}" in recipes, (
+                "Transport Drones request recipe missing for " + item_name)
+
+            for level, suffix, supply_source, request_source in active_qualities:
+                source_name = (supply_source if family == "supply" else request_source)
+                target_name = item_name + (
+                    "-chest" if family == "supply" else "-stock-chest") + suffix
+                source_chest = containers[source_name]
+                target_chest = containers[target_name]
+                assert target_chest["minable"]["result"] == item_name, (
+                    family, tier, level, target_name)
+                assert target_chest["inventory_size"] == source_chest["inventory_size"], (
+                    family, tier, level, target_name)
+                assert target_chest.get("placeable_by", {}).get("item") == item_name, (
+                    family, tier, level, target_name)
+                for field in MECHANICAL_FIELDS:
+                    assert source_chest.get(field) == target_chest.get(field), (
+                        family, tier, level, field, source_chest.get(field),
+                        target_chest.get(field))
+    print("PASS Transport Drones depot recipes, research gates, family mechanics and "
+          f"{len(active_qualities)} active quality levels.")
+
+
+def check(data, full_py, industry, space_age, transport_drones=False):
     if not full_py:
         check_legacy_refrigerator_recipe(data)
     recipes, tech = data["recipe"], data["technology"]
@@ -119,6 +200,9 @@ def check(data, full_py, industry, space_age):
 
     actual = {n for n in items if n.startswith("refrigerated-") and
               n.endswith(("-mk1", "-mk2", "-mk3"))}
+    if transport_drones:
+        actual = {n for n in actual if not n.startswith("refrigerated-transport-")}
+        check_transport_drones(data, items)
     if "freezing-py-warehouse-basic" in items:
         actual.add("freezing-py-warehouse-basic")
     assert actual == set(expected), (actual - set(expected), set(expected) - actual)
@@ -321,13 +405,16 @@ if __name__ == "__main__":
     parser.add_argument("--full-py", action="store_true")
     parser.add_argument("--industry", action="store_true")
     parser.add_argument("--space-age", action="store_true")
+    parser.add_argument("--transport-drones", action="store_true",
+                        help="Validate refrigerated Transport Drones depot prototypes")
     parser.add_argument("--tiberium-recipe-only", action="store_true",
                         help="Check the legacy recipe in the dedicated Tiberium profile")
     args = parser.parse_args()
     data = json.loads(args.data.read_text(encoding="utf-8"))
     if args.tiberium_recipe_only:
-        if args.full_py or args.industry or args.space_age:
+        if args.full_py or args.industry or args.space_age or args.transport_drones:
             parser.error("--tiberium-recipe-only expects the dedicated base-game profile")
         check_legacy_refrigerator_recipe(data, tiberium=True)
     else:
-        check(data, args.full_py, args.industry or args.full_py, args.space_age)
+        check(data, args.full_py, args.industry or args.full_py, args.space_age,
+              args.transport_drones)
