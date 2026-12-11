@@ -13,7 +13,7 @@ Storage-only production integration for exactly Transport Drones (Continuous) 2.
 
 - [ ] Inspect and test the actual 2.1.14 dispatch/collection/delivery lifecycle to establish whether elapsed transit time currently advances spoilage for ordinary cargo. Do not assume this from the pickup/delivery serialization alone.
 - [ ] Implement per-cargo-batch transit spoilage at the existing pickup and delivery boundaries. Ordinary supply must use normal spoilage; refrigerated supply Mk1/Mk2/Mk3 must use 5x/10x/20x preservation based on the originating supply depot. The receiving depot tier applies only after delivery.
-- [ ] Test mixed-source cargo, quality-adjusted spoil lifetimes, cargo expiry/spoil-result handling, and save/load while cargo is in flight.
+- [ ] Test source/destination tier combinations, source-tier changes after pickup, mixed-source cargo if supported by the upstream trip model, quality-adjusted spoil lifetimes, cargo expiry/spoil-result handling, Py natural-transformation exclusions and save/load while cargo is in flight.
 - [ ] Test save/load with refrigerated supply and request depots containing cargo, verifying companion ownership and scheduler rediscovery after reload.
 - [ ] Complete the depot lifecycle regression matrix, including actual collection/delivery, mining/replacement, tier transitions and remaining circuit/blueprint/force/surface cases.
 - [ ] Complete a dedicated performance comparison of ordinary and refrigerated Mk1–Mk3 depots at representative and stress workloads. Record discovery backlog, tracked slots, scheduler work, refresh intervals, transit-wrapper work and profiler/memory results.
