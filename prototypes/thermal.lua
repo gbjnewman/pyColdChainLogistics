@@ -2,6 +2,7 @@
 -- adjustments. Passive tier recipes are unlocked by the runtime; the
 -- powered freezer uses a native energy proxy.
 local thermal = require("shared.thermal")
+local graphics = require("prototypes.thermal-graphics")
 local tech = data.raw.technology
 
 local full_py = not mods["space-age"]
@@ -59,56 +60,6 @@ local py_research_costs = {
     {count = 450,  time = 90,  reference = "basic-electronics"},
     {count = 1500, time = 120, reference = "advanced-circuit"},
 }
-
-local tints = {
-    {r = 0.7, g = 0.9, b = 1}, {r = 0.35, g = 0.7, b = 1},
-    {r = 0.65, g = 0.4, b = 1}, {r = 0.35, g = 0.95, b = 0.95},
-}
-
--- Compound the tier tint with any tint inherited from a layered icon.
--- Factorio accepts both named and positional colours, in 0-1 or 0-255.
-local function tinted_color(original, tint)
-    if not original then return table.deepcopy(tint) end
-    local r = original.r or original[1] or 0
-    local g = original.g or original[2] or 0
-    local b = original.b or original[3] or 0
-    local a = original.a or original[4]
-    local scale = math.max(r, g, b, a or 0) > 1 and 255 or 1
-    return {
-        r = r / scale * tint.r,
-        g = g / scale * tint.g,
-        b = b / scale * tint.b,
-        a = a and a / scale or 1,
-    }
-end
-
-local function icons(source, tier)
-    local result = source.icons and table.deepcopy(source.icons)
-        or {{icon = source.icon, icon_size = source.icon_size or 64}}
-    for _, layer in ipairs(result) do
-        layer.icon_size = layer.icon_size or source.icon_size or 64
-        layer.tint = tinted_color(layer.tint, tints[tier])
-    end
-    result[#result + 1] = {
-        icon = "__pyColdChainLogistics__/graphics/icons/thermal-mk" .. tier .. ".png",
-        icon_size = 64,
-    }
-    return result
-end
-
--- Reuse mechanical graphics. Never tint shadows or light sprites.
-local function tint_graphics(sprite, tint)
-    if type(sprite) ~= "table" then return end
-    if sprite.filename or sprite.filenames or sprite.stripes then
-        if not sprite.draw_as_shadow and not sprite.draw_as_light then
-            sprite.tint = tint
-        end
-        return
-    end
-    for _, child in pairs(sprite) do
-        if type(child) == "table" then tint_graphics(child, tint) end
-    end
-end
 
 local function ingredient(name, amount)
     return {type = "item", name = name, amount = amount}
@@ -178,7 +129,7 @@ for tier, spec in ipairs(thermal.tiers) do
         end
         data:extend({
             {
-                type = "item", name = name, icons = icons(cooling_unit_icon, tier),
+                type = "item", name = name, icons = graphics.icons(cooling_unit_icon, tier),
                 subgroup = "intermediate-product", order = "z[cold-chain]-" .. tier,
                 stack_size = 100, hidden_in_factoriopedia = false,
                 localised_name = localised_name, localised_description = description,
@@ -187,15 +138,15 @@ for tier, spec in ipairs(thermal.tiers) do
         })
         effects[1] = {type = "unlock-recipe", recipe = name}
         effects[2] = {
-            type = "nothing", icons = icons(fridge_icon, tier),
+            type = "nothing", icons = graphics.icons(fridge_icon, tier),
             effect_description = {"cold-chain.conditional-unlock"},
         }
     else
-        effects[1] = {type = "nothing", icons = icons(fridge_icon, tier),
+        effects[1] = {type = "nothing", icons = graphics.icons(fridge_icon, tier),
             effect_description = {"cold-chain.freezing-unlock"}}
     end
     data:extend({{
-        type = "technology", name = spec.id, icons = icons(fridge_icon, tier),
+        type = "technology", name = spec.id, icons = graphics.icons(fridge_icon, tier),
         enabled = true, hidden = false,
         hidden_in_factoriopedia = false,
         prerequisites = required,
@@ -238,7 +189,7 @@ for _, equipment in ipairs(thermal.equipment) do
             for _, prototype in ipairs({new_entity, new_item}) do
                 prototype.name = name
                 prototype.icon = nil
-                prototype.icons = icons(item, tier)
+                prototype.icons = graphics.icons(item, tier)
                 prototype.localised_name = localised_name
                 prototype.localised_description = description
                 prototype.hidden_in_factoriopedia = false
@@ -255,22 +206,22 @@ for _, equipment in ipairs(thermal.equipment) do
             new_entity.next_upgrade = equipment.type ~= "cargo-wagon" and tier < last_tier
                 and thermal.variant_name(equipment, tier + 1) or nil
             if equipment.type == "cargo-wagon" then
-                new_entity.color = tints[tier]
+                new_entity.color = graphics.tints[tier]
                 new_entity.allow_manual_color = false
             else
                 for _, field in ipairs({
                     "picture", "platform_picture", "hand_base_picture",
                     "hand_open_picture", "hand_closed_picture",
                 }) do
-                    tint_graphics(new_entity[field], tints[tier])
+                    graphics.tint_graphics(new_entity[field], graphics.tints[tier])
                 end
             end
             if item.dark_background_icons and #item.dark_background_icons > 0 then
-                new_item.dark_background_icons = icons({icons = item.dark_background_icons, icon_size = item.icon_size}, tier)
+                new_item.dark_background_icons = graphics.icons({icons = item.dark_background_icons, icon_size = item.icon_size}, tier)
             end
             if equipment.kind == "loader" then
                 -- Leave the original mechanical belt animation/speed intact.
-                tint_graphics(new_entity.structure, tints[tier])
+                graphics.tint_graphics(new_entity.structure, graphics.tints[tier])
                 local source_pipe = data.raw["storage-tank"][ordinary .. "-pipe"]
                 if source_pipe then
                     local pipe = table.deepcopy(source_pipe)
@@ -316,7 +267,7 @@ if not data.raw.container["freezing-py-warehouse-basic"] then
     local entity, item = table.deepcopy(source), table.deepcopy(source_item)
     for _, p in ipairs({entity, item}) do
         p.name, p.icon = name, nil
-        p.icons = icons(source_item, 4)
+        p.icons = graphics.icons(source_item, 4)
         p.localised_name = {"cold-chain.freezing-warehouse"}
         p.localised_description = {"cold-chain.freezing-description"}
         p.hidden_in_factoriopedia = false
@@ -324,9 +275,9 @@ if not data.raw.container["freezing-py-warehouse-basic"] then
     entity.minable.result = name
     entity.placeable_by = {item = name, count = 1}
     entity.next_upgrade, entity.fast_replaceable_group = nil, nil
-    tint_graphics(entity.picture, tints[4])
+    graphics.tint_graphics(entity.picture, graphics.tints[4])
     if source_item.dark_background_icons and #source_item.dark_background_icons > 0 then
-        item.dark_background_icons = icons({icons = source_item.dark_background_icons, icon_size = source_item.icon_size}, 4)
+        item.dark_background_icons = graphics.icons({icons = source_item.dark_background_icons, icon_size = source_item.icon_size}, 4)
     end
     item.place_result = name
     local r = recipe(name, {
