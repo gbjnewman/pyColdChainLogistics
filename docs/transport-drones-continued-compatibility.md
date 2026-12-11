@@ -1,6 +1,6 @@
 # Transport Drones (Continuous) compatibility
 
-**Status:** Feasibility demonstrated for Transport Drones (Continuous) 2.1.14 at normal quality. Production compatibility has not started. The next implementation milestone is the prototype matrix.
+**Status:** Production integration for Transport Drones (Continuous) 2.1.14 was implemented in [PR #87](https://github.com/gbjnewman/pyColdChainLogistics/pull/87). The bounded discovery queue was optimized in [PR #88](https://github.com/gbjnewman/pyColdChainLogistics/pull/88). [PR #89](https://github.com/gbjnewman/pyColdChainLogistics/pull/89) adds combined Full Py and PyHardMode validation and fixes Py's multi-product mining-result representation. The combined profiles and existing regression suites passed on the PR #89 code head before this documentation update. Remaining acceptance work is actual drone delivery/transit spoilage, save/load of refrigerated depots with cargo, dedicated performance comparison, final recipe-cost approval and release documentation.
 
 
 ## 1. Objective
@@ -32,7 +32,7 @@ This is optional compatibility. pyColdChainLogistics must continue to work uncha
 | D6 | Do not preserve cargo while it is being carried by a drone. | Agreed |
 | D7 | Initially support exactly Transport Drones (Continuous) 2.1.14. Absent is allowed; an enabled but unverified version must fail during settings loading with a clear diagnostic. Extend support only after source review and native verification. | Engineering policy; fixture verified |
 | D8 | Recipe cooling-unit costs and exact player-facing names/order remain to be decided after prototype and balance inspection. | Open |
-| D9 | Reuse of Transport Drones' internal family modules and shared name tables must be proven in a headless integration test before implementation proceeds. | Verified at normal quality |
+| D9 | Reuse Transport Drones' internal family modules and shared name tables; do not copy their logistics implementation. | Verified by the native integration suite across all five qualities; combined Py profiles verify normal-quality cargo preservation |
 
 Do not silently convert an open item into a decision.
 
@@ -54,7 +54,7 @@ https://mods.factorio.com/mod/Transport_Drones_Continued_Fixed/downloads
 
 Verify the checksum before relying on it. If the Mod Portal no longer provides that exact archive, record the new version and checksum and repeat the relevant source review.
 
-Static source review and the native feasibility probe are complete. This does not establish production compatibility.
+Static source review and the native feasibility probe established the upstream extension seam. Production compatibility is implemented in PR #87; the native integration suite was expanded in PR #88 and the combined Py profiles are added in PR #89. The remaining delivery/transit and refrigerated-depot save/load acceptance is still open.
 
 ### Relevant Transport Drones source files
 
@@ -126,30 +126,32 @@ If this seam cannot be used safely, stop and reassess. Do not copy the supply/re
 
 ## 4. pyColdChainLogistics integration points
 
-Current code already provides the refrigeration rates and runtime machinery:
+The production integration is implemented as a narrow adapter around the existing Transport Drones family libraries and the existing pyColdChain preservation scheduler.
 
-| File | Existing responsibility |
+| File | Responsibility |
 |---|---|
-| shared/thermal.lua | Tier definitions, rates and ordinary equipment descriptors. |
-| prototypes/thermal.lua | Generic refrigerated prototype generation. |
-| data-final-fixes.lua | Late prototype compatibility work. |
-| control.lua | Builds the TRACKED entity map, registers built entities and performs initial entity discovery. |
-| script/executor.lua | Inventory processing, spoilage recovery and cached inventory access. |
-| script/scheduler.lua | Bounded, scheduled work. |
-| tests/storage-variants.lua, tests/preservation.lua, tests/compatibility.lua | Existing test patterns. |
-| .github/workflows/core-tests.yml | Current regression workflow. |
+| shared/transport-drones.lua | Exact supported version, tier/quality names and cargo prototype mappings. |
+| compatibility/transport-drones-continued/items.lua | Creates the refrigerated depot items early enough for Transport Drones' request-recipe generation. |
+| compatibility/transport-drones-continued/prototypes.lua | Clones the final upstream supply/request prototypes for Mk1–Mk3, including quality-specific cargo chests, recipes, icons and mining metadata. |
+| compatibility/transport-drones-continued/supply-adapter.lua | Extends the upstream supply pairing/quality/companion maps and returns its existing supply family library. |
+| compatibility/transport-drones-continued/request-adapter.lua | Extends the upstream request stock/declaration/companion maps and returns its existing request family library. |
+| settings.lua | Adds the hidden `transport_drones_add_*` startup registrations and rejects unsupported upstream versions. |
+| data.lua and data-final-fixes.lua | Load the early item prototypes and late final-prototype generation in the required order. |
+| script/thermal-unlocks.lua | Requires both the native Transport Drones depot recipe and the corresponding cumulative refrigeration tier. |
+| control.lua | Tracks only supply front chests and request stock chests; discovers upstream-created companions through the bounded FIFO queue. |
+| script/executor.lua and script/scheduler.lua | Existing inventory freshness processing and bounded scheduling; no second scheduler is added. |
 
-The generic thermal prototype generator is not a direct fit. It expects an ordinary equipment prototype with a corresponding item and recipe whose place_result is the ordinary entity. The supply front chest and request stock chest are runtime cargo entities, not independently crafted equipment items. A dedicated Transport Drones prototype generator is therefore likely required.
+The generic thermal prototype generator remains responsible for ordinary refrigeration equipment. Transport Drones needs a dedicated generator because the supply front chest and request stock chest are runtime cargo entities rather than independently crafted equipment.
 
-Runtime preservation should register only the actual cargo chest entity names as ordinary container inventories with the appropriate fixed tier rate. Reuse the existing executor and scheduler. Do not track the supply machine, request machine, request declaration chest or drone chest as cargo.
+Only the actual supply front chest and request stock chest enter the preservation scheduler, at their fixed Mk1–Mk3 rates. The supply/request machines, declaration chest, drone chest, fluids and drone cargo in transit are not tracked.
 
-A discovery issue must be solved explicitly: Transport Drones creates the supply front chest and request stock chest through surface.create_entity(). Those companion creations do not themselves provide the normal player/robot build event that pyColdChain can rely on. The likely low-cost solution is a targeted, one-shot discovery associated with the original depot build event, after the companion has been created. Existing initial/configuration scans can recover already-placed depots on load. Prove event ordering and discovery timing; do not add a continuous surface scan.
+Transport Drones creates its cargo companions through `surface.create_entity()`, without a separate player/robot build event. The production integration queues a one-shot exact-position lookup from the original depot build event. The pending discoveries use a persistent FIFO linked by unit number, with at most 50 records processed per tick; this avoids rescanning and sorting the entire backlog. Existing configuration/load discovery remains responsible for entities already present in a save.
 
 ## 5. Implementation worklist
 
 The [active backlog](../TODO.md) tracks these milestones. Work in this order.
 
-### Block 1 — Prove the integration seam (verified)
+### Block 1 — Prove the integration seam (verified in feasibility PR #86 and production PR #87)
 
 Before building the prototype matrix:
 
@@ -166,13 +168,13 @@ Before building the prototype matrix:
 
 - [Core run 48743406801](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/48743406801), commit `f225ce20088b371ca9983f4763c9e6212177f7f9`: archive checksum, absence control, cross-mod registration, shared-map visibility, injected dependency lookup, machine-first construction, chest-first ghost revival, request companion ownership, common road network, supply publication, explicit updates, populated save reload and removal all passed. All nine required CI jobs passed on that commit.
 - [Core run 48746398616](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/48746398616), commit `b77684fb1bddb3e43a0db167be22551f69b0f877`: the extended native probe passed the positive and absent cases and rejected the actual published 2.1.13 release during settings loading, both for a fresh game and a populated 2.1.14 save. The negative test uses a separate installation and requires the precise diagnostic, not merely a nonzero process exit.
-- The fixture's optional dependency demonstrates the necessary loading-order pattern. The production dependency and version guard must be implemented and verified when introducing the actual compatibility modules; they are not present in the shipping mod yet.
+- The production dependency and exact-version guard are implemented in `settings.lua`, `data.lua` and `data-final-fixes.lua`. Absence remains supported; an enabled version other than 2.1.14 is rejected with a clear diagnostic.
 - Initial version policy: absence is allowed; an enabled unverified version is rejected explicitly before generating prototypes or loading a save. This deliberately prevents the mod combination from loading until the upstream version is supported, rather than silently dropping existing depot prototypes. Future versions require review and native tests before expanding the allowlist. Disabling Transport Drones in a save that contains refrigerated depots is a separate migration risk and is not established as safe.
 - The test-only observer accesses actual upstream-owned companion references through the injected `get_depot` callback. No production remote observer is required by this experiment.
 
-The probe does not test non-normal qualities, full drone delivery, player/robot mining, production recipe or research integration, preservation or scheduler discovery. These remain in the later implementation blocks.
+The original feasibility probe did not cover production prototypes or preservation. Those were implemented and tested in PR #87; PR #88 expanded the native workload to all five qualities and a 55-depot burst. The combined Py profiles in PR #89 test real acetaldehyde preservation in both depot cargo families. Actual drone dispatch/collection/delivery, cargo spoilage during transit, save/load of already-refrigerated depots, and several broader lifecycle cases remain unverified.
 
-### Block 2 — Design and generate prototypes
+### Block 2 — Design and generate prototypes (implemented in PR #87; combined Py prototype validation in PR #89)
 
 1. Define collision-free, consistent names for the refrigerated supply machine/item/front chest and refrigerated request item/entity/stock chest.
 2. Create a dedicated compatibility prototype module loaded only when the supported Transport Drones dependency is present.
@@ -185,9 +187,9 @@ The probe does not test non-normal qualities, full drone delivery, player/robot 
 9. Ensure the item mined from each refrigerated depot is the corresponding refrigerated item, and that blueprints can revive either half of the supply pair correctly.
 10. Ensure no Transport Drones-specific prototypes or settings are emitted when that mod is absent.
 
-**Gate:** prototype audits pass for all supported quality levels and the unmodified Transport Drones prototypes remain unchanged.
+**Gate result:** implemented. The native suite validates all five quality-specific cargo variants against final upstream prototypes. PR #89 additionally validates the generated supply/request depot matrix against Full Py and PyHardMode final prototype data, including preservation of Py mining byproducts represented through `minable.results`. The upstream source prototypes are not modified.
 
-### Block 3 — Add the family adapters
+### Block 3 — Add the family adapters (implemented in PR #87)
 
 1. Add one narrowly scoped supply adapter and one request adapter in pyColdChainLogistics.
 2. Each adapter returns the existing Transport Drones family library; do not implement its new, update or on_removed behaviour again.
@@ -199,9 +201,9 @@ The probe does not test non-normal qualities, full drone delivery, player/robot 
 6. Apply a deliberate version-support policy. Do not silently bind an untested future Transport Drones release to private module paths.
 7. Do not add a runtime remote interface unless the proof of concept demonstrates it is necessary.
 
-**Gate:** the normal Transport Drones lifecycle owns all refrigerated depots, including both supply pair build orders and request companion creation.
+**Gate result:** implemented and covered by the native seam tests. The adapters return the existing upstream family libraries; they do not reimplement depot lifecycle behaviour.
 
-### Block 4 — Connect cargo inventories to pyColdChain
+### Block 4 — Connect cargo inventories to pyColdChain (implemented in PRs #87 and #88)
 
 1. Add only supply front-chest and request stock-chest prototypes to pyColdChain's runtime tracking map.
 2. Assign each cargo entity the existing container inventory type and its fixed tier rate.
@@ -212,9 +214,9 @@ The probe does not test non-normal qualities, full drone delivery, player/robot 
 7. Do not track declaration chests, drone chests, depot machines, fluids or drone cargo in transit.
 8. Do not add another scheduler, queue per tier, inventory walk or per-tick search.
 
-**Gate:** every live cargo chest is tracked exactly once, at the correct tier; no non-cargo companion is tracked.
+**Gate result:** the production tracking and bounded discovery path is implemented. PR #88 replaced repeated whole-backlog enumeration/sorting with an O(1) FIFO queue, capped at 50 discoveries per tick. The 55-depot burst test exercises the bounded discovery path. A dedicated post-save/reload test with refrigerated depots and nonempty cargo remains open.
 
-### Block 5 — Recipes, progression, balance and presentation
+### Block 5 — Recipes, progression, balance and presentation (implemented; cost decision remains open)
 
 1. Reuse the existing Refrigeration Mk1/Mk2/Mk3 technologies and cooling-unit system.
 2. Mk1 upgrades the ordinary depot; Mk2 upgrades Mk1; Mk3 upgrades Mk2. Do not consume a second ordinary depot for later tiers.
@@ -225,11 +227,11 @@ The probe does not test non-normal qualities, full drone delivery, player/robot 
 7. Add concise English names/descriptions and reconcile all shipped locale files.
 8. Ensure Factoriopedia, recipe, technology and entity descriptions explain the refrigeration tier without implying that drones preserve items in transit.
 
-**Gate:** both research orders work, all ingredients are available at the intended stage, and the player-facing result is coherent.
+**Gate result:** prototype and research-gate checks pass in the supported native, Full Py and PyHardMode configurations. The current eight-cooling-unit cost is explicitly a proposal based on normal-quality cargo capacity, not an approved final balance decision. Final cost/order review remains open.
 
 ### Block 6 — Automated integration and regression tests
 
-Add a dedicated generated-world Factorio Test configuration with the exact supported Transport Drones version. Keep the normal test matrix independent of Transport Drones.
+Dedicated generated-world Factorio Test coverage exists for the exact supported Transport Drones version. The ordinary matrix remains independent; separate combined profiles add Full Py + Transport Drones and PyHardMode + Transport Drones.
 
 Prototype coverage:
 
@@ -256,9 +258,19 @@ Runtime coverage:
 - Save/load, configuration change and supported Transport Drones version changes do not lose registration or scheduler state.
 - Force/surface behaviour is correct where applicable.
 
+**Current verified coverage:**
+
+- Standalone Transport Drones integration runs with Quality enabled and tests normal, uncommon, rare, epic and legendary cargo across Mk1–Mk3 and both depot families.
+- The native integration fixture exercises a 55-depot construction burst, supply/request lifecycle, road attachment, chest-first supply revival, request companion ownership, bounded discovery, preservation and teardown.
+- Combined Full Py + Transport Drones and PyHardMode + Transport Drones profiles validate final prototypes and research, then preserve real Py acetaldehyde in both supply and request inventories. These Py profiles have Quality disabled, so their runtime quality case is normal; the standalone profile covers all five qualities.
+- The combined Py profiles also run the existing Py preservation/freeze suite. On the PR #89 code head, Factorio reported both combined tests passed; the Full Py run passed at tick 27241 and the PyHardMode run at tick 54241.
+- The Py prototype validator compares the generated mining definition with the final upstream definition after replacing only the depot item, preserving Py byproducts in `minable.results`.
+
+**Still unverified acceptance:** actual drone dispatch/collection/delivery and normal spoilage during transit; save/load after refrigerated depots have been built and contain cargo; player/robot mining and replacement; tier transitions; and the remaining circuit/blueprint/force/surface cases listed above.
+
 **Gate:** all relevant existing tests plus the dedicated integration suite pass; no tests are skipped or silently incomplete.
 
-### Block 7 — Performance validation
+### Block 7 — Performance validation (remaining)
 
 1. Measure baseline Transport Drones depots without pyColdChain and with ordinary (non-refrigerated) depots.
 2. Measure refrigerated supply and request depots at all three tiers.
@@ -271,7 +283,7 @@ Runtime coverage:
 
 **Gate:** bounded work and no material regression relative to the equivalent existing scheduler workload.
 
-### Block 8 — Documentation, release and handoff
+### Block 8 — Documentation, release and handoff (remaining)
 
 1. Update README compatibility information, changelog, in-game text and Mod Portal description.
 2. Document the exact Transport Drones versions tested and any unsupported-version behaviour.
