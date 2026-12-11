@@ -85,9 +85,7 @@ local function start_refrigerated_test(surface)
         assert(stack.spoil_tick and stack.spoil_tick > game.tick,
             "Test cargo has no spoil deadline in " .. cargo_name)
 
-        local current_network = check_depot(
-            family == "supply" and cargo or depot,
-            family == "supply" and depot.name or depot.name)
+        local current_network = check_depot(family == "supply" and cargo or depot, depot.name)
         if network_id then
             assert(current_network == network_id, "Refrigerated depots joined different road networks")
         else
@@ -138,8 +136,11 @@ local function finish_refrigerated_test(preservation)
 
     for _, record in ipairs(preservation.records) do
         local cargo = one(surface, record.position, record.cargo_name)
+        local depot = one(surface, record.position, record.depot_entity_name)
         assert(cargo.unit_number == record.cargo_unit_number,
             "Refrigerated cargo companion changed across save/load")
+        assert(depot.unit_number == record.depot_unit_number,
+            "Refrigerated depot entity changed across save/load")
         local stack = cargo.get_inventory(defines.inventory.chest)[1]
         assert(stack.valid_for_read and stack.name == "pycc-test-spoilable",
             "Refrigerated cargo disappeared from " .. record.cargo_name)
