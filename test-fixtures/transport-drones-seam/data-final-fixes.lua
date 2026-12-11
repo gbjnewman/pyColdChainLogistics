@@ -1,4 +1,6 @@
 if mods["Transport_Drones_Continued_Fixed"] ~= "2.1.14" then return end
+local transport_drones = require("__pyColdChainLogistics__/shared/transport-drones")
+
 
 -- A deliberately slow-spoiling test item lets the fixture measure preservation
 -- without depending on Space Age content or a particular production item.
