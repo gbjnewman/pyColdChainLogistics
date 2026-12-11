@@ -107,7 +107,7 @@ for _, family in ipairs(families) do
         item.hidden_in_factoriopedia = false
         item.factoriopedia_alternative = nil
         item.order = (source_item.order or "") .. "[cold-chain]-" .. tier
-        if source_item.dark_background_icons then
+        if source_item.dark_background_icons and #source_item.dark_background_icons > 0 then
             item.dark_background_icons = graphics.icons({
                 icons = source_item.dark_background_icons,
                 icon_size = source_item.icon_size,
