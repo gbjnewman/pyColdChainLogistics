@@ -1,15 +1,18 @@
 -- The upstream family registry loads this adapter; use the exact 2.1.14 map shapes.
 local upstream = "__Transport_Drones_Continued_Fixed__/"
 local maps = require(upstream .. "shared")
+local libraries = {}
 
 -- Test-only observer: read actual owned companion references, not a spatial
 -- search (non-selectable and collisionless entities can be omitted).
--- Resolve the lifecycle lazily: the family registry is loading now.
+-- Use the family library callback injected by the upstream lifecycle after
+-- registration. Factorio only permits require during control-stage parsing.
 if not remote.interfaces["pycc-seam-observe"] then
     remote.add_interface("pycc-seam-observe", {
         companions = function(index)
-            local lifecycle = require(upstream .. "script/depot_lifecycle")
-            local depot = assert(lifecycle.get_depot_by_index(tostring(index)), "Missing owned depot " .. tostring(index))
+            local lib = assert(libraries.supply_depot, "Supply library not loaded")
+            assert(type(lib.get_depot) == "function", "Lifecycle dependency was not injected")
+            local depot = assert(lib.get_depot(tostring(index)), "Missing owned depot " .. tostring(index))
             return {
                 entity = depot.entity, assembler = depot.assembler,
                 declaration = depot.declaration_chest, stock = depot.stock_chest,
@@ -21,6 +24,7 @@ end
 
 return function(family)
     local library = require(upstream .. "script/depot_families/" .. family)
+    libraries[family] = library
     for _, field in ipairs({"new", "update", "on_removed"}) do
         assert(type(library[field]) == "function", family .. " missing " .. field)
     end
