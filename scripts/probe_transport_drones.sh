@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Native normal-quality depot seam, lifecycle and preservation probe.
+# Native depot seam, lifecycle, all-quality preservation and burst probe.
 set -euo pipefail
 root="$(git rev-parse --show-toplevel)"
 cd "$root"
@@ -35,9 +35,9 @@ print(f"TD-SEAM archive PASS: {name} {version} {digest}; dependencies={info['dep
     f"[path]\nread-data={Path.home() / 'factorio/data'}\nwrite-data={directory}\n"
 )
 mods = [{"name": n, "enabled": True} for n in
-        ("base", "pyColdChainLogistics", "py-cold-chain-drone-seam-test")]
+        ("base", "quality", "recycler", "pyColdChainLogistics", "py-cold-chain-drone-seam-test")]
 mods += [{"name": n, "enabled": False} for n in
-         (name, "space-age", "quality", "elevated-rails", "recycler", "factorio-test")]
+         (name, "space-age", "elevated-rails", "factorio-test")]
 (directory / "mods" / "mod-list.json").write_text(json.dumps({"mods": mods}))
 PY
 
@@ -72,12 +72,12 @@ for marker in "adapter PASS: supply_depot" "adapter PASS: request_depot" "reload
 done
 
 factorio --benchmark "$dir/supported.zip" --benchmark-ticks 1000 --benchmark-runs 1 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/drone-preservation.log"
-for marker in "refrigerated depot construction and registration PASS" \
-              "refrigerated cargo preservation and tier rates PASS" \
+for marker in "refrigerated depot construction, five qualities and burst registration PASS" \
+              "refrigerated cargo preservation across five qualities and all tiers PASS" \
               "refrigerated depot removal PASS"; do
     grep -Fq "TD-SEAM $marker" "$dir/drone-preservation.log"
 done
-echo "TD-SEAM normal-quality registration, lifecycle and preservation PASS"
+echo "TD-SEAM all-quality registration, lifecycle and burst preservation PASS"
 
 # Real published prior version, not a fabricated version of the research ZIP.
 # Use a separate installation so the positive test and its populated save

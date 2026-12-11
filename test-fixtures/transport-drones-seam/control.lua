@@ -59,23 +59,45 @@ local function check_production_prototypes()
 end
 
 local function start_refrigerated_test(surface)
-    surface.request_to_generate_chunks({48,0}, 2)
+    local cases = {}
+    for tier = 1, transport_drones.tier_count do
+        for _, quality in ipairs(transport_drones.qualities) do
+            cases[#cases + 1] = {family = "supply", tier = tier, quality = quality}
+            cases[#cases + 1] = {family = "request", tier = tier, quality = quality}
+        end
+    end
+    -- Exercise a same-tick construction burst larger than the discovery
+    -- budget, while also distributing the extra depots across tiers/qualities.
+    for index = 1, 25 do
+        cases[#cases + 1] = {
+            family = index % 2 == 0 and "supply" or "request",
+            tier = (index - 1) % transport_drones.tier_count + 1,
+            quality = transport_drones.qualities[(index - 1) % #transport_drones.qualities + 1],
+        }
+    end
+
+    local last_x = 24 + #cases * 8
+    for x = 24, last_x, 32 do
+        surface.request_to_generate_chunks({x,0}, 1)
+    end
     surface.force_generate_chunk_requests()
     local road_tiles = {}
-    for x = 23, 80 do
+    for x = 23, last_x + 1 do
         road_tiles[#road_tiles + 1] = {name = "transport-drone-road", position = {x,-2}}
     end
     surface.set_tiles(road_tiles, false, false, false, true)
 
     local records = {}
     local network_id
-    local function build(name, position)
+    local supply_count = 0
+    local function build(name, position, quality)
         return assert(surface.create_entity{
             name = name, position = position, direction = defines.direction.north,
+            quality = quality.name,
             force = "player", raise_built = true,
-        }, "Failed to build refrigerated depot " .. name)
+        }, "Failed to build refrigerated depot " .. name .. " (" .. quality.name .. ")")
     end
-    local function add_cargo(family, tier, position, depot, cargo, cargo_name)
+    local function add_cargo(family, tier, quality, position, depot, cargo, cargo_name)
         local inventory = cargo.get_inventory(defines.inventory.chest)
         assert(inventory.insert{name = "pycc-test-spoilable", count = 1} == 1,
             "Could not insert spoilable cargo into " .. cargo_name)
@@ -91,9 +113,12 @@ local function start_refrigerated_test(surface)
         else
             network_id = current_network
         end
+        if family == "supply" then supply_count = supply_count + 1 end
         records[#records + 1] = {
             family = family,
             tier = tier,
+            quality_name = quality.name,
+            quality_level = quality.level,
             position = {x = position.x, y = position.y},
             depot_entity_name = depot.name,
             depot_unit_number = depot.unit_number,
@@ -103,62 +128,77 @@ local function start_refrigerated_test(surface)
         }
     end
 
-    for tier = 1, transport_drones.tier_count do
-        local supply = transport_drones.supply[tier]
-        local supply_position = {x = 24 + tier * 8, y = 0}
-        local machine = build(supply.machine, supply_position)
-        local cargo = one(surface, supply_position, supply.chests[0])
-        add_cargo("supply", tier, supply_position, machine, cargo, supply.chests[0])
-
-        local request = transport_drones.request[tier]
-        local request_position = {x = 48 + tier * 8, y = 0}
-        local depot = build(request.entity, request_position)
-        local stock = one(surface, request_position, request.stock[0])
-        add_cargo("request", tier, request_position, depot, stock, request.stock[0])
+    for index, case in ipairs(cases) do
+        local position = {x = 24 + index * 8, y = 0}
+        if case.family == "supply" then
+            local supply = transport_drones.supply[case.tier]
+            local machine = build(supply.machine, position, case.quality)
+            local cargo = one(surface, position, supply.chests[case.quality.level])
+            add_cargo("supply", case.tier, case.quality, position,
+                machine, cargo, supply.chests[case.quality.level])
+        else
+            local request = transport_drones.request[case.tier]
+            local depot = build(request.entity, position, case.quality)
+            local stock = one(surface, position, request.stock[case.quality.level])
+            add_cargo("request", case.tier, case.quality, position,
+                depot, stock, request.stock[case.quality.level])
+        end
     end
 
-    assert(#td("get_all_depots") == 6, "Expected six refrigerated depots")
-    assert(td("get_network_item_supply", network_id, "pycc-test-spoilable") == 3,
+    assert(#td("get_all_depots") == #cases,
+        "Expected " .. #cases .. " refrigerated depots, got " .. #td("get_all_depots"))
+    assert(td("get_network_item_supply", network_id, "pycc-test-spoilable") == supply_count,
         "Refrigerated supply cargo was not published")
     storage.seam.preservation = {
         surface_index = surface.index,
         due_tick = game.tick + 900,
         network_id = network_id,
+        supply_count = supply_count,
+        depot_count = #cases,
         records = records,
     }
-    log("TD-SEAM refrigerated depot construction and registration PASS")
+    log("TD-SEAM refrigerated depot construction, five qualities and burst registration PASS")
 end
 
 local function finish_refrigerated_test(preservation)
     local surface = game.get_surface(preservation.surface_index)
     assert(surface and surface.valid, "Refrigerated test surface disappeared")
     local results = {supply = {}, request = {}}
+    for _, family in ipairs({"supply", "request"}) do
+        for tier = 1, transport_drones.tier_count do
+            results[family][tier] = {}
+        end
+    end
 
     for _, record in ipairs(preservation.records) do
         local cargo = one(surface, record.position, record.cargo_name)
         local depot = one(surface, record.position, record.depot_entity_name)
         assert(cargo.unit_number == record.cargo_unit_number,
-            "Refrigerated cargo companion changed across save/load")
+            "Refrigerated cargo companion changed during the preservation run")
         assert(depot.unit_number == record.depot_unit_number,
-            "Refrigerated depot entity changed across save/load")
+            "Refrigerated depot entity changed during the preservation run")
         local stack = cargo.get_inventory(defines.inventory.chest)[1]
         assert(stack.valid_for_read and stack.name == "pycc-test-spoilable",
             "Refrigerated cargo disappeared from " .. record.cargo_name)
         assert(stack.spoil_tick > record.baseline_spoil_tick,
             "Cargo was not preserved in " .. record.family .. " Mk" .. record.tier)
-        results[record.family][record.tier] = stack.spoil_tick
+        results[record.family][record.tier][record.quality_level] = stack.spoil_tick
     end
 
     for _, family in ipairs({"supply", "request"}) do
-        assert(results[family][3] > results[family][2]
-            and results[family][2] > results[family][1],
-            "Refrigeration rates are not tiered correctly for " .. family)
+        for _, quality in ipairs(transport_drones.qualities) do
+            assert(results[family][3][quality.level] > results[family][2][quality.level]
+                and results[family][2][quality.level] > results[family][1][quality.level],
+                "Refrigeration rates are not tiered correctly for " .. family .. " " .. quality.name)
+        end
     end
-    assert(#td("get_all_depots") == 6, "Refrigerated depots lost registration")
-    assert(td("get_network_item_supply", preservation.network_id, "pycc-test-spoilable") == 3,
+    assert(#td("get_all_depots") == preservation.depot_count,
+        "Refrigerated depots lost registration")
+    assert(td("get_network_item_supply", preservation.network_id, "pycc-test-spoilable")
+        == preservation.supply_count,
         "Refrigerated supply changed during preservation")
 
-    log("TD-SEAM refrigerated cargo preservation and tier rates PASS")
+    log("TD-SEAM refrigerated cargo preservation across five qualities and all tiers PASS")
 
     for _, record in ipairs(preservation.records) do
         local cargo = one(surface, record.position, record.cargo_name)

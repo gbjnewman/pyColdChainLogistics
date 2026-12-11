@@ -228,63 +228,89 @@ end
 -- Transport Drones creates its cargo chest from the depot build handler using
 -- surface.create_entity, so the companion does not raise its own build event.
 -- Defer one exact-position lookup by one tick; this is not a world scan.
+--
+-- Use a persistent FIFO linked by unit number. The previous map-based
+-- implementation enumerated and sorted the entire backlog on every tick,
+-- even though it only processed 50 entries. This queue makes enqueue and
+-- dequeue O(1), with at most 50 records and exact-position lookups per tick.
+local function append_transport_drone_discovery(queue, unit_number, record)
+    if queue.records[unit_number] then return end
+    record.next_unit_number = nil
+    queue.records[unit_number] = record
+    if queue.tail then
+        local tail = assert(queue.records[queue.tail],
+            "Transport Drones discovery queue lost its tail")
+        tail.next_unit_number = unit_number
+    else
+        queue.head = unit_number
+    end
+    queue.tail = unit_number
+end
+
 local function queue_transport_drone_discovery(entity, depot_spec, tick)
-    if not entity.unit_number then return end
-    storage.transport_drone_depot_discovery = storage.transport_drone_depot_discovery or {}
-    storage.transport_drone_depot_discovery[entity.unit_number] = {
+    local unit_number = entity.unit_number
+    if not unit_number then return end
+    local queue = storage.transport_drone_depot_discovery
+    if not queue then
+        queue = {head = nil, tail = nil, records = {}}
+        storage.transport_drone_depot_discovery = queue
+    end
+    if queue.records[unit_number] then return end
+
+    append_transport_drone_discovery(queue, unit_number, {
         surface_index = entity.surface.index,
         position = {x = entity.position.x, y = entity.position.y},
         family = depot_spec.family,
         tier = depot_spec.tier,
         due_tick = (tick or game.tick) + 1,
-    }
+    })
 end
 
--- A build/clone burst is processed in bounded, deterministic batches.
 local MAX_TRANSPORT_DRONE_DISCOVERIES_PER_TICK = 50
 
 local function discover_transport_drone_cargo(tick)
-    local pending = storage.transport_drone_depot_discovery
-    if not pending then return end
+    local queue = storage.transport_drone_depot_discovery
+    if not queue then return end
 
-    local due = {}
-    for unit_number, record in pairs(pending) do
-        if record.due_tick <= tick then
-            due[#due + 1] = unit_number
-        end
-    end
-    table.sort(due)
+    local processed = 0
+    while queue.head and processed < MAX_TRANSPORT_DRONE_DISCOVERIES_PER_TICK do
+        local unit_number = queue.head
+        local record = assert(queue.records[unit_number],
+            "Transport Drones discovery queue lost its head")
+        if not record.cancelled and record.due_tick > tick then break end
 
-    local count = math.min(#due, MAX_TRANSPORT_DRONE_DISCOVERIES_PER_TICK)
-    for index = 1, count do
-        local unit_number = due[index]
-        local record = pending[unit_number]
-        pending[unit_number] = nil
+        queue.head = record.next_unit_number
+        if not queue.head then queue.tail = nil end
+        queue.records[unit_number] = nil
+        record.next_unit_number = nil
+        processed = processed + 1
 
-        local surface = game.surfaces[record.surface_index]
-        if surface and surface.valid then
-            local depot = record.family == "supply"
-                and transport_drones.supply[record.tier]
-                or transport_drones.request[record.tier]
-            local found = surface.find_entities_filtered {
-                position = record.position,
-                name = depot.cargo_names,
-            }
-            if #found == 1 then
-                track(found[1])
+        if not record.cancelled then
+            local surface = game.surfaces[record.surface_index]
+            if surface and surface.valid then
+                local depot = record.family == "supply"
+                    and transport_drones.supply[record.tier]
+                    or transport_drones.request[record.tier]
+                local found = surface.find_entities_filtered {
+                    position = record.position,
+                    name = depot.cargo_names,
+                }
+                if #found == 1 then
+                    track(found[1])
+                else
+                    log("pyColdChainLogistics: Transport Drones cargo discovery failed for "
+                        .. record.family .. " Mk" .. record.tier
+                        .. " depot " .. unit_number .. "; expected one companion, found "
+                        .. #found)
+                end
             else
-                log("pyColdChainLogistics: Transport Drones cargo discovery failed for "
-                    .. record.family .. " Mk" .. record.tier
-                    .. " depot " .. unit_number .. "; expected one companion, found "
-                    .. #found)
+                log("pyColdChainLogistics: Transport Drones cargo discovery lost surface for depot "
+                    .. unit_number)
             end
-        else
-            log("pyColdChainLogistics: Transport Drones cargo discovery lost surface for depot "
-                .. unit_number)
         end
     end
 
-    if next(pending) == nil then
+    if not queue.head then
         storage.transport_drone_depot_discovery = nil
     end
 end
@@ -349,11 +375,9 @@ local function OnEntityRemoved(event)
     end
 
     if TRANSPORT_DEPOT_BUILD_NAMES[entity.name] then
-        local pending = storage.transport_drone_depot_discovery
-        if pending then
-            pending[entity.unit_number] = nil
-            if next(pending) == nil then storage.transport_drone_depot_discovery = nil end
-        end
+        local queue = storage.transport_drone_depot_discovery
+        local record = queue and queue.records[entity.unit_number]
+        if record then record.cancelled = true end
         return
     end
 
@@ -570,6 +594,8 @@ local function init_entities(reset_timing)
     scheduler.reset_state()
     -- Existing cargo chests are found by the scan below; pending one-tick
     -- discoveries from the previous configuration are therefore redundant.
+    -- The configuration-change scan below rediscovers any existing cargo
+    -- chests, so pending one-tick build notifications need not survive an update.
     storage.transport_drone_depot_discovery = nil
 
     local names = tracked_names()
