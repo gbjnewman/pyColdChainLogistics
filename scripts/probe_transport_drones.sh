@@ -106,7 +106,7 @@ for mod in mods["mods"]:
 )
 PY
 
-expected="TD-SEAM unsupported Transport Drones version: 2.1.13; expected 2.1.14"
+expected="pyColdChainLogistics: unsupported Transport Drones (Continuous) version 2.1.13; supported version is 2.1.14"
 if factorio --create "$unsupported/rejected.zip" --map-gen-seed 12345 --mod-directory "$unsupported/mods" -c "$unsupported/config.ini" 2>&1 | tee "$unsupported/drone-reject-create.log"; then
     echo "Unsupported version unexpectedly allowed game creation" >&2
     exit 1
