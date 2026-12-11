@@ -1,54 +1,54 @@
 local graphics = {}
 
 graphics.tints = {
-    [1] = {r = 0.7, g = 0.9, b = 1},
-    [2] = {r = 0.35, g = 0.7, b = 1},
-    [3] = {r = 0.65, g = 0.4, b = 1},
-    [4] = {r = 0.85, g = 0.9, b = 1},
+    {r = 0.7, g = 0.9, b = 1},
+    {r = 0.35, g = 0.7, b = 1},
+    {r = 0.65, g = 0.4, b = 1},
+    {r = 0.35, g = 0.95, b = 0.95},
 }
 
-local function tinted_color(color, tint)
-    if type(color) ~= "table" then return tint end
+-- Compound the tier tint with any tint inherited from a layered icon.
+-- Factorio accepts both named and positional colours, in 0-1 or 0-255.
+local function tinted_color(original, tint)
+    if not original then return table.deepcopy(tint) end
+    local r = original.r or original[1] or 0
+    local g = original.g or original[2] or 0
+    local b = original.b or original[3] or 0
+    local a = original.a or original[4]
+    local scale = math.max(r, g, b, a or 0) > 1 and 255 or 1
     return {
-        r = color.r * tint.r,
-        g = color.g * tint.g,
-        b = color.b * tint.b,
-        a = color.a,
+        r = r / scale * tint.r,
+        g = g / scale * tint.g,
+        b = b / scale * tint.b,
+        a = a and a / scale or 1,
     }
 end
 
 function graphics.icons(source, tier)
-    local layers = {}
-    if source.icons then
-        for _, layer in ipairs(source.icons) do
-            local copy = table.deepcopy(layer)
-            copy.tint = tinted_color(copy.tint, graphics.tints[tier])
-            layers[#layers + 1] = copy
-        end
-    elseif source.icon then
-        layers[1] = {
-            icon = source.icon,
-            icon_size = source.icon_size or 64,
-            tint = graphics.tints[tier],
-        }
+    local result = source.icons and table.deepcopy(source.icons)
+        or {{icon = source.icon, icon_size = source.icon_size or 64}}
+    for _, layer in ipairs(result) do
+        layer.icon_size = layer.icon_size or source.icon_size or 64
+        layer.tint = tinted_color(layer.tint, graphics.tints[tier])
     end
-
-    layers[#layers + 1] = {
+    result[#result + 1] = {
         icon = "__pyColdChainLogistics__/graphics/icons/thermal-mk" .. tier .. ".png",
         icon_size = 64,
     }
-    return layers
+    return result
 end
 
+-- Reuse mechanical graphics. Never tint shadows or light sprites.
 function graphics.tint_graphics(sprite, tint)
     if type(sprite) ~= "table" then return end
-    if sprite.filename and not sprite.draw_as_shadow and not sprite.draw_as_light then
-        sprite.tint = tinted_color(sprite.tint, tint)
-    end
-    for _, value in pairs(sprite) do
-        if type(value) == "table" then
-            graphics.tint_graphics(value, tint)
+    if sprite.filename or sprite.filenames or sprite.stripes then
+        if not sprite.draw_as_shadow and not sprite.draw_as_light then
+            sprite.tint = tint
         end
+        return
+    end
+    for _, child in pairs(sprite) do
+        if type(child) == "table" then graphics.tint_graphics(child, tint) end
     end
 end
 
