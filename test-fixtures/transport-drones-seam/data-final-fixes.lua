@@ -2,14 +2,7 @@ if mods["Transport_Drones_Continued_Fixed"] ~= "2.1.14" then return end
 local transport_drones = require("__pyColdChainLogistics__/shared/transport-drones")
 
 
--- A deliberately slow-spoiling test item lets the fixture measure preservation
--- without depending on Space Age content or a particular production item.
-local spoilable = table.deepcopy(data.raw.item["iron-plate"])
-spoilable.name = "pycc-test-spoilable"
-spoilable.spoil_ticks = 36000
-spoilable.spoil_result = "iron-plate"
-spoilable.hidden = true
-data:extend({spoilable})
+assert(data.raw.recipe["request-pycc-test-spoilable"], "Transport Drones did not generate the test cargo request recipe")
 
 -- The upstream request-recipe generator must see every refrigerated depot
 -- item; otherwise these depots cannot be requested through the drone network.
