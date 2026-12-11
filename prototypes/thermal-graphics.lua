@@ -8,7 +8,7 @@ graphics.tints = {
 }
 
 local function tinted_color(color, tint)
-    if type(color) ~= "table" then return color end
+    if type(color) ~= "table" then return tint end
     return {
         r = color.r * tint.r,
         g = color.g * tint.g,
