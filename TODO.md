@@ -7,10 +7,6 @@ Outstanding work only. Completed work is recorded in Git history and the changel
 - [ ] Resolve erbium oxide's purification/impurity timer if a separate gameplay change is wanted; preserve existing behaviour pending that decision.
 - [ ] Revisit storage, cooling-unit and research balance only when practical route measurements or player evidence identify a problem.
 
-## 3. Testing and release integrity
-
-- [ ] Remove machine-specific source-path metadata from `graphics/preservation-warehouse-front.png` (formerly `large-chest-front.png`); inspect other shipped assets for the same issue. Preserve pixel data and required metadata.
-
 ## 4. Transport Drones (Continuous) compatibility
 
 Planned, not started. See the [technical implementation plan](docs/transport-drones-continued-compatibility.md) for source findings, design decisions, constraints and acceptance criteria. Structural reorganisation is complete; implementation still requires authorisation. Prove the integration seam before building the prototype matrix.
