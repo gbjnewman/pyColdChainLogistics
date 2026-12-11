@@ -130,15 +130,15 @@ The maintainer has explicitly approved a version-locked runtime compatibility pa
 
 ## 4. pyColdChainLogistics integration points
 
-The production integration is implemented as a narrow adapter around the existing Transport Drones family libraries and the existing pyColdChain preservation scheduler.
+The existing depot-storage integration is implemented as a narrow adapter around the existing Transport Drones family libraries and the pyColdChain preservation scheduler. The approved transit extension will add pickup/delivery wrappers to these adapters; those wrappers are not implemented yet.
 
 | File | Responsibility |
 |---|---|
 | shared/transport-drones.lua | Exact supported version, tier/quality names and cargo prototype mappings. |
 | compatibility/transport-drones-continued/items.lua | Creates the refrigerated depot items early enough for Transport Drones' request-recipe generation. |
 | compatibility/transport-drones-continued/prototypes.lua | Clones the final upstream supply/request prototypes for Mk1–Mk3, including quality-specific cargo chests, recipes, icons and mining metadata. |
-| compatibility/transport-drones-continued/supply-adapter.lua | Extends the upstream supply pairing/quality/companion maps, returns its existing supply family library, and installs the narrowly scoped 2.1.14 pickup-side transit wrapper. |
-| compatibility/transport-drones-continued/request-adapter.lua | Extends the upstream request stock/declaration/companion maps, returns its existing request family library, and installs the narrowly scoped 2.1.14 delivery-side transit wrapper. |
+| compatibility/transport-drones-continued/supply-adapter.lua | Extends the upstream supply pairing/quality/companion maps, returns its existing supply family library, and will install the narrowly scoped 2.1.14 pickup-side transit wrapper. |
+| compatibility/transport-drones-continued/request-adapter.lua | Extends the upstream request stock/declaration/companion maps, returns its existing request family library, and will install the narrowly scoped 2.1.14 delivery-side transit wrapper. |
 | settings.lua | Adds the hidden `transport_drones_add_*` startup registrations and rejects unsupported upstream versions. |
 | data.lua and data-final-fixes.lua | Load the early item prototypes and late final-prototype generation in the required order. |
 | script/thermal-unlocks.lua | Requires both the native Transport Drones depot recipe and the corresponding cumulative refrigeration tier. |
@@ -149,7 +149,7 @@ The generic thermal prototype generator remains responsible for ordinary refrige
 
 Only the actual supply front chest and request stock chest enter the existing preservation scheduler, at their fixed Mk1–Mk3 rates. Transit cargo is not tracked as an inventory and is not added to the scheduler; its spoilage is adjusted at the existing pickup and delivery boundaries. The supply/request machines, declaration chest, drone chest and fluid cargo remain outside refrigeration.
 
-Transport Drones creates its cargo companions through `surface.create_entity()`, without a separate player/robot build event. The production integration queues a one-shot exact-position lookup from the original depot build event. The pending discoveries use a persistent FIFO linked by unit number, with at most 50 records processed per tick; this avoids rescanning and sorting the entire backlog. Existing configuration/load discovery remains responsible for entities already present in a save.
+Transport Drones creates its cargo companions through `surface.create_entity()`, without a separate player/robot build event. The production storage integration queues a one-shot exact-position lookup from the original depot build event. The pending discoveries use a persistent FIFO linked by unit number, with at most 50 records processed per tick; this avoids rescanning and sorting the entire backlog. Existing configuration/load discovery remains responsible for entities already present in a save.
 
 ## 5. Implementation worklist
 
