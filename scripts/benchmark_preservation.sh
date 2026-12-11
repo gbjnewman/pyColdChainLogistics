@@ -49,10 +49,22 @@ for revision in old new; do
     ln -sfn "$source" "$dir/mods/pyColdChainLogistics"
     factorio --create "$dir/benchmark-$revision.zip" --map-gen-seed 12345 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/benchmark-$revision-create.log"
     cases=(legacy-small legacy-large)
-    if [[ "$revision" == new ]]; then cases+=(freezer-small freezer-large mk1 mk2 mk3); fi
+    if [[ "$revision" == new ]]; then
+        cases+=(freezer-small freezer-large mk1 mk2 mk3)
+        for speed in 1 2 4 8; do
+            cases+=("uniform-${speed}x" "mixed-${speed}x")
+        done
+    fi
     for case in "${cases[@]}"; do
         rm -f "$dir/script-output/benchmark-$case.txt"
-        factorio --test-save "$dir/benchmark-$revision.zip" --test-arg "benchmark-$case" --test-ticks 1800 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/benchmark-$revision-$case.log"
+        if [[ "$case" == uniform-* || "$case" == mixed-* ]]; then
+            # Peak resident set includes engine startup, loaded data, and the
+            # complete fixture process; it is not mod-only Lua heap memory.
+            /usr/bin/time -f 'peak_rss_kib=%M' -o "$dir/benchmark-$revision-$case-memory.txt" \
+                factorio --test-save "$dir/benchmark-$revision.zip" --test-arg "benchmark-$case" --test-ticks 3500 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/benchmark-$revision-$case.log"
+        else
+            factorio --test-save "$dir/benchmark-$revision.zip" --test-arg "benchmark-$case" --test-ticks 1800 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/benchmark-$revision-$case.log"
+        fi
         grep -F "BENCH $case |" "$dir/benchmark-$revision-$case.log"
         cp "$dir/script-output/benchmark-$case.txt" "$dir/benchmark-$revision-$case.txt"
         cat "$dir/benchmark-$revision-$case.txt"
@@ -83,6 +95,32 @@ for other in tiers[1:]:
     for key in ("fridges", "warehouses", "slots", "queue", "cold_states"):
         assert other[key] == tiers[0][key], (key, tiers)
 print("BENCH COMPARISON PASS")
+print("Mixed-tier comparison (same size and speed, full visits; times are measurements, not gates)")
+print("Layout   Speed  Slots  Queue  Work/tick  Peak work  Max gap  Late  Heap peak  Peak RSS MiB  Scheduler ms/tick  Thermal ms/tick  Probe ms/tick")
+def timings(name):
+    report = (directory / f"benchmark-new-{name}.txt").read_text()
+    values = dict(re.findall(r"(Scheduler|Power pass|Probe pass) total \\(2400 ticks\\): Duration: ([\\d.]+)ms", report))
+    assert set(values) == {"Scheduler", "Power pass", "Probe pass"}, (name, report)
+    return [float(values[k]) / 2400 for k in ("Scheduler", "Power pass", "Probe pass")]
+
+for speed in (1, 2, 4, 8):
+    names = [f"{layout}-{speed}x" for layout in ("uniform", "mixed")]
+    uniform, mixed = (read("new", name) for name in names)
+    for key in ("fridges", "warehouses", "slots", "queue", "cold_states", "probes"):
+        assert uniform[key] == mixed[key], (speed, key, uniform, mixed)
+    for name, row in zip(names, (uniform, mixed)):
+        assert row["fridges"] == 200 and row["warehouses"] == row["cold_states"] == 40
+        assert row["speed"] == speed and row["ticks"] == 2400
+        assert row["visits"] >= row["queue"] and row["work_per_tick"] > 0
+        memory = (directory / f"benchmark-new-{name}-memory.txt").read_text().strip()
+        match = re.fullmatch(r"peak_rss_kib=(\\d+)", memory)
+        assert match and int(match[1]) > 0, (name, memory)
+        schedule, thermal, probe = timings(name)
+        print(f"{name:12s} {int(row['slots']):5d} {int(row['queue']):6d}"
+              f" {row['work_per_tick']:10.3f} {row['max_work']:10.0f} {row['max_gap']:8.0f}"
+              f" {row['max_lateness']:5.0f} {row['heap_peak']:10.0f} {int(match[1])/1024:13.1f}"
+              f" {schedule:18.5f} {thermal:16.5f} {probe:14.5f}")
+print("MIXED TIER BENCHMARK PASS")
 PY
 
 # Compare the pre-optimisation freezer pass and HEAD on this same runner.
