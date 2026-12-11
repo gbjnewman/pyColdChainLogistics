@@ -1,0 +1,11 @@
+{
+  "modPath": "../..",
+  "dataDirectory": "../../factorio-test-tiberium-data-dir",
+  "mods": [
+    "Factorio-Tiberium",
+    "!space-age",
+    "!informatron"
+  ],
+  "gameSpeed": 1,
+  "outputTimeout": 120
+}
