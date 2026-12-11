@@ -38,7 +38,7 @@ with zipfile.ZipFile(archive) as z:
             continue
         lines = z.read(path).decode("utf-8-sig", errors="replace").splitlines()
         for number, line in enumerate(lines, 1):
-            if re.search(r"held_spoil_percent|function.*(?:process_pickup|hand_cargo_to|give_item|take_item)\\(", line):
+            if re.search(r"held_spoil_percent|function.*(?:process_pickup|hand_cargo_to|give_item|take_item)[(]", line):
                 print(f"TD-TRANSIT-SOURCE {path[len(prefix):]}:{number}: {line.strip()}")
 print(f"TD-SEAM archive PASS: {name} {version} {digest}; dependencies={info['dependencies']}")
 (directory / "config.ini").write_text(
