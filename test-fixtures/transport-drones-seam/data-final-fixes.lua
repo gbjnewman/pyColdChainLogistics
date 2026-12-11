@@ -1,5 +1,14 @@
 if mods["Transport_Drones_Continued_Fixed"] ~= "2.1.14" then return end
 
+-- A deliberately slow-spoiling test item lets the fixture measure preservation
+-- without depending on Space Age content or a particular production item.
+local spoilable = table.deepcopy(data.raw.item["iron-plate"])
+spoilable.name = "pycc-test-spoilable"
+spoilable.spoil_ticks = 36000
+spoilable.spoil_result = "iron-plate"
+spoilable.hidden = true
+data:extend({spoilable})
+
 -- Record the exact upstream prototype families before creating fixture aliases.
 -- These observations are used to design the production quality/name adapters.
 for type_name, group in pairs(data.raw) do
