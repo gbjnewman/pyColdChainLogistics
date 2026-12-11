@@ -77,7 +77,7 @@ for marker in "refrigerated depot construction, five qualities and burst registr
               "refrigerated depot removal PASS"; do
     grep -Fq "TD-SEAM $marker" "$dir/drone-preservation.log"
 done
-echo "TD-SEAM normal-quality registration, lifecycle and preservation PASS"
+echo "TD-SEAM all-quality registration, lifecycle and burst preservation PASS"
 
 # Real published prior version, not a fabricated version of the research ZIP.
 # Use a separate installation so the positive test and its populated save
