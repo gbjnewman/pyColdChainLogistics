@@ -41,7 +41,7 @@ With AAI Loaders 0.3.0 or later in lubricated or expensive mode, ordinary loader
 
 Legacy equipment and Space Age storage retain their independent configurable preservation rates (0 stops spoilage; 1 is normal; 2–100 slows by the selected factor). New Mk rates and deep-freezer temperature-based preservation are independent of those settings. Other settings control legacy capacities, power, processing budgets, refresh intervals and optional large-factory optimisation.
 
-- **Factorio 2.1** — current supported game version.
+- **Factorio 2.1.25 or later (2.1 series)** — minimum supported game version for the next release.
 - **Space Age** — optional. Adds the freezing cargo bay and, when the required prototype is available, the freezing unloading bay.
 - **Pyanodons and PyHardMode** — when the relevant Pyanodons compatibility mods are installed, refrigerator capacities are inherited from the corresponding vanilla chest prototypes. With PyIndustry installed, the freezing warehouse inherits the Py warehouse capacity. Capacities are read from the final prototypes, so changes made by PyHardMode to those prototypes are inherited.
 - **Full Pyanodons / PyHardMode:** refrigeration research follows Py1, logistic science and Py2, with deep freezing at Py3; each equipment variant also requires its ordinary recipe. Enable PyAE's `py-enable-decay` startup setting if you want Py spoilage.

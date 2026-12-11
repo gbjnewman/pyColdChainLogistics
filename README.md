@@ -56,7 +56,7 @@ Times are game seconds, assuming full power when cooling. Native heating require
 
 ## Compatibility
 
-- **Factorio 2.1:** declared minimum 2.1.2; CI tests 2.1.25.
+- **Factorio 2.1.25 or later (2.1 series):** the minimum matches the engine version used by the full CI matrix. Earlier 2.1 releases are not supported by the next mod release.
 - **Space Age:** optional. Freezing bays preserve their allocated bonus slots, not the hub's native inventory or ordinary bay slots.
 - **PyIndustry:** works independently of the full Py pack; warehouse capacity is inherited from the ordinary Py warehouse.
 - **Full Pyanodons / PyHardMode:** Py-specific research progression and inherited equipment capacities. Enable PyAE's `py-enable-decay` startup setting for optional Py spoilage. Legacy chest and wagon capacity overrides use PyAlienLife and PyPostProcessing.
