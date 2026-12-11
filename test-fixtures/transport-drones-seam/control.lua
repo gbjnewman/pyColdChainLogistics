@@ -148,7 +148,9 @@ local function start_refrigerated_test(surface)
             local py_stack = inventory[2]
             assert(py_stack and py_stack.set_stack{name = "acetaldehyde", count = 1},
                 "Could not insert Py spoilable cargo into " .. cargo_name)
-            py_stack.spoil_tick = game.tick + 36000
+            local fresh_ticks = py_item.get_spoil_ticks()
+            assert(fresh_ticks > 0, "Py spoilable item has no normal freshness: acetaldehyde")
+            py_stack.spoil_tick = game.tick + fresh_ticks
             assert(py_stack.spoil_tick and py_stack.spoil_tick > game.tick,
                 "Py cargo has no spoil deadline in " .. cargo_name)
             records[#records + 1] = {
