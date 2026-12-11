@@ -1,6 +1,6 @@
 if mods["Transport_Drones_Continued_Fixed"] ~= "2.1.14" then return end
 
--- Only create two unplaced test names. No recipes or production variants.
+-- Create only normal-quality fixture aliases. No recipes or production variants.
 local function alias(original, name)
     local found
     for _, group in pairs(data.raw) do
@@ -19,3 +19,5 @@ end
 
 alias("supply-depot-machine", "pycc-seam-supply-machine")
 alias("request-depot-item", "pycc-seam-request")
+alias("supply-depot-chest", "pycc-seam-supply-chest")
+alias("request-depot-stock-chest", "pycc-seam-request-stock")

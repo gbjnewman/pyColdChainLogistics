@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# First-stage native seam probe, not a depot lifecycle or preservation test.
+# Native normal-quality depot seam and lifecycle probe, not a preservation test.
 set -euo pipefail
 root="$(git rev-parse --show-toplevel)"
 cd "$root"
@@ -62,12 +62,12 @@ PY
 rm -f "$dir/mods/mod-settings.dat"
 factorio --create "$dir/supported.zip" --map-gen-seed 12345 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/drone-create.log"
 for marker in "prototype PASS: pycc-seam-supply-machine" "prototype PASS: pycc-seam-request" \
-              "adapter PASS: supply_depot" "adapter PASS: request_depot" "init PASS: supported"; do
+              "adapter PASS: supply_depot" "adapter PASS: request_depot" "init PASS: supported" "construction, road attachment, update and chest-first revival PASS"; do
     grep -Fq "TD-SEAM $marker" "$dir/drone-create.log"
 done
 
 factorio --benchmark "$dir/supported.zip" --benchmark-ticks 2 --benchmark-runs 1 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/drone-reload.log"
-for marker in "adapter PASS: supply_depot" "adapter PASS: request_depot" "reload: supported"; do
+for marker in "adapter PASS: supply_depot" "adapter PASS: request_depot" "reload: supported" "populated reload and update PASS" "removal PASS"; do
     grep -Fq "TD-SEAM $marker" "$dir/drone-reload.log"
 done
-echo "TD-SEAM preliminary registration/load PASS (no placed depots tested)"
+echo "TD-SEAM normal-quality registration and lifecycle PASS"

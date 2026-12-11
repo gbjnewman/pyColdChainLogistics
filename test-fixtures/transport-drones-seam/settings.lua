@@ -11,6 +11,13 @@ data:extend({
     },
     {
         type = "string-setting",
+        name = "transport_drones_add_pycc-seam-supply-chest",
+        setting_type = "startup",
+        default_value = "__py-cold-chain-drone-seam-test__/supply-adapter",
+        hidden = true,
+    },
+    {
+        type = "string-setting",
         name = "transport_drones_add_pycc-seam-request",
         setting_type = "startup",
         default_value = "__py-cold-chain-drone-seam-test__/request-adapter",

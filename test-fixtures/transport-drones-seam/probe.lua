@@ -1,37 +1,38 @@
--- Called through Transport Drones' own external-family registration mechanism.
--- No lifecycle or logistics implementations are copied.
+-- The upstream family registry loads this adapter; use the exact 2.1.14 map shapes.
 local upstream = "__Transport_Drones_Continued_Fixed__/"
-local shared = require(upstream .. "shared")
-
-local function describe_map(name)
-    local map = shared[name]
-    assert(type(map) == "table", "Missing shared name table " .. name)
-    local relevant = {}
-    for key, value in pairs(map) do
-        if type(key) == "string" and
-            (key:find("supply%-depot") or key:find("request%-depot")) then
-            relevant[key] = value
-        end
-    end
-    log("TD-SEAM map " .. name .. ": " .. serpent.line(relevant, {sortkeys = true, maxlevel = 4}))
-end
+local maps = require(upstream .. "shared")
 
 return function(family)
     local library = require(upstream .. "script/depot_families/" .. family)
-    assert(type(library) == "table", "Missing upstream family library " .. family)
     for _, field in ipairs({"new", "update", "on_removed"}) do
         assert(type(library[field]) == "function", family .. " missing " .. field)
     end
     for _, field in ipairs({"corpse_offsets", "metatable"}) do
         assert(type(library[field]) == "table", family .. " missing " .. field)
     end
-    assert(rawequal(shared, require(upstream .. "shared")), "Shared require is not cached")
-    assert(rawequal(library, require(upstream .. "script/depot_families/" .. family)),
-        "Family require is not cached")
-    for _, name in ipairs({"chest_front_name", "chest_front_owner", "chest_front_level",
-        "companion_family", "item_depot_chests"}) do
-        describe_map(name)
+    if family == "supply_depot" then
+        local machine, chest = "pycc-seam-supply-machine", "pycc-seam-supply-chest"
+        assert(maps.chest_front_name["supply-depot-machine"][0] == "supply-depot-chest")
+        assert(maps.chest_front_owner["supply-depot-chest"] == "supply-depot-machine")
+        maps.chest_front_name[machine] = {[0] = chest}
+        maps.chest_front_owner[chest] = machine
+        maps.chest_front_level[chest] = 0
+        maps.companion_family[machine] = "supply"
+        maps.companion_family[chest] = "supply"
+    else
+        assert(family == "request_depot")
+        local original = maps.item_depot_chests["request-depot-item"]
+        assert(original.declaration == "request-depot-declaration-chest")
+        assert(original.stock[0] == "request-depot-stock-chest")
+        maps.item_depot_chests["pycc-seam-request"] = {
+            declaration = original.declaration,
+            stock = {[0] = "pycc-seam-request-stock"},
+        }
+        maps.companion_family["pycc-seam-request"] = "request"
+        maps.requester_depot_names["pycc-seam-request"] = true
     end
+    -- Observing actual upstream-created companions is the identity test, not
+    -- comparing repeated require calls made by the adapter.
     log("TD-SEAM adapter PASS: " .. family)
     return library
 end
