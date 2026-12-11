@@ -9,6 +9,16 @@ local function one(surface, pos, name)
     assert(#found == 1, "Expected one " .. name .. " at " .. serpent.line(pos) .. ", got " .. #found)
     return found[1]
 end
+local function owned(entity)
+    return remote.call("pycc-seam-observe", "companions", entity.unit_number)
+end
+local function check_owned(entity, name, position)
+    assert(entity and entity.valid, "Missing owned companion " .. name)
+    assert(entity.name == name, "Wrong owned companion: " .. entity.name .. " != " .. name)
+    assert(entity.position.x == position.x and entity.position.y == position.y,
+        "Wrong companion position for " .. name .. ": " .. serpent.line(entity.position))
+    return entity
+end
 local function check_depot(entity, expected_type)
     local info = assert(td("get_depot_info", entity.unit_number), "Depot not registered: " .. entity.name)
     assert(info.type == expected_type, "Wrong family name: " .. tostring(info.type))
@@ -26,10 +36,14 @@ local function verify()
     local machine2 = one(surface, {8,0}, machine_name)
     local request = one(surface, {16,0}, request_name)
     local stock = one(surface, {16,0}, stock_name)
-    one(surface, {16,0}, "request-depot-declaration-chest")
-    one(surface, {16,0}, "request-depot-drone-chest")
-    one(surface, {0,0}, "supply-depot-condition-chest")
-    one(surface, {8,0}, "supply-depot-condition-chest")
+    local req, sup1, sup2 = owned(request), owned(chest1), owned(chest2)
+    assert(req.entity == request and req.stock == stock, "Request stock ownership mismatch")
+    check_owned(req.declaration, "request-depot-declaration-chest", request.position)
+    check_owned(req.drone, "request-depot-drone-chest", request.position)
+    assert(sup1.entity == chest1 and sup1.assembler == machine1, "Machine-first pair ownership mismatch")
+    assert(sup2.entity == chest2 and sup2.assembler == machine2, "Chest-first pair ownership mismatch")
+    check_owned(sup1.condition, "supply-depot-condition-chest", chest1.position)
+    check_owned(sup2.condition, "supply-depot-condition-chest", chest2.position)
     assert(#td("get_all_depots") == 3, "Expected exactly three registered depots")
     local network = check_depot(chest1, machine_name)
     assert(check_depot(chest2, machine_name) == network, "Chest-first depot on wrong network")
@@ -38,7 +52,7 @@ local function verify()
     assert(chest1.get_inventory(defines.inventory.chest).get_item_count("iron-plate") == 10)
     assert(chest2.get_inventory(defines.inventory.chest).get_item_count("iron-plate") == 20)
     assert(stock.get_inventory(defines.inventory.chest).get_item_count("copper-plate") == 7)
-    return surface, chest1, chest2, machine1, machine2, request, stock, network
+    return surface, chest1, chest2, machine1, machine2, request, stock, network, req, sup1, sup2
 end
 
 script.on_init(function()
@@ -99,16 +113,18 @@ end)
 
 script.on_event(defines.events.on_tick, function()
     if not supported or not storage.seam or not storage.seam.pending then return end
-    local surface, chest1, chest2, machine1, machine2, request, stock, network = verify()
+    local surface, chest1, chest2, machine1, machine2, request, stock, network, req, sup1, sup2 = verify()
     log("TD-SEAM populated reload and update PASS")
     request.destroy{raise_destroy=true}
     assert(not stock.valid, "Stock companion stranded")
-    assert(#surface.find_entities_filtered{position={16,0},name={
+    assert(not req.declaration.valid and not req.drone.valid, "Request companion stranded")
+    assert(#surface.find_entities_filtered{name={
         "request-depot-declaration-chest","request-depot-drone-chest"}} == 0,
-        "Request companion stranded")
+        "Extra request companion stranded")
     chest1.destroy{raise_destroy=true}
     chest2.destroy{raise_destroy=true}
     assert(not machine1.valid and not machine2.valid, "Supply machine stranded")
+    assert(not sup1.condition.valid and not sup2.condition.valid, "Owned condition companion stranded")
     assert(#surface.find_entities_filtered{name="supply-depot-condition-chest"} == 0,
         "Supply condition companion stranded")
     assert(#td("get_all_depots") == 0, "Depot registration stranded")

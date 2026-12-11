@@ -2,6 +2,23 @@
 local upstream = "__Transport_Drones_Continued_Fixed__/"
 local maps = require(upstream .. "shared")
 
+-- Test-only observer: read actual owned companion references, not a spatial
+-- search (non-selectable and collisionless entities can be omitted).
+-- Resolve the lifecycle lazily: the family registry is loading now.
+if not remote.interfaces["pycc-seam-observe"] then
+    remote.add_interface("pycc-seam-observe", {
+        companions = function(index)
+            local lifecycle = require(upstream .. "script/depot_lifecycle")
+            local depot = assert(lifecycle.get_depot_by_index(tostring(index)), "Missing owned depot " .. tostring(index))
+            return {
+                entity = depot.entity, assembler = depot.assembler,
+                declaration = depot.declaration_chest, stock = depot.stock_chest,
+                drone = depot.drone_chest, condition = depot.condition_chest,
+            }
+        end,
+    })
+end
+
 return function(family)
     local library = require(upstream .. "script/depot_families/" .. family)
     for _, field in ipairs({"new", "update", "on_removed"}) do
