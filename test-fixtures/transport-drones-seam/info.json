@@ -1,0 +1,12 @@
+{
+  "name": "py-cold-chain-drone-seam-test",
+  "version": "1.0.0",
+  "title": "Py Cold Chain Transport Drones seam test",
+  "author": "pyColdChainLogistics contributors",
+  "factorio_version": "2.1",
+  "dependencies": [
+    "base >= 2.1.25",
+    "pyColdChainLogistics",
+    "? Transport_Drones_Continued_Fixed"
+  ]
+}
