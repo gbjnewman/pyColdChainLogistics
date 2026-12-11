@@ -8,6 +8,8 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import tempfile
+from urllib.request import Request, urlopen
 import zipfile
 
 
@@ -20,6 +22,82 @@ ROOT_FILES = {
 # The runtime loads tests only when the optional test fixtures are enabled.
 RUNTIME_DIRS = {"compatibility", "graphics", "locale", "migrations", "script", "shared", "prototypes", "tests"}
 VERSION_PATTERN = re.compile(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}")
+REPOSITORY = "gbjnewman/pyColdChainLogistics"
+# Match the protected main branch's nine required GitHub Actions contexts.
+REQUIRED_CHECKS = {
+    "Core Regression", "Pyanodons Compatibility", "PyHardMode Compatibility",
+    "AAI Loaders — Base — Lubricated", "AAI Loaders — Base — Expensive",
+    "AAI Loaders — Base — Graphics Only", "AAI Loaders — Space Age — Expensive",
+    "AAI Loaders — Full Py — Lubricated", "AAI Loaders — PyHardMode — Lubricated",
+}
+
+
+def git(root, *args):
+    return subprocess.check_output(["git", *args], cwd=root)
+
+
+def source_commit(root, ref):
+    if not ref:
+        raise ValueError("Select the intended release ref explicitly")
+    commit = git(root, "rev-parse", "--verify", "--end-of-options", ref + "^{commit}").decode("ascii").strip()
+    if commit != git(root, "rev-parse", "HEAD").decode("ascii").strip():
+        raise ValueError("Release ref must match the checked-out HEAD")
+    if git(root, "status", "--porcelain=v1", "--untracked-files=all", "--ignore-submodules=none"):
+        raise ValueError("Release requires a clean checkout (tracked, staged and untracked files)")
+    return commit
+
+
+def committed_files(root, commit):
+    files = {}
+    for entry in git(root, "ls-tree", "-rz", "--full-tree", commit).split(b"\0"):
+        if not entry:
+            continue
+        metadata, raw_path = entry.split(b"\t", 1)
+        mode, kind, oid = metadata.decode("ascii").split()
+        path = raw_path.decode("utf-8")
+        if path not in ROOT_FILES and path.split("/")[0] not in RUNTIME_DIRS:
+            continue
+        if kind != "blob" or mode not in {"100644", "100755"}:
+            raise ValueError(f"Non-regular committed runtime file: {path}")
+        files[path] = oid
+    if not ROOT_FILES.issubset(files):
+        raise ValueError("Required runtime files are missing from the release commit")
+    return files
+
+
+def validate_checks(report, commit):
+    if not isinstance(report, dict) or not isinstance(report.get("check_runs"), list):
+        raise ValueError("Invalid GitHub check response")
+    checks = report["check_runs"]
+    if type(report.get("total_count")) is not int or report["total_count"] != len(checks):
+        raise ValueError("Incomplete GitHub check response")
+    found = set()
+    for check in checks:
+        if not isinstance(check, dict) or not isinstance(check.get("name"), str):
+            raise ValueError("Invalid GitHub check record")
+        name = check["name"]
+        app = check.get("app")
+        if name not in REQUIRED_CHECKS or not isinstance(app, dict) or app.get("id") != 15368:
+            continue
+        if name in found:
+            raise ValueError(f"Ambiguous GitHub Actions check: {name}")
+        if (check.get("head_sha") != commit or check.get("status") != "completed"
+                or check.get("conclusion") != "success"):
+            raise ValueError(f"Required check is not successful for the release commit: {name}")
+        found.add(name)
+    missing = REQUIRED_CHECKS - found
+    if missing:
+        raise ValueError("Missing required GitHub Actions checks: " + ", ".join(sorted(missing)))
+
+
+def verify_ci(commit):
+    request = Request(
+        f"https://api.github.com/repos/{REPOSITORY}/commits/{commit}/check-runs?filter=latest&per_page=100",
+        headers={"Accept": "application/vnd.github+json", "User-Agent": "pyColdChainLogistics-release"},
+    )
+    with urlopen(request, timeout=15) as response:
+        validate_checks(json.load(response), commit)
+    print(f"Verified {len(REQUIRED_CHECKS)} successful GitHub Actions checks for {commit}")
 
 
 def release_info(info, changelog, expected_version=None):
@@ -52,49 +130,60 @@ def release_info(info, changelog, expected_version=None):
     return name, version, "\n".join(notes) + "\n"
 
 
-def prepare(root=ROOT, output=OUTPUT, expected_version=None):
-    info = json.loads((root / "info.json").read_text(encoding="utf-8"))
-    changelog = (root / "changelog.txt").read_text(encoding="utf-8")
+def _build_archive(root, output, expected_version, commit):
+    """Package committed blobs; CI unit tests exercise this without network access."""
+    files = committed_files(root, commit)
+    def read(path):
+        return git(root, "cat-file", "blob", files[path])
+
+    info = json.loads(read("info.json").decode("utf-8"))
+    changelog = read("changelog.txt").decode("utf-8")
     name, version, notes = release_info(info, changelog, expected_version)
-
-    tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=root).decode("utf-8").split("\0")
-    paths = sorted(p for p in tracked if p in ROOT_FILES or p.split("/")[0] in RUNTIME_DIRS)
-    if not ROOT_FILES.issubset(paths):
-        raise ValueError("Required runtime files are missing from the Git index")
-    for path in paths:
-        source = root / path
-        if not source.is_file() or source.is_symlink():
-            raise ValueError(f"Missing or non-regular runtime file: {path}")
-
+    paths = sorted(files)
     output.mkdir(parents=True, exist_ok=True)
     folder = f"{name}_{version}"
     archive = output / f"{folder}.zip"
-    # Stable ordering, timestamps and file permissions make repeated builds
-    # from the same checkout produce the same ZIP, including after a retry.
-    with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as bundle:
-        for path in paths:
-            member = zipfile.ZipInfo(f"{folder}/{path}", (1980, 1, 1, 0, 0, 0))
-            member.create_system = 3
-            member.external_attr = 0o100644 << 16
-            bundle.writestr(member, (root / path).read_bytes(),
-                            compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
-    with zipfile.ZipFile(archive) as bundle:
-        if bundle.testzip() is not None or bundle.namelist() != [f"{folder}/{p}" for p in paths]:
-            raise ValueError("Release archive failed validation")
-    (output / "release-notes.md").write_text(notes, encoding="utf-8")
+    # Do not replace a previously valid archive with a partially written ZIP.
+    # Stable ordering, timestamps, permissions and committed bytes make builds
+    # independent of checkout line-ending conversions.
+    with tempfile.TemporaryDirectory(dir=output) as temporary:
+        candidate = Path(temporary) / archive.name
+        with zipfile.ZipFile(candidate, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as bundle:
+            for path in paths:
+                member = zipfile.ZipInfo(f"{folder}/{path}", (1980, 1, 1, 0, 0, 0))
+                member.create_system = 3
+                member.external_attr = 0o100644 << 16
+                bundle.writestr(member, read(path), compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
+        with zipfile.ZipFile(candidate) as bundle:
+            if bundle.testzip() is not None or bundle.namelist() != [f"{folder}/{p}" for p in paths]:
+                raise ValueError("Release archive failed validation")
+        checksum = hashlib.sha256(candidate.read_bytes()).hexdigest()
+        provenance = f"Source commit: {commit}\nSHA-256: {checksum}  {archive.name}\n"
+        candidate.replace(archive)
+        (output / "release-notes.md").write_text(notes, encoding="utf-8")
+        (output / "release-source.txt").write_text(provenance, encoding="utf-8")
     print(f"Prepared {archive.name} ({len(paths)} files, {archive.stat().st_size:,} bytes)")
-    print(f"SHA-256: {hashlib.sha256(archive.read_bytes()).hexdigest()}")
+    print(provenance, end="")
     return archive
+
+
+def prepare(root=ROOT, output=OUTPUT, expected_version=None, *, ref):
+    commit = source_commit(root, ref)
+    verify_ci(commit)
+    # Resolve once, then recheck the checkout after the network request.
+    source_commit(root, commit)
+    return _build_archive(root, output, expected_version, commit)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     package = sub.add_parser("prepare", help="Build and validate a local ZIP; never publishes")
+    package.add_argument("--ref", required=True, help="Explicit release commit or ref matching HEAD")
     package.add_argument("--version", help="Require this exact version in info.json")
     args = parser.parse_args()
     try:
-        prepare(expected_version=args.version)
+        prepare(expected_version=args.version, ref=args.ref)
     except (ValueError, KeyError, OSError, zipfile.BadZipFile, subprocess.CalledProcessError) as error:
         parser.exit(1, f"Release failed: {error}\n")
 

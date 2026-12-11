@@ -15,11 +15,15 @@ class ReleaseTests(unittest.TestCase):
     def setUpClass(cls):
         cls.work = tempfile.TemporaryDirectory()
         cls.output = Path(cls.work.name)
-        cls.info = json.loads((release.ROOT / "info.json").read_text(encoding="utf-8"))
+        cls.commit = release.source_commit(release.ROOT, "HEAD")
+        cls.files = release.committed_files(release.ROOT, cls.commit)
+        cls.info = json.loads(release.git(release.ROOT, "cat-file", "blob", cls.files["info.json"]))
         cls.version = cls.info["version"]
         cls.name = cls.info["name"]
-        cls.changelog = (release.ROOT / "changelog.txt").read_text(encoding="utf-8")
-        cls.archive = release.prepare(output=cls.output, expected_version=cls.version)
+        cls.changelog = release.git(release.ROOT, "cat-file", "blob", cls.files["changelog.txt"]).decode("utf-8")
+        # Exercise real packaging on this commit without requiring its own
+        # not-yet-finished CI job to have succeeded.
+        cls.archive = release._build_archive(release.ROOT, cls.output, cls.version, cls.commit)
 
     @classmethod
     def tearDownClass(cls):
@@ -38,11 +42,13 @@ class ReleaseTests(unittest.TestCase):
                                  for p in paths))
             self.assertTrue(all(p in release.ROOT_FILES or p.split("/")[0] in release.RUNTIME_DIRS
                                 for p in paths))
+            self.assertEqual(paths, sorted(self.files))
             for member, path in zip(bundle.namelist(), paths):
-                self.assertEqual(bundle.read(member), (release.ROOT / path).read_bytes())
+                self.assertEqual(bundle.read(member),
+                                 release.git(release.ROOT, "cat-file", "blob", self.files[path]))
 
         before = self.archive.read_bytes()
-        release.prepare(output=self.output, expected_version=self.version)
+        release._build_archive(release.ROOT, self.output, self.version, self.commit)
         self.assertEqual(self.archive.read_bytes(), before)
         self.assertTrue((self.output / "release-notes.md").read_text(encoding="utf-8").strip())
 
@@ -83,10 +89,10 @@ class ReleaseTests(unittest.TestCase):
                 "loader-description",
             }
             self.assertTrue(required_keys <= english.keys())
-            for path in sorted((release.ROOT / "locale").glob("*/base.cfg")):
-                relative = path.relative_to(release.ROOT).as_posix()
-                with self.subTest(locale=relative):
-                    self.assertEqual(cold_strings(relative), english)
+            for relative in sorted(self.files):
+                if relative.startswith("locale/") and relative.endswith("/base.cfg"):
+                    with self.subTest(locale=relative):
+                        self.assertEqual(cold_strings(relative), english)
 
 
 if __name__ == "__main__":
