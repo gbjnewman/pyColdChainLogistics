@@ -266,11 +266,9 @@ local function discover_transport_drone_cargo(tick)
             local depot = record.family == "supply"
                 and transport_drones.supply[record.tier]
                 or transport_drones.request[record.tier]
-            local names = record.family == "supply"
-                and depot.cargo_names or depot.cargo_names
             local found = surface.find_entities_filtered {
                 position = record.position,
-                name = names,
+                name = depot.cargo_names,
             }
             if #found == 1 then
                 track(found[1])
