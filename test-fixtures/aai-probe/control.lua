@@ -20,9 +20,11 @@ end
 local function loader_families(force)
     local families = {}
     for name in pairs(force.recipes) do
-        local ordinary = name:match("^(aai%-.*)%-cold%-chain%-mk1%-loader$")
-        if ordinary then
-            families[#families+1] = ordinary .. "-loader"
+        -- Strip the tier suffix, including its leading hyphen. The basic
+        -- aai-loader has no speed component between aai and that suffix.
+        local ordinary, matched = name:gsub("%-cold%-chain%-mk1%-loader$", "-loader")
+        if matched == 1 and name:match("^aai%-") then
+            families[#families+1] = ordinary
         end
     end
     assert(#families >= 3, "Missing generated loader families")
