@@ -31,15 +31,33 @@ with zipfile.ZipFile(archive) as z:
                  "script/depot_families/request_depot.lua"):
         assert prefix + path in z.namelist(), path
 
-    # Record only the relevant source locations; the archive is never altered.
-    import re
+    # Temporary source inspection for the cold-chain runtime interception.
+    # The verified ZIP is not modified, copied or uploaded.
+    fields = ("held_item", "held_count", "held_spoil_percent", "held_quality",
+              "items_reserved_key", "process_pickup", "hand_cargo_to",
+              "clear_drone_data", "clear_reservations", "spill_item_stack",
+              "reject_delivery", "deliver_item(", "give_item(", "take_item(")
     for path in sorted(z.namelist()):
         if not path.startswith(prefix + "script/") or not path.endswith(".lua"):
             continue
+        relative = path[len(prefix):]
         lines = z.read(path).decode("utf-8-sig", errors="replace").splitlines()
-        for number, line in enumerate(lines, 1):
-            if re.search(r"held_spoil_percent|function.*(?:process_pickup|hand_cargo_to|give_item|take_item)[(]", line):
-                print(f"TD-TRANSIT-SOURCE {path[len(prefix):]}:{number}: {line.strip()}")
+        main = relative == "script/transport_drone.lua"
+        lifecycle = relative.startswith("script/depot_lifecycle/")
+        hits = [i for i, line in enumerate(lines)
+                if any(field in line for field in fields)
+                or (main and any(term in line for term in
+                    ("require(", "register_metatable", "metatable", "return transport_drone")))
+                or (lifecycle and "transport_drone" in line)]
+        if not hits:
+            continue
+        # Include nearby control flow only in drone ownership/transfer paths.
+        radius = 4 if relative.startswith("script/transport_drone") or relative == "script/bridge_import.lua" else 0
+        selected = sorted({j for i in hits for j in
+                           range(max(0, i-radius), min(len(lines), i+radius+1))})
+        print(f"TD-CARGO-AUDIT FILE {relative} hits={len(hits)}")
+        for j in selected:
+            print(f"TD-CARGO-AUDIT {relative}:{j+1}: {lines[j]}")
 print(f"TD-SEAM archive PASS: {name} {version} {digest}; dependencies={info['dependencies']}")
 (directory / "config.ini").write_text(
     f"[path]\nread-data={Path.home() / 'factorio/data'}\nwrite-data={directory}\n"
