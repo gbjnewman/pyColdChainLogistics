@@ -17,7 +17,6 @@ script.on_init(function()
     assert(seeding, "Original-ID fixture must start with a historical seed")
     storage.case = coldchain and "coldchain-rework" or "pre-0.3"
     if pre_rename then
-        settings.global["fridge-freeze-rate"] = {value = 7}
         assert(settings.global["fridge-freeze-rate"].value == 7)
         storage.legacy_rate = 7
     end
