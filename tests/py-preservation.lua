@@ -10,6 +10,19 @@ local scheduler = require("script.scheduler")
 
 local ITEM_NAMES = {"acetaldehyde", "petri-dish-bacteria", "agar", "yotoi-fruit"}
 local EXPECTED_NUCLEAR_ITEM_NAMES = {"pu-239", "u-238", "th-233", "high-energy-waste-1"}
+-- Independent expected outcomes from the pinned Py prototype audit.
+local NATURAL_TRANSFORMATIONS = {
+    {name = "redhot-coke", result = "coke"},
+    {name = "time-crystal", result = "time-crystal"},
+    {name = "charged-auog", result = "auog"},
+    {name = "charged-dingrit", result = "dingrits"},
+}
+local natural_results = {}
+for _, item in ipairs(NATURAL_TRANSFORMATIONS) do
+    natural_results[item.name] = item.result
+    assert(prototypes.item[item.name] and prototypes.item[item.result],
+        "Missing Py transformation: " .. item.name)
+end
 
 -- Test every spoilable item in Py's nuclear subgroup, not just the items
 -- known when this test was written. New Py nuclear materials must stay excluded.
@@ -39,11 +52,33 @@ end
 for _, name in ipairs(NUCLEAR_ITEM_NAMES) do
     TEST_ITEMS[#TEST_ITEMS + 1] = {name = name, preservable = false}
 end
+-- Append these after the existing matrix so capacity-limited cases retain
+-- all their previous coverage. The large warehouse cases test every item.
+for _, item in ipairs(NATURAL_TRANSFORMATIONS) do
+    TEST_ITEMS[#TEST_ITEMS + 1] = {name = item.name, preservable = false}
+end
 local RATES = {1, 5, 10, 20}
 -- Use partially aged stacks to keep the native run short enough for CI.
 -- Report the loaded fresh lifespan too, so the tested rate can be interpreted
 -- in terms of actual Py prototypes. 480 ticks = 8 game seconds remaining.
 local REMAINING = 480
+
+-- Time crystals transform into themselves. Their new deadline, rather than
+-- their name, distinguishes a natural rollover from the original stack.
+local function transformed(stack, name, deadline)
+    if not stack.valid_for_read or stack.name ~= name then return true end
+    return natural_results[name] == name and game.tick >= deadline
+        and stack.spoil_tick ~= deadline
+end
+
+local function assert_natural_result(stack, name)
+    local expected = natural_results[name]
+    if expected then
+        assert(stack.valid_for_read and stack.name == expected and stack.count == 1,
+            "Wrong natural transformation result: " .. name)
+    end
+end
+
 local state
 local rate_index = 1
 
@@ -101,16 +136,16 @@ local function begin()
             assert(proto.subgroup.name ~= "py-nuclear",
                 item.name .. " should be a biological preservation control")
         else
-            assert(proto.subgroup.name == "py-nuclear",
-                item.name .. " is not in the excluded Py nuclear subgroup")
+            assert(proto.subgroup.name == "py-nuclear" or natural_results[item.name],
+                item.name .. " is not an expected natural transformation")
         end
         insert_stack(warm[i], item.name)
     end
     local function add_case(entity, fixed_rate, last_chunk)
         local inv = entity.get_inventory(defines.inventory.chest)
-        -- Smaller PyHardMode chests cannot hold the entire 25-item matrix.
-        -- Test the largest prefix they can contain; the fridge and warehouse
-        -- cases cover the complete subgroup at every applicable rate.
+        -- Smaller PyHardMode chests cannot hold the entire matrix.
+        -- Test the largest prefix they can contain; the large warehouse
+        -- cases cover all exclusions at each fixed preservation tier.
         local items = TEST_ITEMS
         if #inv < #TEST_ITEMS then
             items = {}
@@ -139,8 +174,8 @@ local function begin()
                 assert(proto.subgroup.name ~= "py-nuclear",
                     name .. " should be eligible for preservation")
             else
-                assert(proto.subgroup.name == "py-nuclear",
-                    name .. " should be excluded by the Py nuclear subgroup")
+                assert(proto.subgroup.name == "py-nuclear" or natural_results[name],
+                    name .. " is not an expected natural transformation")
             end
             insert_stack(inv[offset + i], name)
             local record = {
@@ -178,23 +213,26 @@ local function begin()
                 -16 * index), rate, true)
         end
     end
-    local inserter_case
+    local inserter_cases = {}
     if rate_index == 1 then
-        local inserter = create(surface, "refrigerated-inserter-mk1", 48)
-        -- Keep the hand stationary regardless of targets on the generated map.
-        -- The preservation scheduler still observes the held stack.
-        inserter.disabled_by_script = true
-        local held = inserter.held_stack
-        insert_stack(held, "pu-239")
-        inserter_case = {
-            entity = inserter,
-            stack = held,
-            original_spoil_tick = start + REMAINING,
-        }
+        local function add_inserter(name, x)
+            local inserter = create(surface, "refrigerated-inserter-mk1", x)
+            inserter.disabled_by_script = true
+            local held = inserter.held_stack
+            insert_stack(held, name)
+            inserter_cases[#inserter_cases + 1] = {
+                entity = inserter, stack = held, name = name,
+                original_spoil_tick = start + REMAINING,
+            }
+        end
+        add_inserter("pu-239", 48)
+        for i, item in ipairs(NATURAL_TRANSFORMATIONS) do
+            add_inserter(item.name, 240 + i * 12)
+        end
     end
     state = {
         rate = rate, start = start, ordinary = ordinary, warm = warm,
-        cases = cases, inserter_case = inserter_case,
+        cases = cases, inserter_cases = inserter_cases,
     }
 end
 
@@ -223,18 +261,21 @@ local function observe()
                     record.name .. " entered the preservation slot baseline")
                 record.checked = true
             end
-            if not record.preservable and cold.valid_for_read
-                and cold.name == record.name then
-                assert(cold.spoil_tick == record.original_spoil_tick,
-                    record.name .. " had its nuclear decay deadline extended")
+            local deadline = record.original_spoil_tick
+            if not record.preservable and not record.cold_elapsed
+                and not transformed(cold, record.name, deadline) then
+                assert(cold.spoil_tick == deadline,
+                    record.name .. " had its natural decay deadline extended")
             end
-            if not record.warm_elapsed and (not warm.valid_for_read or warm.name ~= record.name) then
+            if not record.warm_elapsed and transformed(warm, record.name, deadline) then
                 record.warm_elapsed = elapsed
+                assert_natural_result(warm, record.name)
                 assert(math.abs(elapsed - REMAINING) <= 1,
                     record.name .. ": natural decay did not match its initial spoil tick")
             end
-            if not record.cold_elapsed and (not cold.valid_for_read or cold.name ~= record.name) then
+            if not record.cold_elapsed and transformed(cold, record.name, deadline) then
                 record.cold_elapsed = elapsed
+                assert_natural_result(cold, record.name)
                 if record.preservable then
                     assert(record.first_seen, "Cold item decayed without a baseline")
                     local nominal = record.first_seen + record.first_remaining * s.rate
@@ -254,23 +295,25 @@ local function observe()
             if not (record.cold_elapsed and record.warm_elapsed) then all_decayed = false end
         end
     end
-    if s.inserter_case then
-        local case = s.inserter_case
+    for _, case in ipairs(s.inserter_cases) do
         local entry = assert(scheduler.entry_for(case.entity.unit_number),
             "Refrigerated inserter was not registered")
         if entry.last > s.start and not case.checked then
             assert(entry.deadline == nil and entry.stack_state == nil,
-                "Py nuclear item was tracked for inserter preservation")
+                case.name .. " was tracked for inserter preservation")
             case.checked = true
         end
-        if case.stack.valid_for_read and case.stack.name == "pu-239" then
-            assert(case.stack.spoil_tick == case.original_spoil_tick,
-                "Refrigerated inserter extended a Py nuclear decay deadline")
-        elseif not case.elapsed then
-            case.elapsed = elapsed
-            assert(case.checked, "The scheduler did not observe the nuclear item in the inserter")
-            assert(math.abs(elapsed - REMAINING) <= 1,
-                "Py nuclear item in an inserter did not decay naturally")
+        if not case.elapsed then
+            if not transformed(case.stack, case.name, case.original_spoil_tick) then
+                assert(case.stack.spoil_tick == case.original_spoil_tick,
+                    "Refrigerated inserter extended the decay deadline: " .. case.name)
+            else
+                case.elapsed = elapsed
+                assert(case.checked, "The scheduler did not observe the excluded held item")
+                assert_natural_result(case.stack, case.name)
+                assert(math.abs(elapsed - REMAINING) <= 1,
+                    case.name .. " in an inserter did not decay naturally")
+            end
         end
         if not case.elapsed then all_decayed = false end
     end
@@ -291,12 +334,12 @@ local function observe()
         end
         case.entity.destroy{raise_destroy = true}
     end
-    if s.inserter_case then s.inserter_case.entity.destroy{raise_destroy = true} end
+    for _, case in ipairs(s.inserter_cases) do case.entity.destroy{raise_destroy = true} end
     s.ordinary.destroy{raise_destroy = true}
     state = nil
     rate_index = rate_index + 1
     if rate_index > #RATES then
-        log("PY-DECAY PASS: biological preservation, Py nuclear exclusion, legacy rates, fixed Mk tiers and natural controls")
+        log("PY-DECAY PASS: biological preservation, Py nuclear and natural transformation exclusions, legacy rates, fixed Mk tiers and natural controls")
         decay_done = true
     end
 end
@@ -345,6 +388,20 @@ local function cold_trial()
     local charge_ticks = math.ceil(t.capacity / (2 * t.maintenance) * 60)
     local warm_ticks = math.ceil(t.capacity / t.maintenance * 60)
     local outage_tick = charge_ticks + 120
+    for _, case in ipairs(t.natural_cases or {}) do
+        if not case.elapsed then
+            if not transformed(case.stack, case.name, case.deadline) then
+                assert(case.stack.spoil_tick == case.deadline,
+                    "Powered freezer extended " .. case.name)
+            else
+                case.elapsed = game.tick - t.nuclear_inserted
+                assert_natural_result(case.stack, case.name)
+                assert(math.abs(case.elapsed - REMAINING) <= 1,
+                    case.name .. " did not transform naturally in the freezer")
+                log("PY-DECAY COLD EXCLUSION PASS: " .. case.name)
+            end
+        end
+    end
     if t.nuclear_deadline and not t.nuclear_elapsed then
         if t.nuclear_stack.valid_for_read and t.nuclear_stack.name == "pu-239" then
             assert(t.nuclear_stack.spoil_tick == t.nuclear_deadline,
@@ -370,7 +427,18 @@ local function cold_trial()
         t.nuclear_stack.spoil_tick = game.tick + REMAINING
         t.nuclear_deadline = t.nuclear_stack.spoil_tick
         t.nuclear_inserted = game.tick
-        local chunk = math.floor((#t.freezer.get_inventory(defines.inventory.chest) - 2)
+        local inv = t.freezer.get_inventory(defines.inventory.chest)
+        t.natural_cases = {}
+        for i, item in ipairs(NATURAL_TRANSFORMATIONS) do
+            local stack = inv[#inv - 1 - i]
+            assert(stack.set_stack{name = item.name, count = 1})
+            stack.spoil_tick = game.tick + REMAINING
+            t.natural_cases[i] = {stack = stack, name = item.name, deadline = stack.spoil_tick}
+            local key = scheduler.chunk_key(t.freezer.unit_number,
+                math.floor((#inv - 2 - i) / config.MAX_ENTRY_SLOTS))
+            scheduler.expedite(assert(scheduler.entry_for(key)), game.tick)
+        end
+        local chunk = math.floor((#inv - 2)
             / config.MAX_ENTRY_SLOTS)
         local nuclear_entry = assert(scheduler.entry_for(
             scheduler.chunk_key(t.freezer.unit_number, chunk)),
@@ -401,6 +469,9 @@ local function cold_trial()
         t.generator.energy = t.generator.electric_buffer_size
     elseif elapsed == outage_tick + warm_ticks + 120 then
         assert(t.nuclear_elapsed, "Nuclear item was not observed decaying in the freezer")
+        for _, case in ipairs(t.natural_cases) do
+            assert(case.elapsed, case.name .. " was not observed transforming in the freezer")
+        end
         assert(t.entry.cold_state.level > 0 and t.entry.cold_state.level < 0.02,
             "Freezer did not resume cooling after an outage")
         log(("PY-DECAY COLD PASS: capacity=%g J charge=%g J/s loss=%g J/s charge_ticks=%d warm_ticks=%d restored_temperature=%.3fC"):format(

@@ -51,7 +51,9 @@ def audit(data):
                 "quality_min": proto.get("spoil_quality_min"),
                 "quality_max": proto.get("spoil_quality_max"),
                 "hidden": proto.get("hidden", False),
-                "eligible": subgroup != "py-nuclear",
+                "eligible": subgroup != "py-nuclear" and name not in {
+                    "redhot-coke", "time-crystal", "charged-auog", "charged-dingrit",
+                },
                 "producer_recipes": sorted(producers[name]),
                 "consumer_recipes": sorted(consumers[name]),
             }

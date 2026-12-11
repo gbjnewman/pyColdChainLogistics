@@ -73,7 +73,7 @@ The published 0.4.0 Py Cold Chain Logistics release and Cold Chain Rework 1.0.x 
 
 ### Preservation limitations
 
-- Items in the Pyanodons `py-nuclear` subgroup decay normally, regardless of refrigeration or freezing.
+- Items in the Pyanodons `py-nuclear` subgroup decay normally, regardless of refrigeration or freezing. With PyAlternativeEnergy, red-hot coke, time crystals, charged auogs and charged dingrits also retain their natural transformation timers. Refrigeration does not accelerate cooling; it simply leaves these timers alone. Other spoilable Py items, including acetaldehyde, remain eligible.
 - AAI loaders preserve observed resident stacks on their own lines, not connected belts. Inserters only recover spoilage when the same stack remains held across multiple scheduler checks. Quick transfers may finish before a second check and receive little or no benefit; blocked hands are more likely to benefit. See [inserter preservation measurements](docs/inserter-preservation.md).
 - Space Age uses a shared hub inventory. Bay ranges are assigned in ascending entity unit-number order; this is a mod convention, not native bay-to-slot ownership.
 - Polling cannot guarantee preservation of items that spoil before their first observation. The optional large-factory optimisation may further delay detection of count-neutral replacements.
