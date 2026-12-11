@@ -21,14 +21,10 @@ local function set_mining_result(prototype, item_name)
     prototype.minable.result = item_name
 end
 
-local function set_placeable_by(prototype, base_item, item_name)
-    if not prototype.placeable_by then return end
-    assert(prototype.placeable_by.item == base_item,
-        "Unexpected Transport Drones placeable_by item on " .. prototype.name)
-    prototype.placeable_by = {
-        item = item_name,
-        count = prototype.placeable_by.count or 1,
-    }
+local function set_placeable_by(prototype, item_name)
+    -- The request depot's upstream placeable_by metadata differs from the
+    -- supply depot. The refrigerated item is the only valid placement item.
+    prototype.placeable_by = {item = item_name, count = 1}
 end
 
 local function tint_entity_graphics(prototype, tier)
@@ -128,7 +124,7 @@ for _, family in ipairs(families) do
         entity.factoriopedia_alternative = nil
         entity.order = item.order
         set_mining_result(entity, item_name)
-        set_placeable_by(entity, family.base_item, item_name)
+        set_placeable_by(entity, item_name)
         tint_entity_graphics(entity, tier)
 
         local recipe = table.deepcopy(source_recipe)
@@ -170,7 +166,7 @@ for _, family in ipairs(families) do
             chest.icon = nil
             chest.icons = graphics.icons(source_item, tier)
             set_mining_result(chest, item_name)
-            set_placeable_by(chest, family.base_item, item_name)
+            set_placeable_by(chest, item_name)
             tint_entity_graphics(chest, tier)
 
             assert(chest.inventory_size == source_chest.inventory_size,
