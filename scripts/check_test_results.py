@@ -4,14 +4,27 @@ import json
 import os
 from pathlib import Path
 
+MANIFEST = Path(__file__).with_name("expected_test_paths.json")
 SUITES = (
-    ("Space Age", "factorio-test-data-dir", 30),
-    ("Base game", "factorio-test-no-space-age-data-dir", 4),
-    ("Standalone PyIndustry", "factorio-test-pyindustry-data-dir", 4),
+    ("Space Age", "factorio-test-data-dir"),
+    ("Base game", "factorio-test-no-space-age-data-dir"),
+    ("Standalone PyIndustry", "factorio-test-pyindustry-data-dir"),
 )
 
 
-def validate(report, minimum):
+def load_manifest(path=MANIFEST):
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or set(data) != {directory for _, directory in SUITES}:
+        raise ValueError("Manifest must name exactly the configured test suites")
+    for directory, names in data.items():
+        if (not isinstance(names, list) or not names
+                or any(not isinstance(name, str) or not name.strip() for name in names)
+                or len(names) != len(set(names))):
+            raise ValueError(f"Invalid expected test paths for {directory}")
+    return {directory: set(names) for directory, names in data.items()}
+
+
+def validate(report, expected):
     if not isinstance(report, dict):
         raise ValueError("Invalid test report")
     tests, summary = report.get("tests"), report.get("summary")
@@ -25,9 +38,12 @@ def validate(report, minimum):
         problems.append("Wrong mod under test")
     if summary.get("status") != "passed":
         problems.append(f"Run status: {summary.get('status')}")
-    if len(tests) < minimum:
-        problems.append(f"Only {len(tests)} tests reported; expected at least {minimum}")
-    if len({test["path"] for test in tests}) != len(tests):
+    actual = {test["path"] for test in tests}
+    for path in sorted(expected - actual):
+        problems.append(f"Missing expected test: {path}")
+    for path in sorted(actual - expected):
+        problems.append(f"Unexpected test: {path}")
+    if len(actual) != len(tests):
         problems.append("Duplicate test paths")
     for key in ("passed", "ran"):
         if type(summary.get(key)) is not int or summary[key] != len(tests):
@@ -44,11 +60,16 @@ def validate(report, minimum):
 def main():
     lines = ["## Factorio test results"]
     failed = False
-    for label, directory, minimum in SUITES:
+    try:
+        manifest = load_manifest()
+    except (OSError, ValueError) as error:
+        print(f"FAIL test manifest: {error}")
+        return 1
+    for label, directory in SUITES:
         lines += ["", f"### {label}", ""]
         try:
             report = json.loads((Path(directory) / "test-results.json").read_text(encoding="utf-8"))
-            problems = validate(report, minimum)
+            problems = validate(report, manifest[directory])
             tests = report["tests"]
             lines.append(f"**{'FAIL' if problems else 'PASS'}** — "
                          f"{sum(t.get('result') == 'passed' for t in tests)}/{len(tests)} passed.")

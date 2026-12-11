@@ -4,13 +4,11 @@ Outstanding work only. Completed work is recorded in Git history and the changel
 
 ## 2. Gameplay decisions
 
-- [ ] Confirm agreed Py transformation exclusions in native CI: red-hot coke, time crystals, charged auogs and charged dingrits decay naturally through the shared preservation policy; retain nuclear exclusion, acetaldehyde and other biological items. See [Py spoilage decisions](docs/py-spoilage-decisions.md).
 - [ ] Resolve erbium oxide's purification/impurity timer if a separate gameplay change is wanted; preserve existing behaviour pending that decision.
 - [ ] Revisit storage, cooling-unit and research balance only when practical route measurements or player evidence identify a problem.
 
 ## 3. Testing and release integrity
 
-- [ ] **Require every CI check for merges.** The last observed ruleset requires only the core regression job. Include Full Py, PyHardMode and all six AAI checks. Repository ruleset changes require approval; until then check all results before merging.
 - [ ] **Require the expected named test set.** Replace minimum-count-only acceptance in `scripts/check_test_results.py` with explicit per-configuration expected paths; fail on missing, unexpected or renamed tests unless the manifest is intentionally updated.
 - [ ] Ignore the missing generated base and standalone PyIndustry test data directories (`factorio-test-no-space-age-data-dir/`, `factorio-test-pyindustry-data-dir/`).
 - [ ] **Enforce committed, tested release source.** The release builder currently reads working-tree bytes using Git-index paths. Refuse dirty tracked, staged and untracked changes; require the intended release ref and package its committed tree or prove identical contents. Print source commit and ZIP SHA-256; verify exact-source CI before publication.
