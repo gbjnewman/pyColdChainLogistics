@@ -91,7 +91,8 @@ for _, family in ipairs(families) do
             tostring(tier_spec.rate),
         }
 
-        assert_name_available("item", item_name)
+        local item = assert(data.raw.item[item_name],
+            "Missing early refrigerated Transport Drones item " .. item_name)
         assert_name_available("assembling-machine", entity_name)
         assert_name_available("recipe", item_name)
         assert(data.raw.item[previous_item], "Missing upgrade input item " .. previous_item)
@@ -147,7 +148,7 @@ for _, family in ipairs(families) do
         recipe.alternative_unlock_methods = {tier_spec.id}
         recipe.order = item.order
 
-        local additions = {item, entity, recipe}
+        local additions = {entity, recipe}
         local chest_names = variant[family.chest_field]
         for _, quality in ipairs(transport_drones.qualities) do
             local source_chest_name = family.source_chest_name(quality.level)
