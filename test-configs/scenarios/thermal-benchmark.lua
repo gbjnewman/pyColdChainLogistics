@@ -7,13 +7,20 @@ local executor = require("script.executor")
 local config = require("script.config")
 local case = script.test_arg:sub(#"benchmark-" + 1)
 local tier = tonumber(case:match("^mk(%d)$"))
-local new_freezer = tier or case:match("^freezer%-")
-local large = case == "legacy-large" or case == "freezer-large"
+local layout, speed_string = case:match("^(%a+)%-(%d+)x$")
+local speed = tonumber(speed_string)
+local accelerated = layout == "uniform" or layout == "mixed"
+if accelerated then
+    assert(speed == 1 or speed == 2 or speed == 4 or speed == 8)
+end
+local new_freezer = tier or case:match("^freezer%-") or accelerated
+local large = case == "legacy-large" or case == "freezer-large" or accelerated
 local fridges, warehouses = large and 200 or 50, large and 40 or 10
 local fridge_name = tier and ("refrigerated-steel-chest-mk" .. tier) or "refrigerater"
 local warehouse_name = new_freezer and "freezing-warehouse" or "preservation-warehouse"
 local proxy_name = new_freezer and "cold-chain-power-proxy" or "warehouse-power-proxy"
 local warmup, duration = 360, 1200
+if accelerated then warmup, duration = 900, 2400 end
 local meter, started, slots, entries, states
 local original_tick, original_power = scheduler.tick, executor.check_warehouse_power
 local original_process = executor.process_entry
@@ -28,7 +35,7 @@ function executor.check_warehouse_power(tick)
 end
 
 function executor.process_entry(entry, tick)
-    local before = entry.last
+    local before, due = entry.last, entry.due
     local cost = original_process(entry, tick)
     if meter then
         meter.work = meter.work + cost
@@ -36,9 +43,22 @@ function executor.process_entry(entry, tick)
         if cost > 0 then
             meter.gap = math.max(meter.gap, tick - before)
             meter.visits = meter.visits + 1
+            if accelerated and entry.last ~= before then
+                meter.seen[entry.key] = true
+                meter.lateness = math.max(meter.lateness, tick - due)
+            end
         end
     end
     return cost
+end
+
+if accelerated then
+    local original_probes = executor.run_probes
+    function executor.run_probes(tick)
+        if meter then meter.probes.restart() end
+        original_probes(tick)
+        if meter then meter.probes.stop() end
+    end
 end
 
 function scheduler.tick(tick, process)
@@ -52,9 +72,15 @@ function scheduler.tick(tick, process)
         "Actual tick work exceeded the scheduler credit bound")
     meter.max_work = math.max(meter.max_work, meter.tick_work)
     meter.ticks = meter.ticks + 1
+    if accelerated then meter.heap_peak = math.max(meter.heap_peak, #storage.heap_due) end
 end
 
 local function setup()
+    if accelerated then
+        game.speed = speed
+        -- Full inventory walks, matching the default preservation policy.
+        assert(not config.skip_unchanged, "Expected default full-walk configuration")
+    end
     local surface = game.surfaces.nauvis
     surface.request_to_generate_chunks({x = 50, y = 50}, 5)
     surface.force_generate_chunk_requests()
@@ -78,7 +104,12 @@ local function setup()
         return entity
     end
     for i = 0, fridges - 1 do
-        place(fridge_name, (i % 20) * 3, math.floor(i / 20) * 3)
+        local name = fridge_name
+        if accelerated then
+            local mk = layout == "mixed" and (i % 3 + 1) or 2
+            name = "refrigerated-steel-chest-mk" .. mk
+        end
+        place(name, (i % 20) * 3, math.floor(i / 20) * 3)
     end
     for i = 0, warehouses - 1 do
         local entity = place(warehouse_name, (i % 10) * 9, 36 + math.floor(i / 10) * 9)
@@ -108,16 +139,43 @@ script.on_nth_tick(1, function()
         assert(#storage.probes == (config.probes_on and fridges + warehouses or 0), "Unexpected probe count")
         meter = {scheduler = helpers.create_profiler(true), power = helpers.create_profiler(true),
             work = 0, max_work = 0, visits = 0, gap = 0, ticks = 0}
+        if accelerated then
+            meter.probes = helpers.create_profiler(true)
+            meter.seen, meter.lateness, meter.heap_peak = {}, 0, 0
+            -- Wall time across the actual measured tick interval, including
+            -- native game updates and the benchmark instrumentation.
+            meter.elapsed = helpers.create_profiler()
+        end
     elseif elapsed == warmup + duration then
         assert(meter.ticks == duration, "Incorrect profiling window")
         assert(#storage.queue == entries and storage.total_work == slots, "Queue/work changed during fixture")
-        assert(meter.visits > entries and meter.gap <= config.PERIOD_MAX + 60, "Inventory refresh starved")
+        if accelerated then
+            meter.elapsed.stop()
+            local seen = 0
+            for _ in pairs(meter.seen) do seen = seen + 1 end
+            assert(seen == entries, "Some inventory ranges received no full visit during the measured window")
+            assert(game.speed == speed, "Game speed changed during benchmark")
+        else
+            assert(meter.visits > entries and meter.gap <= config.PERIOD_MAX + 60, "Inventory refresh starved")
+        end
         local line = ("BENCH %s | fridges=%d | warehouses=%d | slots=%d | queue=%d | cold_states=%d | work_per_tick=%.3f | max_work=%d | max_gap=%d | visits=%d"):format(
             case, fridges, warehouses, slots, entries, states, meter.work / meter.ticks,
             meter.max_work, meter.gap, meter.visits)
+        if accelerated then
+            line = line .. (" | speed=%d | ticks=%d | max_lateness=%.3f | heap_peak=%d | probes=%d"):format(
+                speed, meter.ticks, meter.lateness, meter.heap_peak, #storage.probes)
+        end
         log(line)
-        helpers.write_file("benchmark-" .. case .. ".txt", {"", line, "\nScheduler total (1200 ticks): ", meter.scheduler,
-            "\nPower pass total (1200 ticks): ", meter.power, "\n"})
+        local report = {"", line, ("\nScheduler total (%d ticks): "):format(duration), meter.scheduler,
+            ("\nPower pass total (%d ticks): "):format(duration), meter.power, "\n"}
+        if accelerated then
+            report[#report + 1] = ("Probe pass total (%d ticks): "):format(duration)
+            report[#report + 1] = meter.probes
+            report[#report + 1] = ("\nInstrumented elapsed (%d ticks): "):format(duration)
+            report[#report + 1] = meter.elapsed
+            report[#report + 1] = "\n"
+        end
+        helpers.write_file("benchmark-" .. case .. ".txt", report)
         script.finish_test(true)
     end
 end)
