@@ -72,9 +72,13 @@ script.on_init(function()
         end
         assert(force.recipes[old].enabled, "Old recipe not unlocked: " .. old)
         local entity = place(surface, old, i * 12, 0, quality)
-        local stack = entity.type == "inserter" and entity.held_stack
-            or entity.get_inventory(defines.inventory.chest)[1]
-        assert(stack.set_stack{name = "iron-plate", count = 3, quality = quality})
+        -- Keep a legal single-item fast-inserter hand stationary. A native
+        -- inserter can otherwise update its hand before the seed is saved.
+        local held = entity.type == "inserter"
+        if held then entity.active = false end
+        local count = held and 1 or 3
+        local stack = held and entity.held_stack or entity.get_inventory(defines.inventory.chest)[1]
+        assert(stack.set_stack{name = "iron-plate", count = count, quality = quality})
         assert(inventory[i].set_stack{name = old, count = 2, quality = quality})
         local assembler = place(surface, "assembling-machine-2", i * 12, 12)
         assembler.set_recipe(old)
@@ -84,10 +88,22 @@ script.on_init(function()
         bp.set_blueprint_entities{{entity_number = 1, name = old, position = {x = 0, y = 0}}}
         storage.records[i] = {
             entity = entity, unit = entity.unit_number, name = new,
-            old = old, quality = quality, assembler = assembler,
+            old = old, quality = quality, assembler = assembler, count = count,
         }
     end
 end)
+
+local function verify_contents(record, phase)
+    local e = record.entity
+    local stack = e.type == "inserter" and e.held_stack
+        or e.get_inventory(defines.inventory.chest)[1]
+    assert(stack.valid_for_read and stack.name == "iron-plate" and stack.count == record.count
+        and stack.quality.name == record.quality,
+        phase .. " contents mismatch: " .. e.name .. " expected=" .. record.count
+        .. " actual=" .. tostring(stack.valid_for_read and stack.count or 0)
+        .. " item=" .. tostring(stack.valid_for_read and stack.name or "empty")
+        .. " quality=" .. tostring(stack.valid_for_read and stack.quality.name or "none"))
+end
 
 local function verify()
     assert(not seeding and script.active_mods.pyColdChainLogistics,
@@ -99,10 +115,7 @@ local function verify()
         local e, name = record.entity, record.name
         assert(e.valid and e.unit_number == record.unit and e.name == name
             and e.quality.name == record.quality, "Entity identity lost: " .. name)
-        local stack = e.type == "inserter" and e.held_stack
-            or e.get_inventory(defines.inventory.chest)[1]
-        assert(stack.valid_for_read and stack.name == "iron-plate" and stack.count == 3
-            and stack.quality.name == record.quality, "Entity contents lost: " .. name)
+        verify_contents(record, "Migrated")
         local item = inventory[i]
         assert(item.valid_for_read and item.name == name and item.count == 2
             and item.quality.name == record.quality, "Inventory item lost: " .. name)
@@ -150,6 +163,11 @@ script.on_nth_tick(1, function()
     elseif game.is_multiplayer() then
         if seeding then
             if game.tick == 120 then
+                for _, record in ipairs(storage.records) do
+                    assert(record.entity.valid and record.entity.name == record.old
+                        and record.entity.unit_number == record.unit, "Seed identity changed")
+                    verify_contents(record, "Before upgrade")
+                end
                 game.server_save("legacy-upgrade-ready")
                 log("RELEASE-SEED PASS: " .. storage.case)
             end
