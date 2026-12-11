@@ -13,9 +13,34 @@ for type_name, group in pairs(data.raw) do
             log("TD-SOURCE prototype " .. type_name .. "/" .. name
                 .. " inventory=" .. tostring(prototype.inventory_size)
                 .. " quality_inventory=" .. tostring(prototype.quality_affects_inventory_size)
-                .. " minable=" .. tostring(result))
+                .. " minable=" .. tostring(result)
+                .. " fast_replaceable=" .. tostring(prototype.fast_replaceable_group)
+                .. " next_upgrade=" .. tostring(prototype.next_upgrade)
+                .. " placeable_by=" .. tostring(prototype.placeable_by and prototype.placeable_by.item))
         end
     end
+end
+
+for _, name in ipairs({"supply-depot", "request-depot-item"}) do
+    for type_name, group in pairs(data.raw) do
+        local prototype = group[name]
+        if prototype then
+            log("TD-SOURCE prototype " .. type_name .. "/" .. name
+                .. " place_result=" .. tostring(prototype.place_result)
+                .. " enabled=" .. tostring(prototype.enabled)
+                .. " hidden=" .. tostring(prototype.hidden))
+        end
+    end
+end
+
+for _, name in ipairs({"supply-depot", "request-depot-item"}) do
+    local recipe = assert(data.raw.recipe[name], "Missing source recipe " .. name)
+    local ingredients = {}
+    for _, ingredient in ipairs(recipe.ingredients or {}) do
+        ingredients[#ingredients + 1] = ingredient.name .. ":" .. tostring(ingredient.amount)
+    end
+    log("TD-SOURCE recipe " .. name .. " enabled=" .. tostring(recipe.enabled)
+        .. " hidden=" .. tostring(recipe.hidden) .. " ingredients=" .. table.concat(ingredients, ","))
 end
 
 for name, quality in pairs(data.raw.quality or {}) do
