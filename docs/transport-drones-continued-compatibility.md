@@ -272,9 +272,12 @@ Runtime coverage:
 - Ordinary depots retain ordinary spoilage.
 - Ordinary supply cargo advances spoilage at the measured normal rate from pickup through delivery.
 - Refrigerated supply Mk1/Mk2/Mk3 cargo advances spoilage at 5x/10x/20x preservation respectively, based on its originating supply tier; the destination tier applies only after delivery.
-- Mixed source tiers and pickup times remain distinct when a drone carries multiple cargo batches.
+- Explicit source/destination combinations behave correctly: ordinary supply to Mk3 request uses normal transit then Mk3 storage; Mk1 supply to Mk3 request uses Mk1 transit then Mk3 storage; Mk3 supply to ordinary request uses Mk3 transit then normal storage.
+- The source tier is captured at pickup; upgrading or downgrading the source depot after pickup does not change an in-flight batch's rate.
+- Mixed source tiers and pickup times remain distinct when a drone carries multiple cargo batches; verify whether 2.1.14 can combine multiple suppliers in one trip and preserve separate provenance if it can.
 - Expiry during transit produces the correct spoil result and never revives cargo.
 - Save/load while a drone carries cargo preserves its source tier, pickup time and spoilage state.
+- Combined Full Py/PyHardMode profiles preserve eligible Py spoilable cargo in transit while Py nuclear and approved natural-transformation exclusions keep their normal timers.
 - Quality levels: normal, uncommon, rare, epic and legendary.
 - Upgrade/downgrade tier transitions preserve inventory, quality and spoilage deadlines.
 - Mining, death, robot mining, replacement and failed companion creation do not duplicate, delete or strand cargo.
