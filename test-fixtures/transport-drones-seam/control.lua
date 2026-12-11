@@ -400,7 +400,8 @@ local function start_transit_baseline()
     local destination = check_owned(parts.stock, "request-depot-stock-chest", request.position)
     local declaration = check_owned(parts.declaration, "request-depot-declaration-chest", request.position)
     local drones = check_owned(parts.drone, "request-depot-drone-chest", request.position)
-    local network = check_depot(source, "supply-depot-machine")
+    -- The public API canonicalizes the ordinary supply machine to its buildable item name.
+    local network = check_depot(source, "supply-depot")
     assert(check_depot(request, "request-depot-item") == network, "Transit depots disconnected")
     local count = prototypes.item[transit_item].stack_size
     local source_inventory = source.get_inventory(defines.inventory.chest)
