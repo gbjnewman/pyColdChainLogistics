@@ -659,6 +659,9 @@ return function()
                 if offset == 0 then first = belt end
             end
             local arm = route_entity(surface, "fast-inserter", x + belt_length + 0.5, row + 0.5, east)
+            -- Resolve native inserter geometry rather than assuming its
+            -- prototype direction convention matches belt direction.
+            if arm.pickup_position.x > arm.position.x then arm.direction = defines.direction.west end
             local name = tier == 0 and "steel-chest" or "refrigerated-steel-chest-mk" .. tier
             local chest = route_entity(surface, name, arm.drop_position.x, arm.drop_position.y, east)
             arm.drop_target = chest
