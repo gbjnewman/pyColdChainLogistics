@@ -74,9 +74,10 @@ local function start_refrigerated_test(surface)
             cases[#cases + 1] = {family = "request", tier = tier, quality = quality}
         end
     end
-    -- Exercise a same-tick construction burst larger than the discovery
-    -- budget, while also distributing the extra depots across tiers/qualities.
-    for index = 1, 25 do
+    -- Keep the same 55-depot burst in every profile, including Py profiles
+    -- where only normal quality is active.
+    local extra_count = math.max(25, 55 - #cases)
+    for index = 1, extra_count do
         cases[#cases + 1] = {
             family = index % 2 == 0 and "supply" or "request",
             tier = (index - 1) % transport_drones.tier_count + 1,
