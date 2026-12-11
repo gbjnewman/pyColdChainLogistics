@@ -9,7 +9,10 @@ for name, loader in pairs(loaders) do
             for tier=1,3 do
                 local variant = (name:gsub("%-loader$", "-cold-chain-mk"..tier.."-loader"))
                 if mode == "graphics-only" then
-                    assert(not loaders[variant], "graphics-only variant leaked")
+                    assert(not loaders[variant] and not data.raw.item[variant]
+                        and not data.raw.recipe[variant]
+                        and not data.raw["storage-tank"][variant.."-pipe"],
+                        "graphics-only variant leaked: "..variant)
                 else
                     local entity = assert(loaders[variant], variant)
                     local recipe = assert(data.raw.recipe[variant], variant)

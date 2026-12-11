@@ -4,7 +4,6 @@ Outstanding work only. Completed work is recorded in Git history and the changel
 
 ## 1. Compatibility and migrations
 
-- [ ] **Resolve optional Factorio-Tiberium support.** Test the fuel-cell recipe substitution in a dedicated configuration or narrow/remove the compatibility claim.
 - [ ] Reconcile advertised configurations and any remaining progression/force-state coverage gaps. Existing base, Space Age, standalone PyIndustry, Full Py, PyHardMode and six AAI profiles already cover final prototypes and research gating; reuse that evidence. Check only unsupported or uncovered combinations, both unlock orders, late recipe unlocks, technology/recipe resets, force lifecycle and absence/graphics-only behaviour where not already covered. Keep AAI 0.3.0 minimum and pinned package aligned.
 
 ## 2. Gameplay decisions

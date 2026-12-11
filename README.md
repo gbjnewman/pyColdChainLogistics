@@ -61,7 +61,7 @@ Times are game seconds, assuming full power when cooling. Native heating require
 - **PyIndustry:** works independently of the full Py pack; warehouse capacity is inherited from the ordinary Py warehouse.
 - **Full Pyanodons / PyHardMode:** Py-specific research progression and inherited equipment capacities. Enable PyAE's `py-enable-decay` startup setting for optional Py spoilage. Legacy chest and wagon capacity overrides use PyAlienLife and PyPostProcessing.
 - **AAI Loaders 0.3.0+:** Mk1–Mk3 variants for each available speed in lubricated and expensive modes. Lubricant requirements are unchanged; graphics-only mode adds no variants.
-- **Factorio-Tiberium:** optional fuel-cell substitution in the legacy refrigerator recipe outside full Py progression; not covered by the current CI matrix.
+- **Factorio-Tiberium:** optional fuel-cell substitution in the legacy refrigerator recipe outside full Py progression. CI verifies Tiberium 2.1.17 with flib 0.17.2 in a dedicated Base configuration; other Tiberium mod-pack combinations are not verified.
 
 ### Existing saves
 

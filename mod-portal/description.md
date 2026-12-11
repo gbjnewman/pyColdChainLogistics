@@ -45,7 +45,7 @@ Legacy equipment and Space Age storage retain their independent configurable pre
 - **Space Age** — optional. Adds the freezing cargo bay and, when the required prototype is available, the freezing unloading bay.
 - **Pyanodons and PyHardMode** — when the relevant Pyanodons compatibility mods are installed, refrigerator capacities are inherited from the corresponding vanilla chest prototypes. With PyIndustry installed, the freezing warehouse inherits the Py warehouse capacity. Capacities are read from the final prototypes, so changes made by PyHardMode to those prototypes are inherited.
 - **Full Pyanodons / PyHardMode:** refrigeration research follows Py1, logistic science and Py2, with deep freezing at Py3; each equipment variant also requires its ordinary recipe. Enable PyAE's `py-enable-decay` startup setting if you want Py spoilage.
-- **Factorio-Tiberium** — optional. Outside the full Py progression, when its fuel-cell prototype is available, the refrigerator recipe uses the Tiberium fuel cell instead of the uranium fuel cell.
+- **Factorio-Tiberium** — optional. Outside the full Py progression, when its fuel-cell prototype is available, the refrigerator recipe uses the Tiberium fuel cell instead of the uranium fuel cell. The recipe and new-game initialisation are tested with Tiberium 2.1.17 and flib 0.17.2 in Base Factorio.
 
 The automated upgrade suite targets the Factorio 2.1 releases from 1.0.1 onward. Original preservation-inserter and Cold Chain Rework identifier mappings are also tested with synthetic historical saves, but complete Factorio 2.0 saves and arbitrary mod-pack switches are not verified. Back up saves before changing between related mods or making a major mod change.
 
