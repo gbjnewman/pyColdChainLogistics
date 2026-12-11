@@ -194,7 +194,7 @@ local function start_refrigerated_test(surface)
         depot_count = #cases,
         records = records,
     }
-    log("TD-SEAM refrigerated depot construction, five qualities and burst registration PASS")
+    log("TD-SEAM refrigerated depot construction, all active qualities and burst registration PASS")
 end
 
 local function finish_refrigerated_test(preservation)
@@ -238,13 +238,21 @@ local function finish_refrigerated_test(preservation)
         == preservation.supply_count,
         "Refrigerated supply changed during preservation")
 
-    local py_cargo_count = 0
+    local py_supply_count, py_request_count = 0, 0
     for _, record in ipairs(preservation.records) do
-        if record.item_name == "acetaldehyde" then py_cargo_count = py_cargo_count + 1 end
+        if record.item_name == "acetaldehyde" then
+            if record.family == "supply" then
+                py_supply_count = py_supply_count + 1
+            else
+                py_request_count = py_request_count + 1
+            end
+        end
     end
     if script.active_mods["pyalternativeenergy"] then
-        assert(py_cargo_count > 0, "No real Py spoilable item was tested in refrigerated drone cargo")
+        assert(py_supply_count > 0 and py_request_count > 0,
+            "Real Py spoilable cargo was not tested in both depot families")
     end
+    local py_cargo_count = py_supply_count + py_request_count
     log("TD-SEAM refrigerated cargo preservation across all active qualities and all tiers PASS")
     if py_cargo_count > 0 then
         log("TD-SEAM real Py spoilable cargo preserved in supply and request inventories PASS")
