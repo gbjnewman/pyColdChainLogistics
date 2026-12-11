@@ -153,16 +153,20 @@ Results, logs and benchmark reports are available from the workflow runs. Use ge
 Publish manually:
 
 1. Update `info.json` and the matching entry in `changelog.txt`.
-2. Merge after the required tests pass.
-3. Build from a clean, tested checkout of `main`:
+2. Merge after the required tests pass. Check the CI results for the resulting commit on `main` too; passing checks on the pull request head do not prove a different merge commit.
+3. Update your clean local checkout and build:
 
    ```bat
-   python scripts/release.py prepare
+   git switch main
+   git pull --ff-only
+   python scripts/release.py prepare --ref main
    ```
 
-4. Upload `build/release/pyColdChainLogistics_<version>.zip` to the [Factorio Mod Portal](https://mods.factorio.com/mod/pyColdChainLogistics/downloads).
+4. Only after the command succeeds, upload `build/release/pyColdChainLogistics_<version>.zip` to the [Factorio Mod Portal](https://mods.factorio.com/mod/pyColdChainLogistics/downloads). Keep `release-source.txt` with the publication record and use its exact commit when tagging the GitHub release.
 
-The command uses Python's standard library and generates release notes for a manual GitHub release. It does not publish anything.
+The command uses Python's standard library and Git. It requires an explicit ref matching the checked-out commit, rejects tracked/staged/non-ignored untracked changes, and checks all nine required GitHub Actions results for that exact SHA through the public GitHub API. It packages committed Git blobs rather than working-tree files, including on Windows with line-ending conversion. It records the source commit and ZIP SHA-256 in `build/release/release-source.txt` and generates release notes for a manual GitHub release. It does not publish anything.
+
+If the API is unavailable or any required check is not successful, preparation fails. Do not upload an older archive left in the output directory after a failed command. If required check names change, update the release verifier and the branch ruleset together.
 
 ### Mod Portal listing
 
