@@ -198,7 +198,7 @@ def check_transport_drones(data, items):
                         family, tier, level, field, source_chest.get(field),
                         target_chest.get(field))
     print("PASS Transport Drones depot recipes, research gates, family mechanics and "
-          f"{len(active_qualities)} active quality levels.")
+          f"{len(active_qualities)} upstream cargo-chest quality variants.")
 
 
 def check(data, full_py, industry, space_age, transport_drones=False):
