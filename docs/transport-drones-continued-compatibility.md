@@ -1,22 +1,23 @@
 # Transport Drones (Continuous) compatibility
 
-**Status:** Production integration for Transport Drones (Continuous) 2.1.14 was implemented in [PR #87](https://github.com/gbjnewman/pyColdChainLogistics/pull/87). The bounded discovery queue was optimized in [PR #88](https://github.com/gbjnewman/pyColdChainLogistics/pull/88). [PR #89](https://github.com/gbjnewman/pyColdChainLogistics/pull/89) adds combined Full Py and PyHardMode validation and fixes Py's multi-product mining-result representation. The combined profiles and existing regression suites passed on the PR #89 code head before this documentation update. Remaining acceptance work is actual drone delivery/transit spoilage, save/load of refrigerated depots with cargo, dedicated performance comparison, final recipe-cost approval and release documentation.
+**Status:** The storage-only production integration for Transport Drones (Continuous) 2.1.14 was implemented in [PR #87](https://github.com/gbjnewman/pyColdChainLogistics/pull/87), its depot-discovery queue was bounded in [PR #88](https://github.com/gbjnewman/pyColdChainLogistics/pull/88), and combined Full Py/PyHardMode validation was added in [PR #89](https://github.com/gbjnewman/pyColdChainLogistics/pull/89). PR #89 is merged to main; its Core Tests and AAI Loader Tests passed on merge commit `458df1ceb165ad1adf98f8beff487de976c76a53`. The maintainer has now approved refrigerated transit on the exact supported 2.1.14 version, using a narrow version-locked runtime compatibility patch inside pyColdChainLogistics. No transit runtime code has been implemented yet. Remaining work includes establishing actual 2.1.14 transit spoilage semantics, implementing and testing source-tier transit preservation, in-flight save/load, lifecycle coverage, performance comparison, final recipe-cost approval and release documentation.
 
 
 ## 1. Objective
 
-Add optional compatibility between pyColdChainLogistics and **Transport Drones (Continuous)** so perishable items stored in its two item-handling depot types can receive the existing pyColdChain refrigeration rates.
+Add optional compatibility between pyColdChainLogistics and **Transport Drones (Continuous)** so perishable item cargo receives the existing refrigeration rates while stored in supported supply/request depots and, when collected from a refrigerated supply depot, while carried by a drone.
 
 Initial scope:
 
 - Supply depot (item cargo).
 - Request depot (item cargo).
 - Refrigeration Mk1, Mk2 and Mk3, using the existing 5x, 10x and 20x rates.
-- Use Transport Drones' existing logistics implementation.
-- Use pyColdChainLogistics' existing preservation scheduler and executor.
-- Do not modify, fork, vendor or patch Transport Drones.
-- Do not refrigerate drones, fuel, declaration/configuration chests, fluid depots or items while they are in transit.
-- Do not add a second scheduler, a continuous map scan, or another per-tick inventory-processing loop.
+- Keep Transport Drones responsible for depot lifecycle, routing, dispatch, reservations, drone movement and delivery.
+- Reuse pyColdChainLogistics' existing preservation eligibility rules and inventory scheduler for depot storage.
+- Apply transit preservation at the existing cargo pickup/serialization and delivery/rehydration boundaries; do not model drones as refrigerated inventories.
+- Do not edit, fork, vendor or redistribute Transport Drones source files. A narrow runtime wrapper around private 2.1.14 internals inside pyColdChainLogistics is explicitly approved.
+- Do not refrigerate drone fuel, declaration/configuration chests, fluid cargo or unrelated depot families.
+- Do not add a second scheduler, a per-tick drone scan, a continuous map scan or another per-tick inventory-processing loop.
 
 This is optional compatibility. pyColdChainLogistics must continue to work unchanged when Transport Drones (Continuous) is absent.
 
@@ -27,12 +28,13 @@ This is optional compatibility. pyColdChainLogistics must continue to work uncha
 | D1 | Target the supply depot and request depot item variants only. | Agreed |
 | D2 | Provide existing Mk1/Mk2/Mk3 refrigeration rates: 5x/10x/20x. | Agreed |
 | D3 | Keep Transport Drones responsible for depot lifecycle, road networks, dispatch, reservations, delivery, blueprints and circuits. | Agreed |
-| D4 | Reuse the existing pyColdChain scheduler/executor. | Agreed |
-| D5 | Do not modify or fork Transport Drones. | Agreed |
-| D6 | Do not preserve cargo while it is being carried by a drone. | Agreed |
+| D4 | Reuse the existing pyColdChain scheduler/executor for depot inventories. Transit spoilage is calculated at existing cargo pickup/delivery boundaries, not by extending the inventory scheduler. | Agreed |
+| D5 | Do not edit, fork, vendor or redistribute Transport Drones source files or archive. A narrow runtime compatibility wrapper inside pyColdChainLogistics may call and wrap private internals of the explicitly supported version. | Agreed |
+| D6 | Refrigerated transit is part of the cold chain. The originating supply depot determines the transit rate for each cargo batch: ordinary supply uses normal spoilage; refrigerated Mk1/Mk2/Mk3 supply applies 5x/10x/20x preservation from pickup until delivery. The destination request depot's tier applies only after cargo enters its stock inventory. | Agreed |
 | D7 | Initially support exactly Transport Drones (Continuous) 2.1.14. Absent is allowed; an enabled but unverified version must fail during settings loading with a clear diagnostic. Extend support only after source review and native verification. | Engineering policy; fixture verified |
 | D8 | Recipe cooling-unit costs and exact player-facing names/order remain to be decided after prototype and balance inspection. | Open |
 | D9 | Reuse Transport Drones' internal family modules and shared name tables; do not copy their logistics implementation. | Verified by the native integration suite across all five qualities; combined Py profiles verify normal-quality cargo preservation |
+| D10 | Implement transit handling by narrowly wrapping the exact 2.1.14 cargo pickup/serialization and delivery/rehydration paths in pyColdChainLogistics. Preserve per-pickup-batch provenance and use the existing cargo lifecycle; do not poll drones or add a second scheduler. | Approved design; exact private call sites to be verified before implementation |
 
 Do not silently convert an open item into a decision.
 
@@ -54,7 +56,7 @@ https://mods.factorio.com/mod/Transport_Drones_Continued_Fixed/downloads
 
 Verify the checksum before relying on it. If the Mod Portal no longer provides that exact archive, record the new version and checksum and repeat the relevant source review.
 
-Static source review and the native feasibility probe established the upstream extension seam. Production compatibility is implemented in PR #87; the native integration suite was expanded in PR #88 and the combined Py profiles are added in PR #89. The remaining delivery/transit and refrigerated-depot save/load acceptance is still open.
+Static source review and the native feasibility probe established the depot-family extension seam. Production storage compatibility is implemented in PR #87; the native integration suite was expanded in PR #88 and combined Py profiles were added in PR #89. The next work extends the integration to transit on the pinned 2.1.14 implementation. No upstream API change will be requested. The exact private runtime functions used for cargo pickup and delivery must be re-inspected from the checksum-verified archive immediately before implementing the wrappers.
 
 ### Relevant Transport Drones source files
 
@@ -95,10 +97,12 @@ Static source review and the native feasibility probe established the upstream e
 
 **Spoilage during transport**
 
-- The supply implementation captures the cargo's spoil percentage when removing it from the supply inventory.
-- The drone carries the spoilage value as delivery data rather than as a live Factorio inventory stack.
-- The request implementation inserts the cargo using that spoilage value.
-- Therefore this feature should preserve cargo only while it is in the depot inventory. Do not alter the drone's transit behaviour.
+- The supply implementation captures cargo spoilage information when removing cargo from the supply inventory.
+- The drone carries cargo as delivery data rather than as a live Factorio inventory stack.
+- The request implementation restores cargo from that delivery data when inserting it into the request stock inventory.
+- Capturing spoilage at pickup and restoring it at delivery does not, by itself, prove that elapsed transit time is applied to the cargo's spoilage. The current 2.1.14 baseline must be measured with a native dispatch/delivery test; do not assume either that normal spoilage advances or that cargo is frozen in transit.
+- The required behaviour is unambiguous: elapsed transit time must advance spoilage at the normal rate for ordinary supply, and at the originating refrigerated supply tier's rate for refrigerated supply. This must be applied exactly once, without double-counting any progression already performed by Transport Drones.
+- Transit preservation is per cargo pickup batch, not per drone or destination depot. A drone may carry cargo with different source tiers, pickup times, qualities or freshness; those batches must not be merged in a way that loses their individual spoilage history.
 
 ### Existing extension seam and its limitation
 
@@ -122,19 +126,19 @@ The feasibility fixture demonstrates that an adapter can:
 
 This avoids reimplementing logistics behaviour, but relies on internal module paths and shared tables. The headless probe demonstrates the required runtime behaviour on exactly 2.1.14. This is a version-coupled integration, not a stable public API.
 
-If this seam cannot be used safely, stop and reassess. Do not copy the supply/request depot implementation into pyColdChainLogistics. The alternatives are to request a small supported upstream extension point or abandon the integration.
+The maintainer has explicitly approved a version-locked runtime compatibility patch for the current 2.1.14 implementation; no upstream change or extension request is in scope. Wrap the narrowest existing pickup/serialization and delivery/rehydration functions from pyColdChainLogistics' adapters, preserving the original functions' behaviour and call order. Do not edit the upstream archive or files, copy the upstream family implementation, or add a parallel drone lifecycle. If the exact 2.1.14 source does not provide a safe, testable interception point, stop and report the concrete blocker rather than silently broadening the patch.
 
 ## 4. pyColdChainLogistics integration points
 
-The production integration is implemented as a narrow adapter around the existing Transport Drones family libraries and the existing pyColdChain preservation scheduler.
+The existing depot-storage integration is implemented as a narrow adapter around the existing Transport Drones family libraries and the pyColdChain preservation scheduler. The approved transit extension will add pickup/delivery wrappers to these adapters; those wrappers are not implemented yet.
 
 | File | Responsibility |
 |---|---|
 | shared/transport-drones.lua | Exact supported version, tier/quality names and cargo prototype mappings. |
 | compatibility/transport-drones-continued/items.lua | Creates the refrigerated depot items early enough for Transport Drones' request-recipe generation. |
 | compatibility/transport-drones-continued/prototypes.lua | Clones the final upstream supply/request prototypes for Mk1–Mk3, including quality-specific cargo chests, recipes, icons and mining metadata. |
-| compatibility/transport-drones-continued/supply-adapter.lua | Extends the upstream supply pairing/quality/companion maps and returns its existing supply family library. |
-| compatibility/transport-drones-continued/request-adapter.lua | Extends the upstream request stock/declaration/companion maps and returns its existing request family library. |
+| compatibility/transport-drones-continued/supply-adapter.lua | Extends the upstream supply pairing/quality/companion maps, returns its existing supply family library, and will install the narrowly scoped 2.1.14 pickup-side transit wrapper. |
+| compatibility/transport-drones-continued/request-adapter.lua | Extends the upstream request stock/declaration/companion maps, returns its existing request family library, and will install the narrowly scoped 2.1.14 delivery-side transit wrapper. |
 | settings.lua | Adds the hidden `transport_drones_add_*` startup registrations and rejects unsupported upstream versions. |
 | data.lua and data-final-fixes.lua | Load the early item prototypes and late final-prototype generation in the required order. |
 | script/thermal-unlocks.lua | Requires both the native Transport Drones depot recipe and the corresponding cumulative refrigeration tier. |
@@ -143,9 +147,9 @@ The production integration is implemented as a narrow adapter around the existin
 
 The generic thermal prototype generator remains responsible for ordinary refrigeration equipment. Transport Drones needs a dedicated generator because the supply front chest and request stock chest are runtime cargo entities rather than independently crafted equipment.
 
-Only the actual supply front chest and request stock chest enter the preservation scheduler, at their fixed Mk1–Mk3 rates. The supply/request machines, declaration chest, drone chest, fluids and drone cargo in transit are not tracked.
+Only the actual supply front chest and request stock chest enter the existing preservation scheduler, at their fixed Mk1–Mk3 rates. Transit cargo is not tracked as an inventory and is not added to the scheduler; its spoilage is adjusted at the existing pickup and delivery boundaries. The supply/request machines, declaration chest, drone chest and fluid cargo remain outside refrigeration.
 
-Transport Drones creates its cargo companions through `surface.create_entity()`, without a separate player/robot build event. The production integration queues a one-shot exact-position lookup from the original depot build event. The pending discoveries use a persistent FIFO linked by unit number, with at most 50 records processed per tick; this avoids rescanning and sorting the entire backlog. Existing configuration/load discovery remains responsible for entities already present in a save.
+Transport Drones creates its cargo companions through `surface.create_entity()`, without a separate player/robot build event. The production storage integration queues a one-shot exact-position lookup from the original depot build event. The pending discoveries use a persistent FIFO linked by unit number, with at most 50 records processed per tick; this avoids rescanning and sorting the entire backlog. Existing configuration/load discovery remains responsible for entities already present in a save.
 
 ## 5. Implementation worklist
 
@@ -211,10 +215,26 @@ The original feasibility probe did not cover production prototypes or preservati
 4. Add targeted post-build discovery for the companion cargo entity created by Transport Drones. Prefer a one-shot deferred lookup at the depot's exact position and expected cargo prototype names over any map-wide scan; prove it works regardless of mod event-handler order.
 5. Use the existing initial/configuration entity scan to discover existing cargo chests after load.
 6. Let the existing executor invalidate destroyed inventories and clean stale entries. Add explicit cleanup only if a test demonstrates it is required.
-7. Do not track declaration chests, drone chests, depot machines, fluids or drone cargo in transit.
-8. Do not add another scheduler, queue per tier, inventory walk or per-tick search.
+7. Do not track declaration chests, drone chests, depot machines, fluids or drone cargo in the inventory scheduler. Transit cargo is handled only at its existing pickup/delivery boundaries.
+8. Do not add another scheduler, queue per tier, inventory walk, per-tick drone scan or per-tick search.
 
 **Gate result:** the production tracking and bounded discovery path is implemented. PR #88 replaced repeated whole-backlog enumeration/sorting with an O(1) FIFO queue, capped at 50 discoveries per tick. The 55-depot burst test exercises the bounded discovery path. A dedicated post-save/reload test with refrigerated depots and nonempty cargo remains open.
+
+### Block 4A — Implement refrigerated transit (approved; not started)
+
+Implement this against the checksum-verified Transport Drones (Continuous) 2.1.14 source snapshot. Do not request upstream changes.
+
+1. Re-read the exact 2.1.14 supply/request runtime functions that remove cargo from a supply inventory, construct or update delivery data, and restore cargo to the request inventory. Record the exact private call sites and payload structure in the implementation PR.
+2. Identify the narrowest pickup/serialization and delivery/rehydration boundaries. Install each wrapper once from the existing pyColdChain adapters. Call the original implementation exactly once and preserve its ordering, return values, error behaviour and all unrelated delivery metadata.
+3. At pickup, associate each cargo batch with its originating supply tier and departure tick. Retain the batch's initial spoil progress and enough information to calculate its quality-adjusted spoil lifetime. Reuse the existing item eligibility policy; excluded natural transformations and nuclear items must retain their normal timers.
+4. Keep provenance per pickup batch. Do not attach one rate to the drone or whole trip if a drone can collect cargo from more than one supplier. Do not merge batches with different source tiers, pickup ticks or freshness in a way that loses their individual history.
+5. At delivery, calculate elapsed game ticks from pickup. For a live pickup stack with spoil progress `p0` and `spoil_tick` at pickup tick `t0`, derive its quality-adjusted full spoil lifetime as `L = (spoil_tick - t0) / (1 - p0)`. The required arrival progress is `p1 = p0 + (t1 - t0) / (L * M)`, where `t1` is the delivery tick and `M` is 1 for ordinary supply, 5 for Mk1, 10 for Mk2 and 20 for Mk3. Restore the equivalent arrival spoil deadline from `p1`; validate the exact Factorio rounding and API semantics in the native tests. Do not assume normal-quality duration for quality cargo.
+6. First measure whether upstream 2.1.14 already advances spoilage during transit. Set the delivery state to the required absolute result so existing upstream progression is neither omitted nor counted twice. Ordinary supply must match the normal-spoilage baseline.
+7. If cargo reaches or passes expiry before delivery, reproduce Factorio's spoil-result behaviour without reviving it. Account for spoil-result items that themselves spoil during the remaining transit interval; verify the actual Factorio semantics with focused tests.
+8. Persist only primitive cargo metadata needed across save/load. Never retain LuaEntity, LuaInventory or LuaItemStack references in transit state.
+9. Do not run a per-tick drone scan, add a transit scheduler, or walk drone inventories. The additional calculation must occur only at the existing cargo pickup and delivery operations.
+
+**Gate:** actual 2.1.14 dispatch and delivery prove normal transit spoilage for ordinary supply and 5x/10x/20x transit preservation for refrigerated supply. Mixed-source batches, quality, expiry, save/load in flight and all existing depot lifecycle tests pass. The implementation remains optional when Transport Drones is absent and rejects every unverified version.
 
 ### Block 5 — Recipes, progression, balance and presentation (implemented; cost decision remains open)
 
@@ -225,7 +245,7 @@ The original feasibility probe did not cover production prototypes or preservati
 5. Confirm recipes remain valid when Transport Drones' optional dependencies and supported overhaul combinations alter its prototypes.
 6. Reuse existing thermal icon/tint conventions where they fit the multi-entity depot art. Avoid unnecessary new art.
 7. Add concise English names/descriptions and reconcile all shipped locale files.
-8. Ensure Factoriopedia, recipe, technology and entity descriptions explain the refrigeration tier without implying that drones preserve items in transit.
+8. Ensure Factoriopedia, recipe, technology and entity descriptions accurately explain that the originating refrigerated supply depot controls transit preservation and the destination request tier controls storage after delivery.
 
 **Gate result:** prototype and research-gate checks pass in the supported native, Full Py and PyHardMode configurations. The current eight-cooling-unit cost is explicitly a proposal based on normal-quality cargo capacity, not an approved final balance decision. Final cost/order review remains open.
 
@@ -250,7 +270,14 @@ Runtime coverage:
 - Road connection, registration, dispatch, collection and delivery work normally.
 - Mk1/Mk2/Mk3 apply 5x/10x/20x preservation to cargo in the correct chest.
 - Ordinary depots retain ordinary spoilage.
-- Cargo freshness/spoilage is retained correctly through drone transit; transit is not refrigerated.
+- Ordinary supply cargo advances spoilage at the measured normal rate from pickup through delivery.
+- Refrigerated supply Mk1/Mk2/Mk3 cargo advances spoilage at 5x/10x/20x preservation respectively, based on its originating supply tier; the destination tier applies only after delivery.
+- Explicit source/destination combinations behave correctly: ordinary supply to Mk3 request uses normal transit then Mk3 storage; Mk1 supply to Mk3 request uses Mk1 transit then Mk3 storage; Mk3 supply to ordinary request uses Mk3 transit then normal storage.
+- The source tier is captured at pickup; upgrading or downgrading the source depot after pickup does not change an in-flight batch's rate.
+- Mixed source tiers and pickup times remain distinct when a drone carries multiple cargo batches; verify whether 2.1.14 can combine multiple suppliers in one trip and preserve separate provenance if it can.
+- Expiry during transit produces the correct spoil result and never revives cargo.
+- Save/load while a drone carries cargo preserves its source tier, pickup time and spoilage state.
+- Combined Full Py/PyHardMode profiles preserve eligible Py spoilable cargo in transit while Py nuclear and approved natural-transformation exclusions keep their normal timers.
 - Quality levels: normal, uncommon, rare, epic and legendary.
 - Upgrade/downgrade tier transitions preserve inventory, quality and spoilage deadlines.
 - Mining, death, robot mining, replacement and failed companion creation do not duplicate, delete or strand cargo.
@@ -266,7 +293,7 @@ Runtime coverage:
 - The combined Py profiles also run the existing Py preservation/freeze suite. On the PR #89 code head, Factorio reported both combined tests passed; the Full Py run passed at tick 27241 and the PyHardMode run at tick 54241.
 - The Py prototype validator compares the generated mining definition with the final upstream definition after replacing only the depot item, preserving Py byproducts in `minable.results`.
 
-**Still unverified acceptance:** actual drone dispatch/collection/delivery and normal spoilage during transit; save/load after refrigerated depots have been built and contain cargo; player/robot mining and replacement; tier transitions; and the remaining circuit/blueprint/force/surface cases listed above.
+**Still unverified acceptance:** actual drone dispatch/collection/delivery and the current 2.1.14 baseline spoilage rate during transit; source-tier refrigerated transit; expiry/spoil-result handling; mixed-source cargo provenance; save/load both with refrigerated depot cargo and while cargo is in flight; player/robot mining and replacement; tier transitions; and the remaining circuit/blueprint/force/surface cases listed above. The merged PR #87–#89 tests prove prototype compatibility and preservation inside depot inventories, not transit behaviour.
 
 **Gate:** all relevant existing tests plus the dedicated integration suite pass; no tests are skipped or silently incomplete.
 
@@ -277,9 +304,10 @@ Runtime coverage:
 3. Use generated workloads at representative counts and inventory sizes, including a larger stress case and mixed tiers. Record cargo slots, tracked entries, scheduler work units, maximum refresh interval, queue size, memory and profiler timings.
 4. Confirm each cargo chest enters the existing scheduler once and is processed within the existing slot budget.
 5. Confirm ordinary Transport Drones depots incur no additional preservation work.
-6. Confirm no extra per-tick surface/entity scans, duplicate inventory handles, per-slot prototype lookups or tier-multiplied scheduler work.
-7. Compare equivalent workloads and report measured differences. Do not use machine-specific absolute timings as CI pass/fail thresholds.
-8. Keep synthetic scheduler measurements distinct from whole-factory UPS measurements.
+6. Measure the additional work at actual cargo pickup and delivery, and confirm it scales with cargo batches processed rather than drones per tick.
+7. Confirm no extra per-tick surface/entity/drone scans, duplicate inventory handles, per-slot prototype lookups or tier-multiplied scheduler work.
+8. Compare equivalent workloads and report measured differences. Do not use machine-specific absolute timings as CI pass/fail thresholds.
+9. Keep synthetic scheduler measurements distinct from whole-factory UPS measurements.
 
 **Gate:** bounded work and no material regression relative to the equivalent existing scheduler workload.
 
@@ -287,7 +315,7 @@ Runtime coverage:
 
 1. Update README compatibility information, changelog, in-game text and Mod Portal description.
 2. Document the exact Transport Drones versions tested and any unsupported-version behaviour.
-3. Document that only depot storage is refrigerated, not drone transit.
+3. Document that the originating refrigerated supply depot determines transit preservation, and that the destination request depot's tier applies after delivery.
 4. Verify the release ZIP contains the compatibility modules and no test fixtures or upstream Transport Drones source.
 5. Run the full existing CI matrix and the dedicated integration configuration against the exact release commit.
 6. Prepare a normal pull request. Do not merge or publish without the user's approval.
@@ -297,11 +325,13 @@ Runtime coverage:
 
 ## 6. Hard constraints
 
-- Do not modify Transport Drones' repository or source archive.
-- Do not copy its family implementation into pyColdChain.
-- Do not rewrite the pyColdChain scheduler or executor for this feature.
-- Do not add another per-tick inventory-processing loop or continuous entity scan.
-- Do not refrigerate fluid depots, buffer/active/storage depots, dispatcher/fuel depots, drone inventories or cargo in transit.
+- Do not edit, fork, vendor or redistribute Transport Drones' repository, source files or source archive.
+- The approved implementation may wrap private runtime functions from exactly Transport Drones (Continuous) 2.1.14 inside pyColdChainLogistics adapters. Keep the wrappers narrow, install them once, and reject unverified versions.
+- Do not copy its supply/request family implementation into pyColdChain.
+- Do not rewrite the pyColdChain scheduler or executor for transit; use the scheduler only for actual depot inventories.
+- Do not add another per-tick inventory-processing loop, drone scan or continuous entity scan.
+- Refrigerate only item cargo from the supported supply/request depot families. Apply transit preservation only to cargo originating at a refrigerated supply depot; ordinary supply remains at the normal spoilage rate. The destination request tier applies after delivery.
+- Do not refrigerate fluid cargo, drone fuel, declaration/configuration chests, drone inventories or unrelated depot families.
 - Do not test against the user's personal Factorio save.
 - Do not invent test results. Static inspection, prototype validation and runtime testing must be reported separately.
 - Find and fix root causes; no silent fallbacks that leave depots placed but nonfunctional.
