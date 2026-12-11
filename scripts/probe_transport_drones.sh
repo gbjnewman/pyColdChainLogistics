@@ -5,6 +5,8 @@ root="$(git rev-parse --show-toplevel)"
 cd "$root"
 dir="$root/factorio-test-transport-drones-data-dir"
 factorio-test mods install --frozen-lockfile --config test-configs/transport-drones/factorio-test.json
+rm -f "$dir/test-results.json"
+factorio-test run --verbose --frozen-lockfile --forbid-only --config test-configs/transport-drones/factorio-test.json
 mkdir -p "$dir/mods"
 ln -sfn "$root" "$dir/mods/pyColdChainLogistics"
 ln -sfn "$root/test-fixtures/transport-drones-seam" "$dir/mods/py-cold-chain-drone-seam-test"
