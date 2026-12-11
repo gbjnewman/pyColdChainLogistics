@@ -1,15 +1,18 @@
 -- Shared native research scenario, run in all five CI configurations.
 local thermal = require("shared.thermal")
+local transport_drones = require("shared.transport-drones")
 local research_test = {}
 
 local function check_matrix(force)
     local ready = true
+    local ready_by_tier = {}
     for tier = 1, thermal.active_tiers do
         local tech = force.technologies[thermal.tiers[tier].id]
         local unit = force.recipes[thermal.unit_name(tier)]
         assert(tech and tech.enabled and unit and not unit.hidden,
             "Passive thermal research or unit is unavailable")
         ready = ready and tech.researched and unit.enabled
+        ready_by_tier[tier] = ready
         for _, equipment in ipairs(thermal.equipment) do
             local recipe = force.recipes[thermal.variant_name(equipment, tier)]
             if recipe then
@@ -22,6 +25,22 @@ local function check_matrix(force)
             end
         end
     end
+    if script.active_mods[transport_drones.mod_name] then
+        for _, family in ipairs(transport_drones.families) do
+            local previous = assert(force.recipes[family.base_recipe],
+                "Missing native Transport Drones recipe " .. family.base_recipe)
+            for tier = 1, transport_drones.tier_count do
+                local recipe = assert(force.recipes[family.variants[tier].item],
+                    "Missing refrigerated Transport Drones recipe " .. family.variants[tier].item)
+                local expected = ready_by_tier[tier] and previous.enabled or false
+                assert(recipe.enabled == expected,
+                    force.name .. ": wrong native/thermal gate for " .. recipe.name)
+                assert(not recipe.hidden, "Refrigerated Transport Drones recipe is hidden")
+                previous = recipe
+            end
+        end
+    end
+
     local tech = assert(force.technologies["cold-chain-freezing"])
     assert(tech.enabled)
     local freezer = force.recipes["freezing-py-warehouse-basic"] or force.recipes["freezing-warehouse"]
@@ -112,6 +131,11 @@ function research_test.run()
             ordinary_names[equipment.ordinary] = true
         end
     end
+    if script.active_mods[transport_drones.mod_name] then
+        for _, family in ipairs(transport_drones.families) do
+            ordinary_names[family.base_recipe] = true
+        end
+    end
     local producers = {}
     for _, technology in pairs(a.technologies) do
         for _, effect in pairs(technology.prototype.effects or {}) do
@@ -131,6 +155,20 @@ function research_test.run()
             end
             assert(a.recipes[thermal.variant_name(equipment, 1)].enabled,
                 "Late ordinary unlock did not enable its Mk1: " .. equipment.ordinary)
+        end
+    end
+
+    if script.active_mods[transport_drones.mod_name] then
+        for _, family in ipairs(transport_drones.families) do
+            if not a.recipes[family.base_recipe].enabled then
+                local producer = assert(producers[family.base_recipe],
+                    "No producer tech for " .. family.base_recipe)
+                set_tech(a, producer, true)
+            end
+            for tier = 1, transport_drones.tier_count do
+                assert(a.recipes[family.variants[tier].item].enabled,
+                    "Native-first unlock failed for " .. family.variants[tier].item)
+            end
         end
     end
 
@@ -174,6 +212,12 @@ function research_test.run()
             if ordinary_names[equipment.ordinary] then
                 assert(b.recipes[thermal.variant_name(equipment, tier)].enabled,
                     "Ordinary-first unlock failed: " .. equipment.ordinary)
+            end
+        end
+        if script.active_mods[transport_drones.mod_name] then
+            for _, family in ipairs(transport_drones.families) do
+                assert(b.recipes[family.variants[tier].item].enabled,
+                    "Ordinary-first Transport Drones unlock failed: " .. family.variants[tier].item)
             end
         end
     end
