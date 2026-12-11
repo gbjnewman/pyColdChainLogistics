@@ -75,7 +75,11 @@ script.on_init(function()
         -- Keep a legal single-item fast-inserter hand stationary. A native
         -- inserter can otherwise update its hand before the seed is saved.
         local held = entity.type == "inserter"
-        if held then entity.active = false end
+        if held then
+            entity.disabled_by_script = true
+            assert(entity.disabled_by_script and not entity.active,
+                "Could not disable the historical inserter")
+        end
         local count = held and 1 or 3
         local stack = held and entity.held_stack or entity.get_inventory(defines.inventory.chest)[1]
         assert(stack.set_stack{name = "iron-plate", count = count, quality = quality})
