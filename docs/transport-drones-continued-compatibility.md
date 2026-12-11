@@ -247,7 +247,7 @@ Implement this against the checksum-verified Transport Drones (Continuous) 2.1.1
 5. Confirm recipes remain valid when Transport Drones' optional dependencies and supported overhaul combinations alter its prototypes.
 6. Reuse existing thermal icon/tint conventions where they fit the multi-entity depot art. Avoid unnecessary new art.
 7. Add concise English names/descriptions and reconcile all shipped locale files.
-8. Ensure Factoriopedia, recipe, technology and entity descriptions explain the refrigeration tier without implying that drones preserve items in transit.
+8. Ensure Factoriopedia, recipe, technology and entity descriptions accurately explain that the originating refrigerated supply depot controls transit preservation and the destination request tier controls storage after delivery.
 
 **Gate result:** prototype and research-gate checks pass in the supported native, Full Py and PyHardMode configurations. The current eight-cooling-unit cost is explicitly a proposal based on normal-quality cargo capacity, not an approved final balance decision. Final cost/order review remains open.
 
