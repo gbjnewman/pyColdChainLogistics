@@ -313,7 +313,12 @@ jobs:
             grep -Fq "PY-DECAY $marker" "$dir/decay-report.txt"
           done
           if [ "$PY_TRANSPORT_DRONES" = "true" ]; then
-            for marker in "init PASS: supported" "construction, road attachment, update and chest-first revival PASS" "refrigerated depot construction, all active qualities and burst registration PASS" "refrigerated cargo preservation across all active qualities and all tiers PASS" "real Py spoilable cargo preserved in supply and request inventories PASS" "refrigerated depot removal PASS"; do
+            # on_init and the initial construction checks run during --create.
+            for marker in "init PASS: supported" "construction, road attachment, update and chest-first revival PASS"; do
+              grep -Fq "TD-SEAM $marker" "$dir/py-create.log"
+            done
+            # Load, preservation, burst and teardown checks run during --test-save.
+            for marker in "refrigerated depot construction, all active qualities and burst registration PASS" "refrigerated cargo preservation across all active qualities and all tiers PASS" "real Py spoilable cargo preserved in supply and request inventories PASS" "refrigerated depot removal PASS"; do
               grep -Fq "TD-SEAM $marker" "$dir/decay-test.log"
             done
           fi
