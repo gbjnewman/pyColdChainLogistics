@@ -99,11 +99,15 @@ table.sort(transport_drones.depot_names)
 transport_drones.families = {
     {
         name = "supply",
+        base_item = "supply-depot",
+        base_entity = "supply-depot-machine",
         base_recipe = "supply-depot",
         variants = transport_drones.supply,
     },
     {
         name = "request",
+        base_item = "request-depot-item",
+        base_entity = "request-depot-item",
         base_recipe = "request-depot-item",
         variants = transport_drones.request,
     },
