@@ -1,6 +1,7 @@
 --- Compatibility checks that run with and without Space Age.
 
 local config = require("script.config")
+local transport_drones = require("shared.transport-drones")
 local research_test = require("tests.research-unlocks")
 local storage_test = require("tests.storage-variants")
 
@@ -34,6 +35,57 @@ describe("Compatibility", function()
                 defines.inventory.chest)
             assert(py_capacity and preservation_capacity == py_capacity,
                 "The freezing warehouse did not inherit the standalone PyIndustry warehouse capacity")
+        end
+
+        if script.active_mods[transport_drones.mod_name] then
+            assert(script.active_mods[transport_drones.mod_name] == transport_drones.version,
+                "The unsupported Transport Drones version loaded")
+
+            for tier = 1, transport_drones.tier_count do
+                local supply = transport_drones.supply[tier]
+                local request = transport_drones.request[tier]
+                assert(prototypes.item[supply.item]
+                    and prototypes.entity[supply.machine]
+                    and prototypes.recipe[supply.item],
+                    "Refrigerated supply depot Mk" .. tier .. " is incomplete")
+                assert(prototypes.item[supply.item].place_result == supply.machine,
+                    "Refrigerated supply item has the wrong place result")
+                assert(prototypes.item[request.item]
+                    and prototypes.entity[request.entity]
+                    and prototypes.recipe[request.item],
+                    "Refrigerated request depot Mk" .. tier .. " is incomplete")
+                assert(prototypes.item[request.item].place_result == request.entity,
+                    "Refrigerated request item has the wrong place result")
+
+                for _, quality in ipairs(transport_drones.qualities) do
+                    local source_supply = assert(prototypes.entity[
+                        transport_drones.source_supply_chest_name(quality.level)])
+                    local refrigerated_supply = assert(prototypes.entity[
+                        supply.chests[quality.level]])
+                    local source_request = assert(prototypes.entity[
+                        transport_drones.source_request_stock_name(quality.level)])
+                    local refrigerated_request = assert(prototypes.entity[
+                        request.stock[quality.level]])
+
+                    assert(refrigerated_supply.get_inventory_size(defines.inventory.chest)
+                        == source_supply.get_inventory_size(defines.inventory.chest),
+                        "Refrigerated supply chest changed " .. quality.name .. " capacity")
+                    assert(refrigerated_request.get_inventory_size(defines.inventory.chest)
+                        == source_request.get_inventory_size(defines.inventory.chest),
+                        "Refrigerated request chest changed " .. quality.name .. " capacity")
+                end
+            end
+        else
+            for tier = 1, transport_drones.tier_count do
+                local supply = transport_drones.supply[tier]
+                local request = transport_drones.request[tier]
+                assert(not prototypes.item[supply.item] and not prototypes.entity[supply.machine]
+                    and not prototypes.recipe[supply.item],
+                    "Transport Drones supply prototypes leaked into a configuration without the mod")
+                assert(not prototypes.item[request.item] and not prototypes.entity[request.entity]
+                    and not prototypes.recipe[request.item],
+                    "Transport Drones request prototypes leaked into a configuration without the mod")
+            end
         end
 
         if script.active_mods["space-age"] then
