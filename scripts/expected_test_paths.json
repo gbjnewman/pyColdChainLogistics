@@ -65,5 +65,11 @@
     "tests.compatibility > Compatibility > Game configuration and prototype availability",
     "tests.compatibility > Compatibility > Research-dependent equipment unlocks",
     "tests.compatibility > Compatibility > Storage capacity, logistics and inventory chunking"
+  ],
+  "factorio-test-transport-drones-data-dir": [
+    "tests.compatibility > Compatibility > Default preservation rates",
+    "tests.compatibility > Compatibility > Game configuration and prototype availability",
+    "tests.compatibility > Compatibility > Research-dependent equipment unlocks",
+    "tests.compatibility > Compatibility > Storage capacity, logistics and inventory chunking"
   ]
 }
