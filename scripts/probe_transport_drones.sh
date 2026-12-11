@@ -71,3 +71,51 @@ for marker in "adapter PASS: supply_depot" "adapter PASS: request_depot" "reload
     grep -Fq "TD-SEAM $marker" "$dir/drone-reload.log"
 done
 echo "TD-SEAM normal-quality registration and lifecycle PASS"
+
+# Real published prior version, not a fabricated version of the research ZIP.
+# Use a separate installation so the positive test and its populated save
+# remain untouched.
+unsupported="$root/factorio-test-transport-drones-unsupported-data-dir"
+factorio-test mods install --frozen-lockfile --config test-configs/transport-drones-unsupported/factorio-test.json
+mkdir -p "$unsupported/mods"
+ln -sfn "$root" "$unsupported/mods/pyColdChainLogistics"
+ln -sfn "$root/test-fixtures/transport-drones-seam" "$unsupported/mods/py-cold-chain-drone-seam-test"
+rm -f "$unsupported/mods/mod-settings.dat" "$unsupported/rejected.zip"
+python - "$dir" "$unsupported" <<'PY'
+import hashlib
+import json
+import sys
+import zipfile
+from pathlib import Path
+
+source, target = map(Path, sys.argv[1:])
+name = "Transport_Drones_Continued_Fixed"
+version = "2.1.13"
+archive = target / "mods" / f"{name}_{version}.zip"
+with zipfile.ZipFile(archive) as z:
+    info = json.loads(z.read(f"{name}_{version}/info.json"))
+    assert info["name"] == name and info["version"] == version, info
+print(f"TD-SEAM negative archive: {name} {version} {hashlib.sha256(archive.read_bytes()).hexdigest()}")
+mods = json.loads((source / "mods" / "mod-list.json").read_text())
+for mod in mods["mods"]:
+    if mod["name"] == name:
+        mod["version"] = version
+(target / "mods" / "mod-list.json").write_text(json.dumps(mods))
+(target / "config.ini").write_text(
+    f"[path]\nread-data={Path.home() / 'factorio/data'}\nwrite-data={target}\n"
+)
+PY
+
+expected="TD-SEAM unsupported Transport Drones version: 2.1.13; expected 2.1.14"
+if factorio --create "$unsupported/rejected.zip" --map-gen-seed 12345 --mod-directory "$unsupported/mods" -c "$unsupported/config.ini" 2>&1 | tee "$unsupported/drone-reject-create.log"; then
+    echo "Unsupported version unexpectedly allowed game creation" >&2
+    exit 1
+fi
+grep -Fq "$expected" "$unsupported/drone-reject-create.log"
+test ! -e "$unsupported/rejected.zip"
+if factorio --benchmark "$dir/supported.zip" --benchmark-ticks 2 --benchmark-runs 1 --mod-directory "$unsupported/mods" -c "$unsupported/config.ini" 2>&1 | tee "$unsupported/drone-reject-reload.log"; then
+    echo "Unsupported version unexpectedly allowed populated save reload" >&2
+    exit 1
+fi
+grep -Fq "$expected" "$unsupported/drone-reject-reload.log"
+echo "TD-SEAM unsupported version rejection PASS: fresh game and populated save"

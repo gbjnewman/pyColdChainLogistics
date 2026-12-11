@@ -1,5 +1,9 @@
--- Isolated experiment; do not register against absent or untested versions.
-if mods["Transport_Drones_Continued_Fixed"] ~= "2.1.14" then return end
+-- Absent is fine. A present, unverified version must fail before prototypes
+-- are generated or a populated save can be loaded with missing depot names.
+local version = mods["Transport_Drones_Continued_Fixed"]
+if not version then return end
+assert(version == "2.1.14",
+    "TD-SEAM unsupported Transport Drones version: " .. version .. "; expected 2.1.14")
 
 data:extend({
     {
