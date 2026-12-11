@@ -142,11 +142,15 @@ script.on_nth_tick(1, function()
         if accelerated then
             meter.probes = helpers.create_profiler(true)
             meter.seen, meter.lateness, meter.heap_peak = {}, 0, 0
+            -- Wall time across the actual measured tick interval, including
+            -- native game updates and the benchmark instrumentation.
+            meter.elapsed = helpers.create_profiler()
         end
     elseif elapsed == warmup + duration then
         assert(meter.ticks == duration, "Incorrect profiling window")
         assert(#storage.queue == entries and storage.total_work == slots, "Queue/work changed during fixture")
         if accelerated then
+            meter.elapsed.stop()
             local seen = 0
             for _ in pairs(meter.seen) do seen = seen + 1 end
             assert(seen == entries, "Some inventory ranges received no full visit during the measured window")
@@ -158,7 +162,7 @@ script.on_nth_tick(1, function()
             case, fridges, warehouses, slots, entries, states, meter.work / meter.ticks,
             meter.max_work, meter.gap, meter.visits)
         if accelerated then
-            line = line .. (" | speed=%d | ticks=%d | max_lateness=%d | heap_peak=%d | probes=%d"):format(
+            line = line .. (" | speed=%d | ticks=%d | max_lateness=%.3f | heap_peak=%d | probes=%d"):format(
                 speed, meter.ticks, meter.lateness, meter.heap_peak, #storage.probes)
         end
         log(line)
@@ -167,6 +171,8 @@ script.on_nth_tick(1, function()
         if accelerated then
             report[#report + 1] = ("Probe pass total (%d ticks): "):format(duration)
             report[#report + 1] = meter.probes
+            report[#report + 1] = ("\nInstrumented elapsed (%d ticks): "):format(duration)
+            report[#report + 1] = meter.elapsed
             report[#report + 1] = "\n"
         end
         helpers.write_file("benchmark-" .. case .. ".txt", report)
