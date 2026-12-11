@@ -96,10 +96,10 @@ for other in tiers[1:]:
         assert other[key] == tiers[0][key], (key, tiers)
 print("BENCH COMPARISON PASS")
 print("Mixed-tier comparison (same size and speed, full visits; times are measurements, not gates)")
-print("Layout   Speed  Slots  Queue  Work/tick  Peak work  Max gap  Late  Heap peak  Peak RSS MiB  Scheduler ms/tick  Thermal ms/tick  Probe ms/tick")
+print("Layout/speed   Slots  Queue  Work/tick  Peak work  Max gap  Late  Heap peak  Peak RSS MiB  Scheduler ms/tick  Thermal ms/tick  Probe ms/tick")
 def timings(name):
     report = (directory / f"benchmark-new-{name}.txt").read_text()
-    values = dict(re.findall(r"(Scheduler|Power pass|Probe pass) total \\(2400 ticks\\): Duration: ([\\d.]+)ms", report))
+    values = dict(re.findall(r"(Scheduler|Power pass|Probe pass) total \(2400 ticks\): Duration: ([\d.]+)ms", report))
     assert set(values) == {"Scheduler", "Power pass", "Probe pass"}, (name, report)
     return [float(values[k]) / 2400 for k in ("Scheduler", "Power pass", "Probe pass")]
 
@@ -113,7 +113,7 @@ for speed in (1, 2, 4, 8):
         assert row["speed"] == speed and row["ticks"] == 2400
         assert row["visits"] >= row["queue"] and row["work_per_tick"] > 0
         memory = (directory / f"benchmark-new-{name}-memory.txt").read_text().strip()
-        match = re.fullmatch(r"peak_rss_kib=(\\d+)", memory)
+        match = re.fullmatch(r"peak_rss_kib=(\d+)", memory)
         assert match and int(match[1]) > 0, (name, memory)
         schedule, thermal, probe = timings(name)
         print(f"{name:12s} {int(row['slots']):5d} {int(row['queue']):6d}"
