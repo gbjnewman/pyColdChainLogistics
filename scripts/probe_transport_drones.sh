@@ -72,8 +72,8 @@ for marker in "adapter PASS: supply_depot" "adapter PASS: request_depot" "reload
 done
 
 factorio --benchmark "$dir/supported.zip" --benchmark-ticks 1000 --benchmark-runs 1 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/drone-preservation.log"
-for marker in "refrigerated depot construction and registration PASS" \
-              "refrigerated cargo preservation and tier rates PASS" \
+for marker in "refrigerated depot construction, five qualities and burst registration PASS" \
+              "refrigerated cargo preservation across five qualities and all tiers PASS" \
               "refrigerated depot removal PASS"; do
     grep -Fq "TD-SEAM $marker" "$dir/drone-preservation.log"
 done
