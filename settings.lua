@@ -138,3 +138,46 @@ data:extend({
         order = "e"
     }
 })
+
+
+-- Optional Transport Drones (Continuous) integration.
+local transport_drones = require("shared.transport-drones")
+local transport_drones_version = mods[transport_drones.mod_name]
+if transport_drones_version then
+    assert(transport_drones_version == transport_drones.version,
+        "pyColdChainLogistics: unsupported Transport Drones (Continuous) version "
+            .. tostring(transport_drones_version)
+            .. "; supported version is " .. transport_drones.version)
+
+    local registrations = {}
+    local supply_adapter =
+        "__pyColdChainLogistics__/compatibility/transport-drones-continued/supply-adapter"
+    local request_adapter =
+        "__pyColdChainLogistics__/compatibility/transport-drones-continued/request-adapter"
+
+    local function register_family_entity(entity_name, adapter, order)
+        registrations[#registrations + 1] = {
+            type = "string-setting",
+            name = "transport_drones_add_" .. entity_name,
+            setting_type = "startup",
+            default_value = adapter,
+            allow_blank = false,
+            hidden = true,
+            order = "z[pycc-transport-drones]-" .. order,
+        }
+    end
+
+    for tier = 1, transport_drones.tier_count do
+        local supply = transport_drones.supply[tier]
+        register_family_entity(supply.machine, supply_adapter, supply.machine)
+        for _, quality in ipairs(transport_drones.qualities) do
+            register_family_entity(supply.chests[quality.level], supply_adapter,
+                supply.chests[quality.level])
+        end
+
+        local request = transport_drones.request[tier]
+        register_family_entity(request.entity, request_adapter, request.entity)
+    end
+
+    data:extend(registrations)
+end

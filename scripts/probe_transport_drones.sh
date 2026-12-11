@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Native normal-quality depot seam and lifecycle probe, not a preservation test.
+# Native normal-quality depot seam, lifecycle and preservation probe.
 set -euo pipefail
 root="$(git rev-parse --show-toplevel)"
 cd "$root"
@@ -70,7 +70,14 @@ factorio --benchmark "$dir/supported.zip" --benchmark-ticks 2 --benchmark-runs 1
 for marker in "adapter PASS: supply_depot" "adapter PASS: request_depot" "reload: supported" "populated reload and update PASS" "removal PASS"; do
     grep -Fq "TD-SEAM $marker" "$dir/drone-reload.log"
 done
-echo "TD-SEAM normal-quality registration and lifecycle PASS"
+
+factorio --benchmark "$dir/supported.zip" --benchmark-ticks 1000 --benchmark-runs 1 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/drone-preservation.log"
+for marker in "refrigerated depot construction and registration PASS" \
+              "refrigerated cargo preservation and tier rates PASS" \
+              "refrigerated depot removal PASS"; do
+    grep -Fq "TD-SEAM $marker" "$dir/drone-preservation.log"
+done
+echo "TD-SEAM normal-quality registration, lifecycle and preservation PASS"
 
 # Real published prior version, not a fabricated version of the research ZIP.
 # Use a separate installation so the positive test and its populated save
@@ -106,7 +113,7 @@ for mod in mods["mods"]:
 )
 PY
 
-expected="TD-SEAM unsupported Transport Drones version: 2.1.13; expected 2.1.14"
+expected="pyColdChainLogistics: unsupported Transport Drones (Continuous) version 2.1.13; supported version is 2.1.14"
 if factorio --create "$unsupported/rejected.zip" --map-gen-seed 12345 --mod-directory "$unsupported/mods" -c "$unsupported/config.ini" 2>&1 | tee "$unsupported/drone-reject-create.log"; then
     echo "Unsupported version unexpectedly allowed game creation" >&2
     exit 1

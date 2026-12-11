@@ -101,5 +101,11 @@ end
 -- Thermal prototypes are generated for every supported configuration.
 require("prototypes.thermal")
 
+-- Transport Drones prototypes are generated only when the supported upstream mod is active.
+local transport_drones = require("shared.transport-drones")
+if mods[transport_drones.mod_name] then
+    require("compatibility.transport-drones-continued.prototypes")
+end
+
 -- Retire the old research tree only after all compatibility prototypes exist.
 require("compatibility.retire-legacy-research")

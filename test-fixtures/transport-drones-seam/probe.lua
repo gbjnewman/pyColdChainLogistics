@@ -3,6 +3,21 @@ local upstream = "__Transport_Drones_Continued_Fixed__/"
 local maps = require(upstream .. "shared")
 local libraries = {}
 
+local function log_map(label, values)
+    for level, name in pairs(values or {}) do
+        log("TD-SOURCE map " .. label .. " quality=" .. tostring(level)
+            .. " name=" .. tostring(name))
+    end
+end
+
+log_map("supply-front-chest", maps.chest_front_name["supply-depot-machine"])
+log_map("request-stock-chest", maps.item_depot_chests["request-depot-item"].stock)
+for chest, level in pairs(maps.chest_front_level) do
+    if chest:match("^supply%-depot%-chest") then
+        log("TD-SOURCE map supply-front-level chest=" .. chest .. " quality=" .. tostring(level))
+    end
+end
+
 -- Test-only observer: read actual owned companion references, not a spatial
 -- search (non-selectable and collisionless entities can be omitted).
 -- Use the family library callback injected by the upstream lifecycle after

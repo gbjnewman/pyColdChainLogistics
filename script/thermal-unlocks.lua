@@ -2,6 +2,7 @@
 -- when a force's research/recipe state may have changed. There is no tick
 -- handler and no per-force cache that could become stale across saves.
 local thermal = require("shared.thermal")
+local transport_drones = require("shared.transport-drones")
 local legacy = require("script.legacy-recipe-access")
 
 local unlocks = {}
@@ -40,6 +41,23 @@ function unlocks.sync(force)
             if recipe then recipe.enabled = equipment_ready and freezing_ready end
         end
     end
+    -- Refrigerated transport depots must satisfy both gates: the native
+    -- Transport Drones recipe is unlocked, and the corresponding cumulative
+    -- refrigeration tier (including its cooling-unit recipe) is ready.
+    if script.active_mods[transport_drones.mod_name] then
+        for _, family in ipairs(transport_drones.families) do
+            local previous = recipes[family.base_recipe]
+            for tier = 1, transport_drones.tier_count do
+                local recipe = recipes[family.variants[tier].item]
+                if recipe then
+                    local enabled = previous and previous.enabled and ready[tier] or false
+                    if recipe.enabled ~= enabled then recipe.enabled = enabled end
+                    previous = recipe
+                end
+            end
+        end
+    end
+
     local standalone = recipes["freezing-warehouse"]
     if standalone then
         local mk3 = recipes["refrigerated-steel-chest-mk3"]
