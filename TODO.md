@@ -4,8 +4,8 @@ Outstanding work only. Completed work is recorded in Git history and the changel
 
 ## 2. Gameplay decisions
 
-- [ ] Decide how refrigeration should affect hot materials (including red-hot coke cooling into coke), time crystals, erbium oxide and acetaldehyde becoming a barrel. Classify transformations as slowed, stopped, ignored or otherwise handled; do not broaden eligibility before agreeing on semantics.
-- [ ] Apply agreed semantics consistently to storage, inserters, wagons, AAI loaders and platform cargo; add focused regressions. Keep existing Py nuclear subgroup exclusion unless separately approved.
+- [ ] Confirm agreed Py transformation exclusions in native CI: red-hot coke, time crystals, charged auogs and charged dingrits decay naturally through the shared preservation policy; retain nuclear exclusion, acetaldehyde and other biological items. See [Py spoilage decisions](docs/py-spoilage-decisions.md).
+- [ ] Resolve erbium oxide's purification/impurity timer if a separate gameplay change is wanted; preserve existing behaviour pending that decision.
 - [ ] Revisit storage, cooling-unit and research balance only when practical route measurements or player evidence identify a problem.
 
 ## 3. Testing and release integrity

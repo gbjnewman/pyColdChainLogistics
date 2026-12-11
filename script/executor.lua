@@ -82,6 +82,22 @@ end
 local preservable = {} -- item name -> whether preservation may extend its spoil tick
 local bay_bonus = {}   -- bay prototype -> quality name -> slots it grants
 
+-- PyAE uses spoilage for heat loss, a repeating crystal timer and temporary
+-- energetic animal states as well as biological decay. None should be slowed
+-- by refrigeration. Scope these IDs to PyAE so unrelated mods are unaffected.
+local natural_py_transformations = script.active_mods["pyalternativeenergy"] and {
+    ["redhot-coke"] = true,
+    ["time-crystal"] = true,
+    ["charged-auog"] = true,
+    ["charged-dingrit"] = true,
+} or {}
+
+local function eligible_prototype(name, proto)
+    local subgroup = proto.subgroup
+    return not natural_py_transformations[name]
+        and not (subgroup and subgroup.name == "py-nuclear")
+end
+
 function executor.init_cache()
     stack_handles = {}
     inv_handles = {}
@@ -102,8 +118,7 @@ function executor.init_cache()
     for name, proto in pairs(prototypes.item) do
         local ticks = proto.get_spoil_ticks()
         if ticks > 0 then
-            local subgroup = proto.subgroup
-            local can_preserve = not (subgroup and subgroup.name == "py-nuclear")
+            local can_preserve = eligible_prototype(name, proto)
             preservable[name] = can_preserve
             if can_preserve and (not min_spoil or ticks < min_spoil) then
                 min_spoil = ticks
@@ -117,17 +132,16 @@ function executor.init_cache()
 end
 
 --- Whether an item is eligible for preservation.
--- Pyanodons uses spoilage for nuclear decay as well as biological degradation;
--- items in its py-nuclear subgroup must keep their natural decay rate.
+-- Nuclear decay and the approved non-biological Py transformations retain
+-- their natural decay rate, regardless of preservation equipment.
 -- Spoilable prototypes are cached at load. The platform probe also sees
 -- ordinary items, so it lazily caches those negative results when encountered.
 local function item_is_preservable(name)
     local can_preserve = preservable[name]
     if can_preserve == nil then
         local proto = prototypes.item[name]
-        local subgroup = proto and proto.subgroup
         can_preserve = proto ~= nil and proto.get_spoil_ticks() > 0
-            and not (subgroup and subgroup.name == "py-nuclear")
+            and eligible_prototype(name, proto)
         preservable[name] = can_preserve
     end
     return can_preserve
