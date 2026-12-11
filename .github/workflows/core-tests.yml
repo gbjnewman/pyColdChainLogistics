@@ -296,6 +296,7 @@ jobs:
       - name: Test Py preservation and freezing
         env:
           PY_CONFIG: ${{ matrix.config }}
+          PY_PROFILE: ${{ matrix.profile }}
           PY_TRANSPORT_DRONES: ${{ matrix.transport_drones || false }}
         run: |
           set -o pipefail
