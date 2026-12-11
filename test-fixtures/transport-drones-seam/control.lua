@@ -174,9 +174,9 @@ local function finish_refrigerated_test(preservation)
         local cargo = one(surface, record.position, record.cargo_name)
         local depot = one(surface, record.position, record.depot_entity_name)
         assert(cargo.unit_number == record.cargo_unit_number,
-            "Refrigerated cargo companion changed across save/load")
+            "Refrigerated cargo companion changed during the preservation run")
         assert(depot.unit_number == record.depot_unit_number,
-            "Refrigerated depot entity changed across save/load")
+            "Refrigerated depot entity changed during the preservation run")
         local stack = cargo.get_inventory(defines.inventory.chest)[1]
         assert(stack.valid_for_read and stack.name == "pycc-test-spoilable",
             "Refrigerated cargo disappeared from " .. record.cargo_name)
