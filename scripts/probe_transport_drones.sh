@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Native normal-quality depot seam and lifecycle probe, not a preservation test.
+# Native normal-quality depot seam, lifecycle and preservation probe.
 set -euo pipefail
 root="$(git rev-parse --show-toplevel)"
 cd "$root"
