@@ -3,6 +3,7 @@
   "dataDirectory": "../../factorio-test-transport-drones-data-dir",
   "mods": [
     "Transport_Drones_Continued_Fixed",
+    "quality",
     "!space-age"
   ],
   "gameSpeed": 1,
