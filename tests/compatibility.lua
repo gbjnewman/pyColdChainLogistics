@@ -69,11 +69,24 @@ describe("Compatibility", function()
                     local refrigerated_request = assert(prototypes.entity[
                         request.stock[quality.level]])
 
-                    assert(refrigerated_supply.get_inventory_size(defines.inventory.chest, quality.name)
-                        == source_supply.get_inventory_size(defines.inventory.chest, quality.name),
+                    local source_supply_size
+                    local refrigerated_supply_size
+                    local source_request_size
+                    local refrigerated_request_size
+                    if prototypes.quality and prototypes.quality[quality.name] then
+                        source_supply_size = source_supply.get_inventory_size(defines.inventory.chest, quality.name)
+                        refrigerated_supply_size = refrigerated_supply.get_inventory_size(defines.inventory.chest, quality.name)
+                        source_request_size = source_request.get_inventory_size(defines.inventory.chest, quality.name)
+                        refrigerated_request_size = refrigerated_request.get_inventory_size(defines.inventory.chest, quality.name)
+                    else
+                        source_supply_size = source_supply.get_inventory_size(defines.inventory.chest)
+                        refrigerated_supply_size = refrigerated_supply.get_inventory_size(defines.inventory.chest)
+                        source_request_size = source_request.get_inventory_size(defines.inventory.chest)
+                        refrigerated_request_size = refrigerated_request.get_inventory_size(defines.inventory.chest)
+                    end
+                    assert(refrigerated_supply_size == source_supply_size,
                         "Refrigerated supply chest changed " .. quality.name .. " capacity")
-                    assert(refrigerated_request.get_inventory_size(defines.inventory.chest, quality.name)
-                        == source_request.get_inventory_size(defines.inventory.chest, quality.name),
+                    assert(refrigerated_request_size == source_request_size,
                         "Refrigerated request chest changed " .. quality.name .. " capacity")
                 end
             end
