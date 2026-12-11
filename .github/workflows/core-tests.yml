@@ -207,6 +207,12 @@ jobs:
             config: full-py
           - name: PyHardMode
             config: pyhardmode
+          - name: Pyanodons + Transport Drones
+            config: full-py-transport-drones
+            transport_drones: true
+          - name: PyHardMode + Transport Drones
+            config: pyhardmode-transport-drones
+            transport_drones: true
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -236,22 +242,29 @@ jobs:
       - name: Validate Py prototypes and research
         env:
           PY_CONFIG: ${{ matrix.config }}
+          PY_TRANSPORT_DRONES: ${{ matrix.transport_drones || false }}
         run: |
           set -o pipefail
           dir="$PWD/factorio-test-$PY_CONFIG-data-dir"
           mkdir -p "$dir/mods"
           ln -sfn "$PWD" "$dir/mods/pyColdChainLogistics"
           ln -sfn "$PWD/test-fixtures/py-decay" "$dir/mods/py-cold-chain-decay-test"
+          if [ "$PY_TRANSPORT_DRONES" = "true" ]; then
+            ln -sfn "$PWD/test-fixtures/transport-drones-seam" "$dir/mods/py-cold-chain-drone-seam-test"
+          fi
           # New test installation: allow the fixture to supply the decay default.
           rm -f "$dir/mods/mod-settings.dat"
           python - "$dir" "test-configs/$PY_CONFIG/factorio-test.lock.json" <<'PY'
           import json
+          import os
           import sys
           from pathlib import Path
           directory, lock = map(Path, sys.argv[1:])
           mods = json.loads(lock.read_text())["mods"]
           enabled = ["base", "pyColdChainLogistics", "py-cold-chain-decay-test",
                      *[m for m in mods if m != "factorio-test"]]
+          if os.environ["PY_TRANSPORT_DRONES"] == "true":
+              enabled.append("py-cold-chain-drone-seam-test")
           (directory / "mods" / "mod-list.json").write_text(json.dumps({
               "mods": [{"name": m, "enabled": True} for m in enabled] + [
                   {"name": m, "enabled": False} for m in
@@ -264,7 +277,9 @@ jobs:
           PY
           factorio --dump-data --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/py-prototypes.log"
           python scripts/check_py_research.py "$dir/script-output/data-raw-dump.json" | tee "$dir/progression-report.txt"
-          python scripts/check_refrigeration_prototypes.py "$dir/script-output/data-raw-dump.json" --full-py | tee -a "$dir/progression-report.txt"
+          td_args=()
+          if [ "$PY_TRANSPORT_DRONES" = "true" ]; then td_args+=(--transport-drones); fi
+          python scripts/check_refrigeration_prototypes.py "$dir/script-output/data-raw-dump.json" --full-py "${td_args[@]}" | tee -a "$dir/progression-report.txt"
           python scripts/audit_py_heat.py "$dir/script-output/data-raw-dump.json" | tee -a "$dir/progression-report.txt"
           python scripts/audit_py_spoilage.py "$dir/script-output/data-raw-dump.json" "$dir/spoilage-audit.json" --profile "$PY_CONFIG" | tee "$dir/spoilage-report.txt"
       - name: Test new game creation
@@ -276,21 +291,28 @@ jobs:
       - name: Test Py preservation and freezing
         env:
           PY_CONFIG: ${{ matrix.config }}
+          PY_TRANSPORT_DRONES: ${{ matrix.transport_drones || false }}
         run: |
           set -o pipefail
           dir="$PWD/factorio-test-$PY_CONFIG-data-dir"
           factorio --test-save "$dir/test-save.zip" --test-arg py-decay --test-ticks 60000 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/decay-test.log"
           grep -E "PY-DECAY " "$dir/decay-test.log" | tee "$dir/decay-report.txt"
           case "$PY_CONFIG" in
-            full-py) fixture_config=py ;;
-            pyhardmode) fixture_config=pyhard ;;
+            full-py|full-py-transport-drones) fixture_config=py ;;
+            pyhardmode|pyhardmode-transport-drones) fixture_config=pyhard ;;
             *) fixture_config=none ;;
           esac
           grep -Fq "PY-DECAY configuration: $fixture_config" "$dir/decay-report.txt"
           for marker in "storage matrix PASS" "research matrix PASS" "PASS:" "ROUTE PASS:" "COLD EXCLUSION PASS:" "COLD PASS:" "COMPLETE PASS"; do
             grep -Fq "PY-DECAY $marker" "$dir/decay-report.txt"
           done
+          if [ "$PY_TRANSPORT_DRONES" = "true" ]; then
+            for marker in "init PASS: supported" "construction, road attachment, update and chest-first revival PASS" "all active qualities and burst registration PASS" "cargo preservation across all active qualities and all tiers PASS" "refrigerated depot removal PASS"; do
+              grep -Fq "TD-SEAM $marker" "$dir/decay-test.log"
+            done
+          fi
       - name: Test save migrations
+        if: matrix.transport_drones != true
         env:
           PY_CONFIG: ${{ matrix.config }}
         run: bash scripts/test_save_migrations.sh "$PWD/factorio-test-$PY_CONFIG-data-dir"
