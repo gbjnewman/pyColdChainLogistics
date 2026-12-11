@@ -403,6 +403,12 @@ local function OnSettingsChanged(event)
     local previous_rates = config.rates
     config.refresh()
 
+    -- Legacy rate migration writes runtime settings during configuration
+    -- changes. A pre-scheduler save has no queue yet, and the ensuing
+    -- migration/init_entities pass builds fresh entries and rate history
+    -- from the migrated settings. Do not reschedule or probe nonexistent state.
+    if not storage.queue then return end
+
     local rates_changed = false
     for key, rate in pairs(config.rates) do
         if previous_rates[key] ~= rate then

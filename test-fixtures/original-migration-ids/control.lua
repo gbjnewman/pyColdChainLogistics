@@ -16,6 +16,11 @@ end
 script.on_init(function()
     assert(seeding, "Original-ID fixture must start with a historical seed")
     storage.case = coldchain and "coldchain-rework" or "pre-0.3"
+    if pre_rename then
+        settings.global["fridge-freeze-rate"] = {value = 7}
+        assert(settings.global["fridge-freeze-rate"].value == 7)
+        storage.legacy_rate = 7
+    end
     storage.records, storage.techs = {}, {}
     local surface = game.surfaces.nauvis
     surface.request_to_generate_chunks({x = 45, y = 20}, 3)
@@ -112,6 +117,12 @@ end
 local function verify()
     assert(not seeding and script.active_mods.pyColdChainLogistics,
         "Candidate not loaded")
+    if storage.legacy_rate then
+        for _, name in ipairs{"fridge-freeze-rate", "fridge-wagon-freeze-rate", "fridge-inserter-freeze-rate"} do
+            assert(settings.global[name].value == storage.legacy_rate,
+                "Historical shared rate lost: " .. name)
+        end
+    end
     local force = game.forces.player
     local unresearched = game.forces["migration-unresearched"]
     local inventory = storage.carrier.get_inventory(defines.inventory.chest)
