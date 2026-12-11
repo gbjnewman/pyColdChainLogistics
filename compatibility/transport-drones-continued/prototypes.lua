@@ -31,6 +31,19 @@ local function set_placeable_by(prototype, base_item, item_name)
     }
 end
 
+local function tint_entity_graphics(prototype, tier)
+    local tint = graphics.tints[tier]
+    for _, field in ipairs({
+        "picture", "pictures", "platform_picture",
+        "hand_base_picture", "hand_open_picture", "hand_closed_picture",
+        "animation", "animations", "graphics_set", "structure",
+        "working_visualisations",
+    }) do
+        graphics.tint_graphics(prototype[field], tint)
+    end
+    if prototype.color then prototype.color = tint end
+end
+
 local function ingredient(name, amount)
     return {type = "item", name = name, amount = amount}
 end
@@ -116,7 +129,7 @@ for _, family in ipairs(families) do
         entity.order = item.order
         set_mining_result(entity, item_name)
         set_placeable_by(entity, family.base_item, item_name)
-        graphics.tint_graphics(entity, graphics.tints[tier])
+        tint_entity_graphics(entity, tier)
 
         local recipe = table.deepcopy(source_recipe)
         recipe.name = item_name
@@ -158,7 +171,7 @@ for _, family in ipairs(families) do
             chest.icons = graphics.icons(source_item, tier)
             set_mining_result(chest, item_name)
             set_placeable_by(chest, family.base_item, item_name)
-            graphics.tint_graphics(chest, graphics.tints[tier])
+            tint_entity_graphics(chest, tier)
 
             assert(chest.inventory_size == source_chest.inventory_size,
                 "Refrigerated cargo chest capacity changed for " .. chest_name)
