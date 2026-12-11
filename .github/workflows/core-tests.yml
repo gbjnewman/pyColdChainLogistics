@@ -129,6 +129,9 @@ jobs:
       - name: Benchmark preservation performance
         run: bash scripts/benchmark_preservation.sh "$PWD/factorio-test-data-dir"
 
+      - name: Benchmark active factory UPS
+        run: bash scripts/benchmark_factory.sh "$PWD/factorio-test-data-dir"
+
       - name: Upload Factorio logs and test results
         if: always()
         uses: actions/upload-artifact@v7.0.2
