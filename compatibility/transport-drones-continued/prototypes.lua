@@ -71,7 +71,9 @@ for _, family in ipairs(families) do
     assert(source_item.place_result == family.base_entity,
         "Unexpected Transport Drones place result for " .. family.base_item)
     assert(source_entity.minable and source_entity.minable.result == family.base_item,
-        "Unexpected Transport Drones mining result for " .. family.base_entity)
+        "Unexpected Transport Drones mining result for " .. family.base_entity
+            .. ": expected " .. family.base_item .. ", got "
+            .. serpent.line(source_entity.minable))
 
     for tier = 1, transport_drones.tier_count do
         local variant = family.variants[tier]
