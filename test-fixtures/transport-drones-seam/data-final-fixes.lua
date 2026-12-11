@@ -1,5 +1,29 @@
 if mods["Transport_Drones_Continued_Fixed"] ~= "2.1.14" then return end
 
+-- Record the exact upstream prototype families before creating fixture aliases.
+-- These observations are used to design the production quality/name adapters.
+for type_name, group in pairs(data.raw) do
+    for name, prototype in pairs(group) do
+        if name:match("^supply%-depot%-machine")
+            or name:match("^supply%-depot%-chest")
+            or name:match("^request%-depot%-item")
+            or name:match("^request%-depot%-stock%-chest") then
+            local minable = prototype.minable
+            local result = minable and minable.result or "-"
+            log("TD-SOURCE prototype " .. type_name .. "/" .. name
+                .. " inventory=" .. tostring(prototype.inventory_size)
+                .. " quality_inventory=" .. tostring(prototype.quality_affects_inventory_size)
+                .. " minable=" .. tostring(result))
+        end
+    end
+end
+
+for name, quality in pairs(data.raw.quality or {}) do
+    log("TD-SOURCE quality " .. name
+        .. " level=" .. tostring(quality.level)
+        .. " inventory_multiplier=" .. tostring(quality.level))
+end
+
 -- Create only normal-quality fixture aliases. No recipes or production variants.
 local function alias(original, name)
     local found
