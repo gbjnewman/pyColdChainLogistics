@@ -368,6 +368,119 @@ script.on_load(function()
     log("TD-SEAM reload: " .. (supported and "supported" or "inactive"))
 end)
 
+-- Standalone native pull-delivery baseline. Observe actual inventories after
+-- upstream's tick handler; no calls that move, replace or refresh cargo.
+local transit_item = "pycc-test-spoilable"
+
+local function start_transit_baseline()
+    local surface = game.create_surface("pycc-transit-baseline")
+    surface.request_to_generate_chunks({48, 0}, 3)
+    surface.force_generate_chunk_requests()
+    for _, entity in pairs(surface.find_entities_filtered{area = {{-6,-7},{104,7}}}) do
+        if entity.valid then entity.destroy() end
+    end
+    local tiles = {}
+    for x = -6, 103 do
+        for y = -6, 6 do
+            tiles[#tiles+1] = {name = y >= -4 and y <= -2
+                and "transport-drone-road" or "grass-1", position = {x,y}}
+        end
+    end
+    surface.set_tiles(tiles, false, false, false, true)
+    local function build(name, position)
+        return assert(surface.create_entity{
+            name = name, position = position, direction = defines.direction.north,
+            force = "player", raise_built = true,
+        }, "Could not build transit baseline " .. name)
+    end
+    build("supply-depot-machine", {0,0})
+    local source = one(surface, {0,0}, "supply-depot-chest")
+    local request = build("request-depot-item", {96,0})
+    local parts = owned(request)
+    local destination = check_owned(parts.stock, "request-depot-stock-chest", request.position)
+    local declaration = check_owned(parts.declaration, "request-depot-declaration-chest", request.position)
+    local drones = check_owned(parts.drone, "request-depot-drone-chest", request.position)
+    -- The public API canonicalizes the ordinary supply machine to its buildable item name.
+    local network = check_depot(source, "supply-depot")
+    assert(check_depot(request, "request-depot-item") == network, "Transit depots disconnected")
+    local count = prototypes.item[transit_item].stack_size
+    local source_inventory = source.get_inventory(defines.inventory.chest)
+    assert(source_inventory.insert{name=transit_item, count=count} == count)
+    local stack = source_inventory[1]
+    local lifetime = prototypes.item[transit_item].get_spoil_ticks()
+    stack.spoil_tick = game.tick + math.floor(lifetime * 0.8)
+    local deadline = stack.spoil_tick
+    assert(deadline > game.tick and deadline < game.tick + lifetime)
+    assert(td("force_depot_update", source.unit_number), "Could not publish transit cargo")
+    assert(td("get_network_item_supply", network, transit_item) == count, "Transit cargo not published")
+
+    local sections = assert(declaration.get_logistic_sections(), "Missing declaration sections")
+    local section = sections.get_section(1) or sections.add_section()
+    section.set_slot(1, {value={type="item", name=transit_item, quality="normal", comparator="="},
+        min=count, max=count})
+    local filter = section.get_slot(1)
+    assert(filter and filter.value and filter.value.name == transit_item and filter.min == count,
+        "Native declaration did not retain request")
+    local fuel = assert(prototypes.recipe["fuel-depots"], "Missing native fuel recipe").products[1].name
+    request.set_fluid(1, {name=fuel, amount=5000, temperature=15})
+    assert(request.get_fluid(1), "Could not fill requester fuel box")
+    assert(drones.get_inventory(defines.inventory.chest).insert{name="transport-drone", count=1} == 1,
+        "Could not stock the requester drone")
+
+    storage.seam.transit = {
+        surface_index=surface.index, source_unit=source.unit_number,
+        destination_unit=destination.unit_number, request_unit=request.unit_number,
+        started=game.tick, deadline=deadline, lifetime=lifetime, count=count,
+    }
+    log("TD-TRANSIT baseline setup: count=" .. count .. " deadline=" .. deadline
+        .. " lifetime=" .. lifetime .. " tick=" .. game.tick)
+end
+
+local function observe_transit(state)
+    -- Hidden companion prototypes need not support get_entity_by_unit_number.
+    -- Resolve the same registered upstream-owned entities as the other seam tests.
+    local source = remote.call("pycc-seam-observe", "companions", state.source_unit).entity
+    local destination = remote.call("pycc-seam-observe", "companions", state.request_unit).stock
+    assert(source and source.valid and source.unit_number == state.source_unit,
+        "Transit source ownership changed")
+    assert(destination and destination.valid and destination.unit_number == state.destination_unit,
+        "Transit destination ownership changed")
+    local supply = source.get_inventory(defines.inventory.chest)
+    local stock = destination.get_inventory(defines.inventory.chest)
+    local left = supply.get_item_count(transit_item)
+    local delivered = stock.get_item_count(transit_item)
+    if not state.pickup and left == 0 then
+        assert(delivered == 0, "No observable transit interval")
+        state.pickup = game.tick
+        log("TD-TRANSIT pickup tick=" .. state.pickup)
+    end
+    if delivered > 0 then
+        assert(state.pickup and left == 0 and delivered == state.count,
+            "Baseline must deliver exactly the single cargo stack")
+        local stack = stock[1]
+        assert(stack.valid_for_read and stack.name == transit_item and stack.count == state.count)
+        local elapsed = game.tick - state.pickup
+        assert(elapsed >= 20, "Transit duration too short to distinguish spoilage semantics")
+        local shift = stack.spoil_tick - state.deadline
+        local mode = math.abs(shift) <= 2 and "normal"
+            or math.abs(shift - elapsed) <= 2 and "frozen" or "other"
+        log("TD-TRANSIT baseline delivery PASS: pickup=" .. state.pickup
+            .. " arrival=" .. game.tick .. " elapsed=" .. elapsed
+            .. " original_deadline=" .. state.deadline .. " arrival_deadline=" .. stack.spoil_tick
+            .. " deadline_shift=" .. shift .. " mode=" .. mode
+            .. " spoil_percent=" .. stack.spoil_percent)
+        assert(mode ~= "other", "Unexpected transit spoilage rate; inspect measured deadlines")
+        storage.seam.transit = nil
+        return
+    end
+    if game.tick - state.started >= 12000 then
+        local info = td("get_depot_info", state.request_unit)
+        error("Native transit baseline timed out: supply=" .. left .. " delivered=" .. delivered
+            .. " pickup=" .. tostring(state.pickup) .. " depot=" .. serpent.line(info)
+            .. " remote=" .. serpent.line(remote.interfaces.transport_drones))
+    end
+end
+
 script.on_event(defines.events.on_tick, function()
     if not supported or not storage.seam then return end
 
@@ -398,5 +511,12 @@ script.on_event(defines.events.on_tick, function()
     if preservation and game.tick >= preservation.due_tick then
         finish_refrigerated_test(preservation)
         storage.seam.preservation = nil
+        -- The existing Py fixtures retain their previous workload; this
+        -- baseline is required in the dedicated standalone drone profile.
+        if not script.active_mods["pyalternativeenergy"] then
+            start_transit_baseline()
+        end
+    elseif storage.seam.transit then
+        observe_transit(storage.seam.transit)
     end
 end)

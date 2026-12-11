@@ -30,6 +30,16 @@ with zipfile.ZipFile(archive) as z:
                  "script/depot_families/supply_depot.lua",
                  "script/depot_families/request_depot.lua"):
         assert prefix + path in z.namelist(), path
+
+    # Record only the relevant source locations; the archive is never altered.
+    import re
+    for path in sorted(z.namelist()):
+        if not path.startswith(prefix + "script/") or not path.endswith(".lua"):
+            continue
+        lines = z.read(path).decode("utf-8-sig", errors="replace").splitlines()
+        for number, line in enumerate(lines, 1):
+            if re.search(r"held_spoil_percent|function.*(?:process_pickup|hand_cargo_to|give_item|take_item)[(]", line):
+                print(f"TD-TRANSIT-SOURCE {path[len(prefix):]}:{number}: {line.strip()}")
 print(f"TD-SEAM archive PASS: {name} {version} {digest}; dependencies={info['dependencies']}")
 (directory / "config.ini").write_text(
     f"[path]\nread-data={Path.home() / 'factorio/data'}\nwrite-data={directory}\n"
@@ -71,13 +81,14 @@ for marker in "adapter PASS: supply_depot" "adapter PASS: request_depot" "reload
     grep -Fq "TD-SEAM $marker" "$dir/drone-reload.log"
 done
 
-factorio --benchmark "$dir/supported.zip" --benchmark-ticks 1000 --benchmark-runs 1 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/drone-preservation.log"
+factorio --benchmark "$dir/supported.zip" --benchmark-ticks 14000 --benchmark-runs 1 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/drone-preservation.log"
 for marker in "refrigerated depot construction, all active qualities and burst registration PASS" \
               "refrigerated cargo preservation across all active qualities and all tiers PASS" \
               "refrigerated depot removal PASS"; do
     grep -Fq "TD-SEAM $marker" "$dir/drone-preservation.log"
 done
 echo "TD-SEAM all-quality registration, lifecycle and burst preservation PASS"
+grep -Fq "TD-TRANSIT baseline delivery PASS:" "$dir/drone-preservation.log"
 
 # Real published prior version, not a fabricated version of the research ZIP.
 # Use a separate installation so the positive test and its populated save
