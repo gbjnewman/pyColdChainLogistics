@@ -67,7 +67,9 @@ Times are game seconds, assuming full power when cooling. Native heating require
 
 Existing legacy equipment and earned recipe access are retained. Legacy rates, inventories, quality, requests, blueprints and warehouse charge are preserved; no equipment is automatically converted or new research granted. Retired research is hidden from new progression.
 
-Automated upgrade and reload tests cover versions 1.0.2, 1.1.0 and 1.2.0. Older migration mappings, including Cold Chain Rework, are present but have not all been directly tested. Back up saves before upgrading or switching related mods.
+Release-source upgrade and reload tests target the Factorio 2.1 releases 1.0.1, 1.0.2, 1.1.0 and 1.2.0. Separate synthetic historical saves exercise the original preservation-inserter rename, pre-0.3 Space Age recipe access and the Cold Chain Rework prototype mappings. These synthetic tests do not establish full compatibility with the old releases or their original mod packs.
+
+The published 0.4.0 Py Cold Chain Logistics release and Cold Chain Rework 1.0.x target Factorio 2.0. Their complete saves, including a game-engine upgrade from 2.0 to 2.1, are outside the release-source verification boundary. Historical migrations remain installed; no older save is deliberately blocked. Back up saves before upgrading or switching related mods. See [historical upgrade coverage](docs/historical-upgrade-coverage.md) for tested sources and limitations.
 
 ### Preservation limitations
 

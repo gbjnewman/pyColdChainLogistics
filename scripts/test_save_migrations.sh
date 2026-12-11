@@ -104,7 +104,7 @@ save_on_server() {
     grep -E "RELEASE-(SEED|UPGRADE)" "$logfile"
 }
 
-for entry in "1.0.2 019b38553759d02c373eb653189fd6bdc2e2ff55" "1.1.0 a68e9c1f4c05dade9f70f8312c2198096bb6c5ad" "1.2.0 361c87adbabede45fe4a465480f21ed8a8ee162f"; do
+for entry in "1.0.1 1aa55da2e2aebf8196df66d77791e7a38e94334a" "1.0.2 019b38553759d02c373eb653189fd6bdc2e2ff55" "1.1.0 a68e9c1f4c05dade9f70f8312c2198096bb6c5ad" "1.2.0 361c87adbabede45fe4a465480f21ed8a8ee162f"; do
     read -r version previous <<< "$entry"
     history="$scratch/previous-$version"
     git fetch --no-tags --depth=1 origin "$previous"
