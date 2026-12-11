@@ -188,7 +188,11 @@ script.on_event(defines.events.on_tick,function(e)
     -- Factorio applies merges at the end of a tick. Verify the resulting
     -- force only after the source has actually been destroyed.
     if e.tick == 1 then
-        game.merge_forces(game.forces["aai-equipment-first"], game.forces["aai-thermal-first"])
+        local destination = game.forces["aai-thermal-first"]
+        -- Deliberately stale conditional recipe access tests the merge
+        -- resynchronisation rather than merely the engine's research policy.
+        destination.recipes["aai-fast-cold-chain-mk1-loader"].enabled = true
+        game.merge_forces(game.forces["aai-equipment-first"], destination)
     elseif e.tick == 3 then
         assert(not game.forces["aai-equipment-first"], "Source force was not merged")
         local destination = assert(game.forces["aai-thermal-first"])
