@@ -30,6 +30,47 @@ with zipfile.ZipFile(archive) as z:
                  "script/depot_families/supply_depot.lua",
                  "script/depot_families/request_depot.lua"):
         assert prefix + path in z.namelist(), path
+
+    # Source reconnaissance for the transit baseline. This is read-only;
+    # the upstream archive remains unchanged and is not bundled or uploaded.
+    import re
+    files = {path[len(prefix):]: z.read(path).decode("utf-8-sig", errors="replace").splitlines()
+             for path in sorted(z.namelist())
+             if path.startswith(prefix) and path.endswith((".lua", ".md"))}
+    def excerpts(label, candidates, pattern, context=6, limit=350):
+        print(f"TD-TRANSIT-SOURCE BEGIN {label}")
+        emitted = 0
+        for path, lines in candidates:
+            hits = [i for i, line in enumerate(lines) if re.search(pattern, line, re.I)]
+            if not hits:
+                continue
+            print(f"TD-TRANSIT-SOURCE FILE {path} matches={len(hits)}")
+            selected = sorted({j for i in hits
+                               for j in range(max(0, i-context), min(len(lines), i+context+1))})
+            for j in selected:
+                if emitted >= limit:
+                    print(f"TD-TRANSIT-SOURCE LIMIT {label}")
+                    return
+                print(f"TD-TRANSIT-SOURCE {path}:{j+1}: {lines[j]}")
+                emitted += 1
+        print(f"TD-TRANSIT-SOURCE END {label} lines={emitted}")
+
+    runtime = [(p, lines) for p, lines in files.items()
+               if p.startswith("script/") and p.endswith(".lua")]
+    for p, lines in runtime:
+        if any(re.search(r"spoil|function.*(?:collect|deliver|pickup|pick_up)", line, re.I)
+               for line in lines):
+            print(f"TD-TRANSIT-SOURCE CANDIDATE {p}")
+    excerpts("spoilage", runtime, r"spoil", context=10, limit=450)
+    excerpts("pickup-delivery", [(p, lines) for p, lines in runtime
+             if re.search(r"drone|supply_depot|request_depot", p)],
+             r"function[^\n]*(?:collect|deliver|pickup|pick_up|remove_item|insert_item|add_item|take_item|return_item|cargo)", context=5, limit=350)
+    excerpts("remote", [(p, lines) for p, lines in files.items()
+             if re.search(r"remote|api|interface", p, re.I)],
+             r"set_request|set_recipe|set_fuel|dispatch|drone_count|fuel_depot|remote.add_interface", context=4, limit=220)
+    excerpts("native-scenario", [(p, lines) for p, lines in files.items()
+             if re.search(r"tip|simulation|scenario|demo|example|test", p, re.I)],
+             r"request-depot-item|fuel-depot|transport-drone-road|set_recipe|transport-drone[\x22\x27]|fluidbox", context=4, limit=300)
 print(f"TD-SEAM archive PASS: {name} {version} {digest}; dependencies={info['dependencies']}")
 (directory / "config.ini").write_text(
     f"[path]\nread-data={Path.home() / 'factorio/data'}\nwrite-data={directory}\n"
