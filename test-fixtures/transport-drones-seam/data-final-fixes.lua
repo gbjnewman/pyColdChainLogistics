@@ -46,7 +46,7 @@ end
 for name, quality in pairs(data.raw.quality or {}) do
     log("TD-SOURCE quality " .. name
         .. " level=" .. tostring(quality.level)
-        .. " inventory_multiplier=" .. tostring(quality.level))
+        )
 end
 
 -- Create only normal-quality fixture aliases. No recipes or production variants.
