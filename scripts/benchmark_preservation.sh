@@ -96,12 +96,14 @@ for other in tiers[1:]:
         assert other[key] == tiers[0][key], (key, tiers)
 print("BENCH COMPARISON PASS")
 print("Mixed-tier comparison (same size and speed, full visits; times are measurements, not gates)")
-print("Layout/speed   Slots  Queue  Work/tick  Peak work  Max gap  Late  Heap peak  Peak RSS MiB  Scheduler ms/tick  Thermal ms/tick  Probe ms/tick")
+print("Layout/speed   Slots  Queue  Work/tick  Peak work  Max gap  Late  Heap peak  Peak RSS MiB  Scheduler ms/tick  Thermal ms/tick  Probe ms/tick  Instrumented UPS")
 def timings(name):
     report = (directory / f"benchmark-new-{name}.txt").read_text()
-    values = dict(re.findall(r"(Scheduler|Power pass|Probe pass) total \(2400 ticks\): Duration: ([\d.]+)ms", report))
-    assert set(values) == {"Scheduler", "Power pass", "Probe pass"}, (name, report)
-    return [float(values[k]) / 2400 for k in ("Scheduler", "Power pass", "Probe pass")]
+    values = dict(re.findall(r"(Scheduler total|Power pass total|Probe pass total|Instrumented elapsed) \(2400 ticks\): Duration: ([\d.]+)ms", report))
+    assert set(values) == {"Scheduler total", "Power pass total", "Probe pass total", "Instrumented elapsed"}, (name, report)
+    elapsed_ms = float(values["Instrumented elapsed"])
+    assert elapsed_ms > 0, (name, report)
+    return [float(values[k]) / 2400 for k in ("Scheduler total", "Power pass total", "Probe pass total")], 2400000 / elapsed_ms
 
 for speed in (1, 2, 4, 8):
     names = [f"{layout}-{speed}x" for layout in ("uniform", "mixed")]
@@ -115,11 +117,11 @@ for speed in (1, 2, 4, 8):
         memory = (directory / f"benchmark-new-{name}-memory.txt").read_text().strip()
         match = re.fullmatch(r"peak_rss_kib=(\d+)", memory)
         assert match and int(match[1]) > 0, (name, memory)
-        schedule, thermal, probe = timings(name)
+        (schedule, thermal, probe), ups = timings(name)
         print(f"{name:12s} {int(row['slots']):5d} {int(row['queue']):6d}"
               f" {row['work_per_tick']:10.3f} {row['max_work']:10.0f} {row['max_gap']:8.0f}"
               f" {row['max_lateness']:5.0f} {row['heap_peak']:10.0f} {int(match[1])/1024:13.1f}"
-              f" {schedule:18.5f} {thermal:16.5f} {probe:14.5f}")
+              f" {schedule:18.5f} {thermal:16.5f} {probe:14.5f} {ups:16.1f}")
 print("MIXED TIER BENCHMARK PASS")
 PY
 
