@@ -15,6 +15,38 @@ local function research(force, ordinary)
     assert(force.recipes[ordinary].enabled, "no ordinary recipe research")
 end
 
+-- Discover every generated loader family from the actual force recipes,
+-- independently of the production thermal equipment list.
+local function loader_families(force)
+    local families = {}
+    for name in pairs(force.recipes) do
+        -- Strip the tier suffix, including its leading hyphen. The basic
+        -- aai-loader has no speed component between aai and that suffix.
+        local ordinary, matched = name:gsub("%-cold%-chain%-mk1%-loader$", "-loader")
+        if matched == 1 and name:match("^aai%-") then
+            families[#families+1] = ordinary
+        end
+    end
+    assert(#families >= 3, "Missing generated loader families")
+    table.sort(families)
+    return families
+end
+
+local function check_loader_matrix(force, families)
+    local ready = true
+    for tier = 1, 3 do
+        local tech = assert(force.technologies["cold-chain-refrigeration-mk"..tier])
+        local unit = assert(force.recipes["cold-chain-cooling-unit-mk"..tier])
+        ready = ready and tech.researched and unit.enabled
+        for _, ordinary in ipairs(families) do
+            local name = ordinary:gsub("%-loader$", "-cold-chain-mk"..tier.."-loader")
+            local variant = assert(force.recipes[name], name)
+            assert(variant.enabled == (ready and force.recipes[ordinary].enabled),
+                force.name .. ": incorrect loader access " .. name)
+        end
+    end
+end
+
 local function check_research()
     local a = game.create_force("aai-equipment-first")
     local b = game.create_force("aai-thermal-first")
@@ -39,6 +71,37 @@ local function check_research()
     a.reset_technology_effects()
     assert(a.recipes["aai-fast-cold-chain-mk3-loader"].enabled)
     log("AAI-TEST PASS: research orders, cumulative tiers, and reset")
+
+    local families = loader_families(a)
+    -- Thermal-first for every available speed, including Py-specific speeds.
+    for _, name in ipairs(families) do
+        if not a.recipes[name].enabled then research(a, name) end
+        assert(a.recipes[name].enabled, name)
+        check_loader_matrix(a, families)
+    end
+    -- Equipment-first for every speed; force reset must clear thermal access.
+    b.reset()
+    check_loader_matrix(b, families)
+    for _, name in ipairs(families) do
+        if not b.recipes[name].enabled then research(b, name) end
+        assert(b.recipes[name].enabled, name)
+        check_loader_matrix(b, families)
+    end
+    for tier = 1, 3 do
+        unlock(b, tier)
+        check_loader_matrix(b, families)
+    end
+    -- Revoking a lower tier must close every dependent recipe even when
+    -- higher research remains earned. Reapplying effects must restore it.
+    a.technologies["cold-chain-refrigeration-mk1"].researched = false
+    check_loader_matrix(a, families)
+    unlock(a, 1)
+    a.reset_technology_effects()
+    check_loader_matrix(a, families)
+    b.reset()
+    check_loader_matrix(b, families)
+    storage.research_families = families
+    log("AAI-TEST PASS: all loader research families and force reset")
 end
 
 local function pipes(test)
@@ -124,6 +187,29 @@ end)
 
 script.on_event(defines.events.on_tick,function(e)
     if mode == "graphics-only" then return end
+    -- Factorio applies merges at the end of a tick. Verify the resulting
+    -- force only after the source has actually been destroyed.
+    if e.tick == 1 then
+        local destination = game.forces["aai-thermal-first"]
+        -- Deliberately stale conditional recipe access tests the merge
+        -- resynchronisation rather than merely the engine's research policy.
+        destination.recipes["aai-fast-cold-chain-mk1-loader"].enabled = true
+        game.merge_forces(game.forces["aai-equipment-first"], destination)
+    elseif e.tick == 3 then
+        assert(not game.forces["aai-equipment-first"], "Source force was not merged")
+        local destination = assert(game.forces["aai-thermal-first"])
+        check_loader_matrix(destination, storage.research_families)
+        for tier = 1, 3 do
+            assert(not destination.technologies["cold-chain-refrigeration-mk"..tier].researched,
+                "Source thermal research leaked into destination")
+        end
+        local fresh = game.create_force("aai-equipment-first")
+        check_loader_matrix(fresh, storage.research_families)
+        game.merge_forces(fresh, game.forces.neutral)
+        game.merge_forces(destination, game.forces.neutral)
+        storage.research_families = nil
+        log("AAI-TEST PASS: deferred force merge and recreation")
+    end
     if e.tick==60 or e.tick==180 or e.tick==780 then report(e.tick) end
     extended.tick(e.tick)
 end)

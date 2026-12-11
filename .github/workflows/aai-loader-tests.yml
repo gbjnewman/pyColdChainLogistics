@@ -146,9 +146,10 @@ jobs:
             grep -Fq 'AAI-TEST PASS: graphics-only mode' "$RUNNER_TEMP/aai-create.log"
           else
             grep -Fq 'AAI-TEST PASS: research orders' "$RUNNER_TEMP/aai-create.log"
+            grep -Fq 'AAI-TEST PASS: all loader research families and force reset' "$RUNNER_TEMP/aai-create.log"
             "$factorio" --mod-directory "$mods" --test-save "$RUNNER_TEMP/loader-test.zip" --test-arg aai-fixture --test-ticks 121000 > "$RUNNER_TEMP/aai-runtime.log" 2>&1 || { tail -100 "$RUNNER_TEMP/aai-runtime.log"; exit 1; }
             grep 'AAI-TEST ' "$RUNNER_TEMP/aai-runtime.log"
-            for marker in "script-build snap parity" "input/output and stopped-wagon connections" "paired filtered transfer" "complete train loading" "throughput" "train unloading"; do
+            for marker in "deferred force merge and recreation" "script-build snap parity" "input/output and stopped-wagon connections" "paired filtered transfer" "complete train loading" "throughput" "train unloading"; do
               grep -Fq "AAI-TEST PASS: $marker" "$RUNNER_TEMP/aai-runtime.log"
             done
             if [ "$AAI_MODE" = lubricated ]; then
