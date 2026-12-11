@@ -98,8 +98,6 @@ for _, family in ipairs(families) do
         assert(data.raw.item[previous_item], "Missing upgrade input item " .. previous_item)
         assert(data.raw.item[thermal.unit_name(tier)], "Missing cooling unit " .. thermal.unit_name(tier))
 
-        local item = table.deepcopy(source_item)
-        item.name = item_name
         item.place_result = entity_name
         item.icon = nil
         item.icons = graphics.icons(source_item, tier)
