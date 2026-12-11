@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# First-stage native seam probe, not a depot lifecycle or preservation test.
+set -euo pipefail
+root="$(git rev-parse --show-toplevel)"
+cd "$root"
+dir="$root/factorio-test-transport-drones-data-dir"
+factorio-test mods install --frozen-lockfile --config test-configs/transport-drones/factorio-test.json
+mkdir -p "$dir/mods"
+ln -sfn "$root" "$dir/mods/pyColdChainLogistics"
+ln -sfn "$root/test-fixtures/transport-drones-seam" "$dir/mods/py-cold-chain-drone-seam-test"
+rm -f "$dir/mods/mod-settings.dat" "$dir/absent.zip" "$dir/supported.zip"
+python - "$dir" <<'PY'
+import hashlib
+import json
+import sys
+import zipfile
+from pathlib import Path
+
+directory = Path(sys.argv[1])
+name = "Transport_Drones_Continued_Fixed"
+version = "2.1.14"
+archive = directory / "mods" / f"{name}_{version}.zip"
+digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+assert digest == "6b5dd5771e6228b4c793d2d70b80a86b753443623490dc949e9d09255c9a4ebd", digest
+with zipfile.ZipFile(archive) as z:
+    prefix = f"{name}_{version}/"
+    info = json.loads(z.read(prefix + "info.json"))
+    assert info["name"] == name and info["version"] == version
+    for path in ("shared.lua", "script/depot_lifecycle/family_registry.lua",
+                 "script/depot_families/supply_depot.lua",
+                 "script/depot_families/request_depot.lua"):
+        assert prefix + path in z.namelist(), path
+print(f"TD-SEAM archive PASS: {name} {version} {digest}; dependencies={info['dependencies']}")
+(directory / "config.ini").write_text(
+    f"[path]\nread-data={Path.home() / 'factorio/data'}\nwrite-data={directory}\n"
+)
+mods = [{"name": n, "enabled": True} for n in
+        ("base", "pyColdChainLogistics", "py-cold-chain-drone-seam-test")]
+mods += [{"name": n, "enabled": False} for n in
+         (name, "space-age", "quality", "elevated-rails", "recycler", "factorio-test")]
+(directory / "mods" / "mod-list.json").write_text(json.dumps({"mods": mods}))
+PY
+
+factorio --create "$dir/absent.zip" --map-gen-seed 12345 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/drone-absent.log"
+grep -Fq "TD-SEAM init PASS: inactive" "$dir/drone-absent.log"
+if grep -Fq "TD-SEAM adapter PASS:" "$dir/drone-absent.log"; then
+    echo "Adapter unexpectedly loaded without Transport Drones" >&2
+    exit 1
+fi
+
+python - "$dir/mods/mod-list.json" <<'PY'
+import json
+import sys
+from pathlib import Path
+path = Path(sys.argv[1])
+data = json.loads(path.read_text())
+for mod in data["mods"]:
+    if mod["name"] == "Transport_Drones_Continued_Fixed":
+        mod.update(enabled=True, version="2.1.14")
+path.write_text(json.dumps(data))
+PY
+rm -f "$dir/mods/mod-settings.dat"
+factorio --create "$dir/supported.zip" --map-gen-seed 12345 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/drone-create.log"
+for marker in "prototype PASS: pycc-seam-supply-machine" "prototype PASS: pycc-seam-request" \
+              "adapter PASS: supply_depot" "adapter PASS: request_depot" "init PASS: supported"; do
+    grep -Fq "TD-SEAM $marker" "$dir/drone-create.log"
+done
+
+factorio --benchmark "$dir/supported.zip" --benchmark-ticks 2 --benchmark-runs 1 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/drone-reload.log"
+for marker in "adapter PASS: supply_depot" "adapter PASS: request_depot" "reload: supported"; do
+    grep -Fq "TD-SEAM $marker" "$dir/drone-reload.log"
+done
+echo "TD-SEAM preliminary registration/load PASS (no placed depots tested)"

@@ -64,6 +64,12 @@ jobs:
       - name: Add Factorio to PATH
         run: echo "$HOME/factorio/bin/x64" >> "$GITHUB_PATH"
 
+      - name: Probe Transport Drones integration seam
+        env:
+          FACTORIO_USERNAME: ${{ secrets.FACTORIO_USERNAME }}
+          FACTORIO_TOKEN: ${{ secrets.FACTORIO_TOKEN }}
+        run: bash scripts/probe_transport_drones.sh
+
       - name: Cache Factorio mods
         uses: actions/cache@v6
         with:

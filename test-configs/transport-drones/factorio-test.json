@@ -1,0 +1,10 @@
+{
+  "modPath": "../..",
+  "dataDirectory": "../../factorio-test-transport-drones-data-dir",
+  "mods": [
+    "Transport_Drones_Continued_Fixed",
+    "!space-age"
+  ],
+  "gameSpeed": 1,
+  "outputTimeout": 120
+}
