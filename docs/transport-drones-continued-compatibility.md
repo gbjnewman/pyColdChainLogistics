@@ -220,8 +220,6 @@ The original feasibility probe did not cover production prototypes or preservati
 
 **Gate result:** the production tracking and bounded discovery path is implemented. PR #88 replaced repeated whole-backlog enumeration/sorting with an O(1) FIFO queue, capped at 50 discoveries per tick. The 55-depot burst test exercises the bounded discovery path. A dedicated post-save/reload test with refrigerated depots and nonempty cargo remains open.
 
-
-
 ### Block 4A — Implement refrigerated transit (approved; not started)
 
 Implement this against the checksum-verified Transport Drones (Continuous) 2.1.14 source snapshot. Do not request upstream changes.
