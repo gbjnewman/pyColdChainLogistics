@@ -4,11 +4,13 @@ local machine_name, chest_name = "pycc-seam-supply-machine", "pycc-seam-supply-c
 local request_name, stock_name = "pycc-seam-request", "pycc-seam-request-stock"
 local active_qualities = {}
 for _, quality in ipairs(transport_drones.qualities) do
-    if quality.level == 0 or script.active_mods["quality"] then
+    local supply_source = transport_drones.source_supply_chest_name(quality.level)
+    local request_source = transport_drones.source_request_stock_name(quality.level)
+    if prototypes.entity[supply_source] and prototypes.entity[request_source] then
         active_qualities[#active_qualities + 1] = quality
     end
 end
-assert(active_qualities[1] and active_qualities[1].level == 0,
+assert(not supported or (active_qualities[1] and active_qualities[1].level == 0),
     "Transport Drones normal-quality cargo prototypes are unavailable")
 local function td(method, ...)
     return remote.call("transport_drones", method, ...)
