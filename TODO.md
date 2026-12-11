@@ -15,7 +15,6 @@ Production integration for exactly version 2.1.14 is implemented (PR #87); the d
 - [ ] Test save/load with refrigerated supply and request depots containing cargo, verifying companion ownership and scheduler rediscovery after reload.
 - [ ] Complete a dedicated performance comparison of ordinary and refrigerated Mk1–Mk3 depots at representative and stress workloads. Record discovery backlog, tracked slots, scheduler work, refresh intervals and profiler/memory results.
 - [ ] Review and approve the cooling-unit cost and progression. Eight cooling units per depot is the current proposal, not an approved balance decision.
-- [ ] Complete player-facing and maintainer documentation and prepare the release candidate. Confirm supported-version behaviour, storage-only refrigeration and package contents.
 
 ## 5. Release preparation
 
