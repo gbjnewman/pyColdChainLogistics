@@ -2,10 +2,6 @@
 
 Outstanding work only. Completed work is recorded in Git history and the changelog. Follow [AGENTS.md](AGENTS.md) for standing engineering rules.
 
-## 1. Compatibility and migrations
-
-- [ ] Reconcile advertised configurations and any remaining progression/force-state coverage gaps. Existing base, Space Age, standalone PyIndustry, Full Py, PyHardMode and six AAI profiles already cover final prototypes and research gating; reuse that evidence. Check only unsupported or uncovered combinations, both unlock orders, late recipe unlocks, technology/recipe resets, force lifecycle and absence/graphics-only behaviour where not already covered. Keep AAI 0.3.0 minimum and pinned package aligned.
-
 ## 2. Gameplay decisions
 
 - [ ] Decide how refrigeration should affect hot materials (including red-hot coke cooling into coke), time crystals, erbium oxide and acetaldehyde becoming a barrel. Classify transformations as slowed, stopped, ignored or otherwise handled; do not broaden eligibility before agreeing on semantics.

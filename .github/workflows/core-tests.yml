@@ -249,6 +249,7 @@ jobs:
           python scripts/check_py_research.py "$dir/script-output/data-raw-dump.json" | tee "$dir/progression-report.txt"
           python scripts/check_refrigeration_prototypes.py "$dir/script-output/data-raw-dump.json" --full-py | tee -a "$dir/progression-report.txt"
           python scripts/audit_py_heat.py "$dir/script-output/data-raw-dump.json" | tee -a "$dir/progression-report.txt"
+          python scripts/audit_py_spoilage.py "$dir/script-output/data-raw-dump.json" "$dir/spoilage-audit.json" --profile "$PY_CONFIG" | tee "$dir/spoilage-report.txt"
       - name: Test new game creation
         env:
           PY_CONFIG: ${{ matrix.config }}
@@ -285,5 +286,7 @@ jobs:
             factorio-test-${{ matrix.config }}-data-dir/*.log
             factorio-test-${{ matrix.config }}-data-dir/progression-report.txt
             factorio-test-${{ matrix.config }}-data-dir/decay-report.txt
+            factorio-test-${{ matrix.config }}-data-dir/spoilage-audit.json
+            factorio-test-${{ matrix.config }}-data-dir/spoilage-report.txt
           overwrite: true
           if-no-files-found: warn
