@@ -9,6 +9,7 @@ SUITES = (
     ("Space Age", "factorio-test-data-dir"),
     ("Base game", "factorio-test-no-space-age-data-dir"),
     ("Standalone PyIndustry", "factorio-test-pyindustry-data-dir"),
+    ("Transport Drones", "factorio-test-transport-drones-data-dir"),
 )
 
 
