@@ -586,4 +586,182 @@ return function()
             end)
         end)
     end)
+
+    -- Prepared terrain keeps the native transport experiment independent of
+    -- map obstacles. Fixtures still use the ordinary build and removal paths.
+    local function route_area(x, y, half_width, height)
+        local surface = game.surfaces.nauvis
+        local area = {{x - half_width, y - 4}, {x + half_width, y + height}}
+        surface.request_to_generate_chunks({x = x, y = y + height / 2},
+            math.ceil(math.max(half_width, height) / 32) + 2)
+        surface.force_generate_chunk_requests()
+        for _, entity in ipairs(surface.find_entities_filtered {
+            area = area, type = {"tree", "simple-entity", "cliff"},
+        }) do entity.destroy() end
+        local tiles = {}
+        for tx = x - half_width, x + half_width do
+            for ty = y - 4, y + height do
+                tiles[#tiles + 1] = {name = "grass-1", position = {x = tx, y = ty}}
+            end
+        end
+        surface.set_tiles(tiles, true)
+        return surface
+    end
+
+    local function route_entity(surface, name, x, y, direction)
+        return register_fixture(assert(surface.create_entity {
+            name = name, position = {x = x, y = y},
+            direction = direction, force = game.forces.player, raise_built = true,
+        }, "Could not create route entity " .. name))
+    end
+
+    local function observe_route_stack(rig)
+        local stack = rig.inventory[1]
+        if not stack.valid_for_read then return end
+        assert(stack.name == SPOILABLE_ITEM and stack.count == 1,
+            "Route did not retain the test item")
+        if rig.entry and rig.entry.slot_state[1] and not rig.first_seen then
+            rig.first_seen = rig.entry.last
+        end
+    end
+
+    local function verify_route_dwell(rig, tick, label)
+        local stack = rig.inventory[1]
+        assert(stack.valid_for_read and stack.name == SPOILABLE_ITEM and stack.count == 1,
+            label .. " lost its cargo")
+        local recovered = stack.spoil_tick - rig.deadline
+        local expected = 0
+        if rig.entry then
+            assert(rig.first_seen and rig.entry.last > rig.first_seen,
+                label .. " did not receive repeated observations")
+            expected = rig.entry.last - rig.first_seen
+                - (math.floor(rig.entry.last / rig.rate) - math.floor(rig.first_seen / rig.rate))
+            assert(expected > 0, label .. " did not demonstrate preservation")
+        end
+        assert(recovered == expected, label .. " recovered " .. recovered
+            .. " ticks, expected " .. expected .. " from observed dwell")
+        log(("%s rate=%d elapsed=%d recovered=%d remaining=%d first_observation=%d last_observation=%d")
+            :format(label, rig.rate, tick - rig.start, recovered, stack.spoil_tick - tick,
+                rig.first_seen or 0, rig.entry and rig.entry.last or 0))
+    end
+
+    test("Native belt transit and refrigerated destination dwell", function()
+        local x, y = 2001, 201
+        local surface = route_area(x + 16, y, 28, 82)
+        local rigs = {}
+        local east = defines.direction.east
+        local belt_length, dwell = 32, 600
+        for tier = 0, 3 do
+            local row = y + tier * 20
+            local first
+            for offset = 0, belt_length - 1 do
+                local belt = route_entity(surface, "transport-belt", x + offset + 0.5, row + 0.5, east)
+                if offset == 0 then first = belt end
+            end
+            local arm = route_entity(surface, "fast-inserter", x + belt_length + 0.5, row + 0.5, east)
+            -- Resolve native inserter geometry rather than assuming its
+            -- prototype direction convention matches belt direction.
+            if arm.pickup_position.x > arm.position.x then arm.direction = defines.direction.west end
+            local name = tier == 0 and "steel-chest" or "refrigerated-steel-chest-mk" .. tier
+            local chest = route_entity(surface, name, arm.drop_position.x, arm.drop_position.y, east)
+            arm.drop_target = chest
+            assert(arm.drop_target == chest and arm.pickup_position.x < arm.position.x,
+                "Belt unloading inserter does not face the destination")
+            local pole = route_entity(surface, "substation", arm.position.x, row + 5, east)
+            local source = route_entity(surface, "electric-energy-interface", arm.position.x, row + 8, east)
+            source.power_production = 100000000 / 60
+            source.power_usage = 0
+            source.energy = source.electric_buffer_size
+            assert(pole.electric_network_id == source.electric_network_id
+                and pole.electric_network_id == arm.electric_network_id,
+                "Belt unloader is not on the source network")
+            local line = first.get_transport_line(1)
+            assert(line.insert_at_back {name = SPOILABLE_ITEM, count = 1},
+                "Could not seed the moving belt")
+            assert(#line == 1 and line[1].valid_for_read, "Belt seed is missing")
+            line[1].spoil_tick = game.tick + 10000
+            local entry = scheduler.entry_for(chest.unit_number)
+            assert((tier == 0 and not entry) or (tier > 0 and entry),
+                "Unexpected destination scheduler registration")
+            rigs[#rigs + 1] = {inventory = chest.get_inventory(defines.inventory.chest),
+                entry = entry, rate = ({1, 5, 10, 20})[tier + 1],
+                start = game.tick, deadline = line[1].spoil_tick}
+        end
+        local function step()
+            local tick = game.tick
+            local complete = true
+            for _, rig in ipairs(rigs) do
+                if not rig.arrival and rig.inventory[1].valid_for_read then
+                    rig.arrival = tick
+                    assert(rig.inventory[1].spoil_tick == rig.deadline,
+                        "Uncooled belt transit gained or lost spoil deadline")
+                    assert(tick - rig.start > 60, "Item bypassed the belt route")
+                    log(("BELT-ROUTE rate=%d tiles=%d transit=%d remaining=%d")
+                        :format(rig.rate, belt_length, tick - rig.start, rig.deadline - tick))
+                end
+                observe_route_stack(rig)
+                if not rig.arrival or tick - rig.arrival < dwell then complete = false end
+            end
+            if complete then
+                for _, rig in ipairs(rigs) do
+                    verify_route_dwell(rig, tick, "BELT-DWELL")
+                end
+            else
+                assert(tick - rigs[1].start < 4000, "Belt route failed to deliver or dwell")
+                after_ticks(1, step)
+            end
+        end
+        after_ticks(1, step)
+    end)
+
+    test("Moving cargo wagons preserve during rail transit", function()
+        local x, y = 2001, 321
+        local surface = route_area(x, y, 160, 58)
+        local east = defines.direction.east
+        local duration, speed = 600, 0.2
+        local rigs = {}
+        for tier = 0, 3 do
+            local row = y + tier * 16
+            for rail_x = x - 150, x + 150, 2 do
+                route_entity(surface, "straight-rail", rail_x, row, east)
+            end
+            local name = tier == 0 and "cargo-wagon" or "refrigerated-cargo-wagon-mk" .. tier
+            local wagon = route_entity(surface, name, x, row, east)
+            local loco = route_entity(surface, "locomotive", x + 6, row, east)
+            local train = assert(wagon.train, "Wagon has no train")
+            assert(train.id == loco.train.id and #train.carriages == 2, "Route train did not couple")
+            train.manual_mode = true
+            local inventory = wagon.get_inventory(defines.inventory.cargo_wagon)
+            local stack = add_spoilable_at(inventory, 1)
+            local entry = scheduler.entry_for(wagon.unit_number)
+            assert((tier == 0 and not entry) or (tier > 0 and entry),
+                "Unexpected wagon scheduler registration")
+            rigs[#rigs + 1] = {wagon = wagon, train = train, origin = wagon.position.x,
+                inventory = inventory, entry = entry, rate = ({1, 5, 10, 20})[tier + 1],
+                start = game.tick, deadline = stack.spoil_tick}
+            -- Controlled speed on real rolling stock, not a simulated cargo
+            -- timer. The straight track has clearance in both directions.
+            train.speed = speed
+        end
+        local function step()
+            local tick = game.tick
+            local elapsed = tick - rigs[1].start
+            for _, rig in ipairs(rigs) do
+                observe_route_stack(rig)
+                if elapsed < duration then
+                    rig.train.speed = speed
+                else
+                    rig.train.speed = 0
+                    local distance = math.abs(rig.wagon.position.x - rig.origin)
+                    assert(distance >= 100 and distance <= 130,
+                        "Train did not complete the controlled moving route: " .. distance)
+                    verify_route_dwell(rig, tick, "RAIL-DWELL")
+                    log(("RAIL-ROUTE rate=%d tiles=%.3f transit=%d")
+                        :format(rig.rate, distance, elapsed))
+                end
+            end
+            if elapsed < duration then after_ticks(1, step) end
+        end
+        after_ticks(1, step)
+    end)
 end
