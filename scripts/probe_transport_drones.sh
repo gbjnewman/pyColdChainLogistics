@@ -72,7 +72,14 @@ factorio --benchmark "$dir/supported.zip" --benchmark-ticks 2 --benchmark-runs 1
 for marker in "adapter PASS: supply_depot" "adapter PASS: request_depot" "reload: supported" "populated reload and update PASS" "removal PASS"; do
     grep -Fq "TD-SEAM $marker" "$dir/drone-reload.log"
 done
-echo "TD-SEAM normal-quality registration and lifecycle PASS"
+
+factorio --benchmark "$dir/supported.zip" --benchmark-ticks 1000 --benchmark-runs 1 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/drone-preservation.log"
+for marker in "refrigerated depot construction and registration PASS" \
+              "refrigerated cargo preservation and tier rates PASS" \
+              "refrigerated depot removal PASS"; do
+    grep -Fq "TD-SEAM $marker" "$dir/drone-preservation.log"
+done
+echo "TD-SEAM normal-quality registration, lifecycle and preservation PASS"
 
 # Real published prior version, not a fabricated version of the research ZIP.
 # Use a separate installation so the positive test and its populated save
