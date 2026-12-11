@@ -46,15 +46,17 @@ describe("Compatibility", function()
                 local request = transport_drones.request[tier]
                 assert(prototypes.item[supply.item]
                     and prototypes.entity[supply.machine]
-                    and prototypes.recipe[supply.item],
-                    "Refrigerated supply depot Mk" .. tier .. " is incomplete")
-                assert(prototypes.item[supply.item].place_result == supply.machine,
+                    and prototypes.recipe[supply.item]
+                    and prototypes.recipe["request-" .. supply.item],
+                    "Refrigerated supply depot Mk" .. tier .. " is incomplete or not requestable")
+                assert(prototypes.item[supply.item].place_result.name == supply.machine,
                     "Refrigerated supply item has the wrong place result")
                 assert(prototypes.item[request.item]
                     and prototypes.entity[request.entity]
-                    and prototypes.recipe[request.item],
-                    "Refrigerated request depot Mk" .. tier .. " is incomplete")
-                assert(prototypes.item[request.item].place_result == request.entity,
+                    and prototypes.recipe[request.item]
+                    and prototypes.recipe["request-" .. request.item],
+                    "Refrigerated request depot Mk" .. tier .. " is incomplete or not requestable")
+                assert(prototypes.item[request.item].place_result.name == request.entity,
                     "Refrigerated request item has the wrong place result")
 
                 for _, quality in ipairs(transport_drones.qualities) do
@@ -67,11 +69,11 @@ describe("Compatibility", function()
                     local refrigerated_request = assert(prototypes.entity[
                         request.stock[quality.level]])
 
-                    assert(refrigerated_supply.get_inventory_size(defines.inventory.chest)
-                        == source_supply.get_inventory_size(defines.inventory.chest),
+                    assert(refrigerated_supply.get_inventory_size(defines.inventory.chest, quality.name)
+                        == source_supply.get_inventory_size(defines.inventory.chest, quality.name),
                         "Refrigerated supply chest changed " .. quality.name .. " capacity")
-                    assert(refrigerated_request.get_inventory_size(defines.inventory.chest)
-                        == source_request.get_inventory_size(defines.inventory.chest),
+                    assert(refrigerated_request.get_inventory_size(defines.inventory.chest, quality.name)
+                        == source_request.get_inventory_size(defines.inventory.chest, quality.name),
                         "Refrigerated request chest changed " .. quality.name .. " capacity")
                 end
             end
