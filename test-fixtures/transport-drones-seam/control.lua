@@ -2,6 +2,14 @@ local supported = script.active_mods["Transport_Drones_Continued_Fixed"] == "2.1
 local transport_drones = require("__pyColdChainLogistics__/shared/transport-drones")
 local machine_name, chest_name = "pycc-seam-supply-machine", "pycc-seam-supply-chest"
 local request_name, stock_name = "pycc-seam-request", "pycc-seam-request-stock"
+local active_qualities = {}
+for _, quality in ipairs(transport_drones.qualities) do
+    if quality.level == 0 or script.active_mods["quality"] then
+        active_qualities[#active_qualities + 1] = quality
+    end
+end
+assert(not supported or (active_qualities[1] and active_qualities[1].level == 0),
+    "Transport Drones normal-quality cargo prototypes are unavailable")
 local function td(method, ...)
     return remote.call("transport_drones", method, ...)
 end
@@ -46,7 +54,7 @@ local function check_production_prototypes()
                 "Missing supply family registration setting " .. supply.machine)
             assert(settings.startup["transport_drones_add_" .. request.entity],
                 "Missing request family registration setting " .. request.entity)
-            for _, quality in ipairs(transport_drones.qualities) do
+            for _, quality in ipairs(active_qualities) do
                 local supply_chest = supply.chests[quality.level]
                 local request_stock = request.stock[quality.level]
                 assert(prototypes.entity[supply_chest], "Missing refrigerated supply chest " .. supply_chest)
@@ -61,18 +69,19 @@ end
 local function start_refrigerated_test(surface)
     local cases = {}
     for tier = 1, transport_drones.tier_count do
-        for _, quality in ipairs(transport_drones.qualities) do
+        for _, quality in ipairs(active_qualities) do
             cases[#cases + 1] = {family = "supply", tier = tier, quality = quality}
             cases[#cases + 1] = {family = "request", tier = tier, quality = quality}
         end
     end
-    -- Exercise a same-tick construction burst larger than the discovery
-    -- budget, while also distributing the extra depots across tiers/qualities.
-    for index = 1, 25 do
+    -- Keep the same 55-depot burst in every profile, including Py profiles
+    -- where only normal quality is active.
+    local extra_count = math.max(25, 55 - #cases)
+    for index = 1, extra_count do
         cases[#cases + 1] = {
             family = index % 2 == 0 and "supply" or "request",
             tier = (index - 1) % transport_drones.tier_count + 1,
-            quality = transport_drones.qualities[(index - 1) % #transport_drones.qualities + 1],
+            quality = active_qualities[(index - 1) % #active_qualities + 1],
         }
     end
 
@@ -124,8 +133,39 @@ local function start_refrigerated_test(surface)
             depot_unit_number = depot.unit_number,
             cargo_name = cargo_name,
             cargo_unit_number = cargo.unit_number,
+            item_name = "pycc-test-spoilable",
+            slot = 1,
             baseline_spoil_tick = stack.spoil_tick,
         }
+
+        -- In Py profiles, also put a real Py spoilable in each cargo chest.
+        -- This verifies the upstream depot inventories preserve actual Py
+        -- item freshness, not only the fixture's synthetic control item.
+        local py_item = prototypes.item["acetaldehyde"]
+        if py_item and py_item.get_spoil_ticks() > 0 then
+            local py_stack = inventory[2]
+            assert(py_stack and py_stack.set_stack{name = "acetaldehyde", count = 1},
+                "Could not insert Py spoilable cargo into " .. cargo_name)
+            local fresh_ticks = py_item.get_spoil_ticks()
+            assert(fresh_ticks > 0, "Py spoilable item has no normal freshness: acetaldehyde")
+            py_stack.spoil_tick = game.tick + fresh_ticks
+            assert(py_stack.spoil_tick and py_stack.spoil_tick > game.tick,
+                "Py cargo has no spoil deadline in " .. cargo_name)
+            records[#records + 1] = {
+                family = family,
+                tier = tier,
+                quality_name = quality.name,
+                quality_level = quality.level,
+                position = {x = position.x, y = position.y},
+                depot_entity_name = depot.name,
+                depot_unit_number = depot.unit_number,
+                cargo_name = cargo_name,
+                cargo_unit_number = cargo.unit_number,
+                item_name = "acetaldehyde",
+                slot = 2,
+                baseline_spoil_tick = py_stack.spoil_tick,
+            }
+        end
     end
 
     for index, case in ipairs(cases) do
@@ -157,7 +197,7 @@ local function start_refrigerated_test(surface)
         depot_count = #cases,
         records = records,
     }
-    log("TD-SEAM refrigerated depot construction, five qualities and burst registration PASS")
+    log("TD-SEAM refrigerated depot construction, all active qualities and burst registration PASS")
 end
 
 local function finish_refrigerated_test(preservation)
@@ -177,16 +217,19 @@ local function finish_refrigerated_test(preservation)
             "Refrigerated cargo companion changed during the preservation run")
         assert(depot.unit_number == record.depot_unit_number,
             "Refrigerated depot entity changed during the preservation run")
-        local stack = cargo.get_inventory(defines.inventory.chest)[1]
-        assert(stack.valid_for_read and stack.name == "pycc-test-spoilable",
-            "Refrigerated cargo disappeared from " .. record.cargo_name)
+        local stack = cargo.get_inventory(defines.inventory.chest)[record.slot]
+        assert(stack.valid_for_read and stack.name == record.item_name,
+            "Refrigerated cargo disappeared from " .. record.cargo_name .. " slot " .. record.slot)
         assert(stack.spoil_tick > record.baseline_spoil_tick,
-            "Cargo was not preserved in " .. record.family .. " Mk" .. record.tier)
-        results[record.family][record.tier][record.quality_level] = stack.spoil_tick
+            "Cargo was not preserved in " .. record.family .. " Mk" .. record.tier
+                .. ": " .. record.item_name)
+        if record.item_name == "pycc-test-spoilable" then
+            results[record.family][record.tier][record.quality_level] = stack.spoil_tick
+        end
     end
 
     for _, family in ipairs({"supply", "request"}) do
-        for _, quality in ipairs(transport_drones.qualities) do
+        for _, quality in ipairs(active_qualities) do
             assert(results[family][3][quality.level] > results[family][2][quality.level]
                 and results[family][2][quality.level] > results[family][1][quality.level],
                 "Refrigeration rates are not tiered correctly for " .. family .. " " .. quality.name)
@@ -198,17 +241,39 @@ local function finish_refrigerated_test(preservation)
         == preservation.supply_count,
         "Refrigerated supply changed during preservation")
 
-    log("TD-SEAM refrigerated cargo preservation across five qualities and all tiers PASS")
-
+    local py_supply_count, py_request_count = 0, 0
     for _, record in ipairs(preservation.records) do
-        local cargo = one(surface, record.position, record.cargo_name)
-        local depot = one(surface, record.position, record.depot_entity_name)
-        if record.family == "supply" then
-            cargo.destroy{raise_destroy = true}
-            assert(not cargo.valid and not depot.valid, "Supply depot companion was stranded")
-        else
-            depot.destroy{raise_destroy = true}
-            assert(not depot.valid and not cargo.valid, "Request depot stock was stranded")
+        if record.item_name == "acetaldehyde" then
+            if record.family == "supply" then
+                py_supply_count = py_supply_count + 1
+            else
+                py_request_count = py_request_count + 1
+            end
+        end
+    end
+    if script.active_mods["pyalternativeenergy"] then
+        assert(py_supply_count > 0 and py_request_count > 0,
+            "Real Py spoilable cargo was not tested in both depot families")
+    end
+    local py_cargo_count = py_supply_count + py_request_count
+    log("TD-SEAM refrigerated cargo preservation across all active qualities and all tiers PASS")
+    if py_cargo_count > 0 then
+        log("TD-SEAM real Py spoilable cargo preserved in supply and request inventories PASS")
+    end
+
+    local removed_depots = {}
+    for _, record in ipairs(preservation.records) do
+        if not removed_depots[record.depot_unit_number] then
+            removed_depots[record.depot_unit_number] = true
+            local cargo = one(surface, record.position, record.cargo_name)
+            local depot = one(surface, record.position, record.depot_entity_name)
+            if record.family == "supply" then
+                cargo.destroy{raise_destroy = true}
+                assert(not cargo.valid and not depot.valid, "Supply depot companion was stranded")
+            else
+                depot.destroy{raise_destroy = true}
+                assert(not depot.valid and not cargo.valid, "Request depot stock was stranded")
+            end
         end
     end
 

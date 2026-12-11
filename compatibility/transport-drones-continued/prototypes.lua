@@ -16,9 +16,43 @@ local function assert_name_available(type_name, name)
         "pyColdChainLogistics prototype name already exists: " .. type_name .. "/" .. name)
 end
 
-local function set_mining_result(prototype, item_name)
-    assert(prototype.minable, "Transport Drones source entity has no mining result: " .. prototype.name)
-    prototype.minable.result = item_name
+local function has_mining_result(minable, item_name)
+    if not minable then return false end
+    if minable.result ~= nil then
+        return minable.results == nil and minable.result == item_name
+    end
+    local matches = 0
+    for _, result in ipairs(minable.results or {}) do
+        if result.name == item_name and (result.type == nil or result.type == "item") then
+            matches = matches + 1
+        end
+    end
+    return matches == 1
+end
+
+local function set_mining_result(prototype, source_item_name, item_name)
+    local minable = assert(prototype.minable,
+        "Transport Drones source entity has no mining result: " .. prototype.name)
+    if minable.result ~= nil then
+        assert(minable.results == nil and minable.result == source_item_name,
+            "Unexpected Transport Drones mining result for " .. prototype.name
+                .. ": expected " .. source_item_name .. ", got " .. serpent.line(minable))
+        minable.result = item_name
+        return
+    end
+
+    local matches = 0
+    for _, result in ipairs(assert(minable.results,
+        "Transport Drones source entity has no mining products: " .. prototype.name)) do
+        if result.name == source_item_name and (result.type == nil or result.type == "item") then
+            result.name = item_name
+            matches = matches + 1
+        end
+    end
+    assert(matches == 1,
+        "Unexpected Transport Drones mining products for " .. prototype.name
+            .. ": expected exactly one " .. source_item_name .. ", got "
+            .. serpent.line(minable))
 end
 
 local function set_placeable_by(prototype, item_name)
@@ -70,8 +104,10 @@ for _, family in ipairs(families) do
 
     assert(source_item.place_result == family.base_entity,
         "Unexpected Transport Drones place result for " .. family.base_item)
-    assert(source_entity.minable and source_entity.minable.result == family.base_item,
-        "Unexpected Transport Drones mining result for " .. family.base_entity)
+    assert(has_mining_result(source_entity.minable, family.base_item),
+        "Unexpected Transport Drones mining result for " .. family.base_entity
+            .. ": expected " .. family.base_item .. ", got "
+            .. serpent.line(source_entity.minable))
 
     for tier = 1, transport_drones.tier_count do
         local variant = family.variants[tier]
@@ -123,7 +159,7 @@ for _, family in ipairs(families) do
         entity.hidden_in_factoriopedia = false
         entity.factoriopedia_alternative = nil
         entity.order = item.order
-        set_mining_result(entity, item_name)
+        set_mining_result(entity, family.base_item, item_name)
         set_placeable_by(entity, item_name)
         tint_entity_graphics(entity, tier)
 
@@ -156,8 +192,9 @@ for _, family in ipairs(families) do
             assert_name_available("container", chest_name)
             assert(source_chest.inventory_size,
                 "Transport Drones source cargo chest has no inventory size: " .. source_chest_name)
-            assert(source_chest.minable and source_chest.minable.result == family.base_item,
-                "Unexpected Transport Drones cargo chest mining result: " .. source_chest_name)
+            assert(has_mining_result(source_chest.minable, family.base_item),
+                "Unexpected Transport Drones cargo chest mining result: " .. source_chest_name
+                    .. ": " .. serpent.line(source_chest.minable))
 
             local chest = table.deepcopy(source_chest)
             chest.name = chest_name
@@ -165,7 +202,7 @@ for _, family in ipairs(families) do
             chest.localised_description = description
             chest.icon = nil
             chest.icons = graphics.icons(source_item, tier)
-            set_mining_result(chest, item_name)
+            set_mining_result(chest, family.base_item, item_name)
             set_placeable_by(chest, item_name)
             tint_entity_graphics(chest, tier)
 

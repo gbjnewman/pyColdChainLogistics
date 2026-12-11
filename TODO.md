@@ -9,15 +9,12 @@ Outstanding work only. Completed work is recorded in Git history and the changel
 
 ## 4. Transport Drones (Continuous) compatibility
 
-Feasibility verified for 2.1.14 at normal quality. See the [technical implementation plan](docs/transport-drones-continued-compatibility.md) for the evidence, version policy, remaining constraints and acceptance criteria. Production implementation has not started and still requires authorisation.
+Production integration for exactly version 2.1.14 is implemented (PR #87); the depot-discovery backlog was changed to a bounded FIFO in PR #88. PR #89 adds combined Full Py and PyHardMode validation, including preservation of real Py spoilable cargo in both depot families. See the [technical implementation plan](docs/transport-drones-continued-compatibility.md) for evidence and remaining acceptance criteria.
 
-- [ ] Generate supply/request depot and cargo companion prototypes for Mk1–Mk3.
-- [ ] Implement narrowly scoped family adapters without copying or modifying upstream.
-- [ ] Track only actual depot cargo inventories through the existing bounded scheduler.
-- [ ] Implement recipes, research, costs, icons and localisation.
-- [ ] Run dedicated integration tests covering prototype and depot lifecycle, cargo transfer, quality, freshness and save compatibility.
-- [ ] Measure bounded scheduler work and equivalent depot workloads.
-- [ ] Prepare documentation and release candidate, including supported versions and storage-only refrigeration.
+- [ ] Test actual supply/request dispatch, collection and delivery with perishable cargo. Verify preservation applies only while cargo is in depot inventories and normal spoilage continues while it is carried or in transit.
+- [ ] Test save/load with refrigerated supply and request depots containing cargo, verifying companion ownership and scheduler rediscovery after reload.
+- [ ] Complete a dedicated performance comparison of ordinary and refrigerated Mk1–Mk3 depots at representative and stress workloads. Record discovery backlog, tracked slots, scheduler work, refresh intervals and profiler/memory results.
+- [ ] Review and approve the cooling-unit cost and progression. Eight cooling units per depot is the current proposal, not an approved balance decision.
 
 ## 5. Release preparation
 
