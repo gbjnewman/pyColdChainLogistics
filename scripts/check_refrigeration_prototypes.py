@@ -105,10 +105,8 @@ def check_transport_drones(data, items):
     machines = data["assembling-machine"]
     containers = data["container"]
     families = (
-        ("supply", "supply-depot", "supply-depot-machine",
-         "supply-depot-chest", "chests"),
-        ("request", "request-depot-item", "request-depot-item",
-         "request-depot-stock-chest", "stock"),
+        ("supply", "supply-depot", "supply-depot-machine"),
+        ("request", "request-depot-item", "request-depot-item"),
     )
     qualities = (
         (0, ""), (1, "-uncommon"), (2, "-rare"),
@@ -128,7 +126,7 @@ def check_transport_drones(data, items):
     assert active_qualities and active_qualities[0][0] == 0, (
         "Transport Drones normal-quality cargo prototypes are missing")
 
-    for family, base_item, base_entity, source_chest_prefix, cargo_field in families:
+    for family, base_item, base_entity in families:
         source_item = items[base_item]
         source_entity = machines[base_entity]
         for tier in range(1, 4):
