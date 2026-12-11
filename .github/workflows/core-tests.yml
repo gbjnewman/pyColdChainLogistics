@@ -77,7 +77,8 @@ jobs:
             factorio-test-data-dir/mods/*.zip
             factorio-test-no-space-age-data-dir/mods/*.zip
             factorio-test-pyindustry-data-dir/mods/*.zip
-          key: factorio-mods-${{ hashFiles('test-configs/space-age/factorio-test.lock.json', 'test-configs/base/factorio-test.lock.json', 'test-configs/pyindustry/factorio-test.lock.json') }}
+            factorio-test-transport-drones-data-dir/mods/*.zip
+          key: factorio-mods-${{ hashFiles('test-configs/space-age/factorio-test.lock.json', 'test-configs/base/factorio-test.lock.json', 'test-configs/pyindustry/factorio-test.lock.json', 'test-configs/transport-drones/factorio-test.lock.json') }}
 
       - name: Install test mods
         run: |
@@ -89,7 +90,7 @@ jobs:
           FACTORIO_TOKEN: ${{ secrets.FACTORIO_TOKEN }}
 
       - name: Remove stale gameplay test reports
-        run: rm -f factorio-test-data-dir/test-results.json factorio-test-no-space-age-data-dir/test-results.json factorio-test-pyindustry-data-dir/test-results.json
+        run: rm -f factorio-test-data-dir/test-results.json factorio-test-no-space-age-data-dir/test-results.json factorio-test-pyindustry-data-dir/test-results.json factorio-test-transport-drones-data-dir/test-results.json
 
       - name: Space Age integration tests
         run: factorio-test run --verbose --frozen-lockfile --forbid-only --config test-configs/space-age/factorio-test.json
