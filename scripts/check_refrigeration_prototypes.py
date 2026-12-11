@@ -1,6 +1,7 @@
 """Check the generated thermal prototypes against actual loaded Factorio data."""
 
 import argparse
+from copy import deepcopy
 import json
 from collections import defaultdict
 from pathlib import Path
@@ -99,6 +100,26 @@ def check_legacy_refrigerator_recipe(data, *, tiberium=False):
     print(f"PASS legacy refrigerator fuel cell: {cell}")
 
 
+def remap_mining_result(minable, source_item, target_item):
+    """Return the source mining definition with only its depot item replaced."""
+    expected = deepcopy(minable)
+    if expected.get("result") is not None:
+        assert expected.get("results") is None, expected
+        assert expected["result"] == source_item, (expected, source_item)
+        expected["result"] = target_item
+        return expected
+
+    results = expected.get("results")
+    assert results, expected
+    matches = 0
+    for result in results:
+        if result.get("name") == source_item and result.get("type", "item") == "item":
+            result["name"] = target_item
+            matches += 1
+    assert matches == 1, (expected, source_item, matches)
+    return expected
+
+
 def check_transport_drones(data, items):
     """Validate the optional depot prototype matrix against final loaded upstream prototypes."""
     recipes = data["recipe"]
@@ -135,7 +156,8 @@ def check_transport_drones(data, items):
             item = items[item_name]
             entity = machines[entity_name]
             assert item["place_result"] == entity_name, (family, tier, item.get("place_result"))
-            assert entity["minable"]["result"] == item_name, (family, tier)
+            assert entity["minable"] == remap_mining_result(
+                source_entity["minable"], base_item, item_name), (family, tier, entity["minable"])
             assert item["stack_size"] == source_item["stack_size"], (family, tier)
             for field in MECHANICAL_FIELDS:
                 assert source_entity.get(field) == entity.get(field), (
@@ -164,8 +186,9 @@ def check_transport_drones(data, items):
                     "-chest" if family == "supply" else "-stock-chest") + suffix
                 source_chest = containers[source_name]
                 target_chest = containers[target_name]
-                assert target_chest["minable"]["result"] == item_name, (
-                    family, tier, level, target_name)
+                assert target_chest["minable"] == remap_mining_result(
+                    source_chest["minable"], base_item, item_name), (
+                        family, tier, level, target_name, target_chest["minable"])
                 assert target_chest["inventory_size"] == source_chest["inventory_size"], (
                     family, tier, level, target_name)
                 assert target_chest.get("placeable_by", {}).get("item") == item_name, (
