@@ -228,63 +228,144 @@ end
 -- Transport Drones creates its cargo chest from the depot build handler using
 -- surface.create_entity, so the companion does not raise its own build event.
 -- Defer one exact-position lookup by one tick; this is not a world scan.
+--
+-- Use a persistent FIFO linked by unit number. The previous map-based
+-- implementation enumerated and sorted the entire backlog on every tick,
+-- even though it only processed 50 entries. This queue makes both enqueue and
+-- dequeue O(1), with at most 50 records (and exact-position lookups) per tick.
+local function transport_drone_discovery_queue()
+    local queue = storage.transport_drone_depot_discovery
+    if queue and not queue.records then
+        -- A save made by the previous implementation can contain the old
+        -- unit_number -> record map. Migrate it incrementally below.
+        storage.transport_drone_depot_discovery_legacy = queue
+        storage.transport_drone_depot_discovery_legacy_cursor = nil
+        queue = nil
+    end
+    if not queue then
+        queue = {head = nil, tail = nil, records = {}}
+        storage.transport_drone_depot_discovery = queue
+    end
+    return queue
+end
+
+local function append_transport_drone_discovery(queue, unit_number, record)
+    if queue.records[unit_number] then return end
+    record.next_unit_number = nil
+    queue.records[unit_number] = record
+    if queue.tail then
+        local tail = assert(queue.records[queue.tail],
+            "Transport Drones discovery queue lost its tail")
+        tail.next_unit_number = unit_number
+    else
+        queue.head = unit_number
+    end
+    queue.tail = unit_number
+end
+
 local function queue_transport_drone_discovery(entity, depot_spec, tick)
-    if not entity.unit_number then return end
-    storage.transport_drone_depot_discovery = storage.transport_drone_depot_discovery or {}
-    storage.transport_drone_depot_discovery[entity.unit_number] = {
+    local unit_number = entity.unit_number
+    if not unit_number then return end
+    local queue = transport_drone_discovery_queue()
+    local legacy = storage.transport_drone_depot_discovery_legacy
+    if (legacy and legacy[unit_number]) or queue.records[unit_number] then return end
+
+    append_transport_drone_discovery(queue, unit_number, {
         surface_index = entity.surface.index,
         position = {x = entity.position.x, y = entity.position.y},
         family = depot_spec.family,
         tier = depot_spec.tier,
         due_tick = (tick or game.tick) + 1,
-    }
+    })
 end
 
--- A build/clone burst is processed in bounded, deterministic batches.
+-- Bound migration and discovery together. Old pending records are traversed
+-- incrementally; new events enter the FIFO and wait behind that migration.
 local MAX_TRANSPORT_DRONE_DISCOVERIES_PER_TICK = 50
 
-local function discover_transport_drone_cargo(tick)
-    local pending = storage.transport_drone_depot_discovery
-    if not pending then return end
-
-    local due = {}
-    for unit_number, record in pairs(pending) do
-        if record.due_tick <= tick then
-            due[#due + 1] = unit_number
-        end
-    end
-    table.sort(due)
-
-    local count = math.min(#due, MAX_TRANSPORT_DRONE_DISCOVERIES_PER_TICK)
-    for index = 1, count do
-        local unit_number = due[index]
-        local record = pending[unit_number]
-        pending[unit_number] = nil
-
-        local surface = game.surfaces[record.surface_index]
-        if surface and surface.valid then
-            local depot = record.family == "supply"
-                and transport_drones.supply[record.tier]
-                or transport_drones.request[record.tier]
-            local found = surface.find_entities_filtered {
-                position = record.position,
-                name = depot.cargo_names,
-            }
-            if #found == 1 then
-                track(found[1])
-            else
-                log("pyColdChainLogistics: Transport Drones cargo discovery failed for "
-                    .. record.family .. " Mk" .. record.tier
-                    .. " depot " .. unit_number .. "; expected one companion, found "
-                    .. #found)
-            end
+local function discover_transport_drone_record(unit_number, record)
+    local surface = game.surfaces[record.surface_index]
+    if surface and surface.valid then
+        local depot = record.family == "supply"
+            and transport_drones.supply[record.tier]
+            or transport_drones.request[record.tier]
+        local found = surface.find_entities_filtered {
+            position = record.position,
+            name = depot.cargo_names,
+        }
+        if #found == 1 then
+            track(found[1])
         else
-            log("pyColdChainLogistics: Transport Drones cargo discovery lost surface for depot "
-                .. unit_number)
+            log("pyColdChainLogistics: Transport Drones cargo discovery failed for "
+                .. record.family .. " Mk" .. record.tier
+                .. " depot " .. unit_number .. "; expected one companion, found "
+                .. #found)
+        end
+    else
+        log("pyColdChainLogistics: Transport Drones cargo discovery lost surface for depot "
+            .. unit_number)
+    end
+end
+
+local function discover_transport_drone_cargo(tick)
+    local queue = storage.transport_drone_depot_discovery
+    local legacy = storage.transport_drone_depot_discovery_legacy
+    if queue and not queue.records then
+        queue = transport_drone_discovery_queue()
+        legacy = storage.transport_drone_depot_discovery_legacy
+    elseif not queue and legacy then
+        queue = transport_drone_discovery_queue()
+    end
+    if not queue then return end
+
+    local processed = 0
+    if legacy then
+        local cursor = storage.transport_drone_depot_discovery_legacy_cursor
+        while processed < MAX_TRANSPORT_DRONE_DISCOVERIES_PER_TICK do
+            local unit_number, record = next(legacy, cursor)
+            if not unit_number then
+                storage.transport_drone_depot_discovery_legacy = nil
+                storage.transport_drone_depot_discovery_legacy_cursor = nil
+                legacy = nil
+                break
+            end
+            cursor = unit_number
+            processed = processed + 1
+            if not record.migrated then
+                record.migrated = true
+                if not record.cancelled then
+                    if record.due_tick <= tick then
+                        discover_transport_drone_record(unit_number, record)
+                    else
+                        append_transport_drone_discovery(queue, unit_number, record)
+                    end
+                end
+            end
+        end
+        if legacy then
+            storage.transport_drone_depot_discovery_legacy_cursor = cursor
+            return
         end
     end
 
-    if next(pending) == nil then
+    while queue.head and processed < MAX_TRANSPORT_DRONE_DISCOVERIES_PER_TICK do
+        local unit_number = queue.head
+        local record = assert(queue.records[unit_number],
+            "Transport Drones discovery queue lost its head")
+        if not record.cancelled and record.due_tick > tick then break end
+
+        queue.head = record.next_unit_number
+        if not queue.head then queue.tail = nil end
+        queue.records[unit_number] = nil
+        record.next_unit_number = nil
+        processed = processed + 1
+
+        if not record.cancelled then
+            discover_transport_drone_record(unit_number, record)
+        end
+    end
+
+    if not queue.head then
         storage.transport_drone_depot_discovery = nil
     end
 end
@@ -351,8 +432,13 @@ local function OnEntityRemoved(event)
     if TRANSPORT_DEPOT_BUILD_NAMES[entity.name] then
         local pending = storage.transport_drone_depot_discovery
         if pending then
-            pending[entity.unit_number] = nil
-            if next(pending) == nil then storage.transport_drone_depot_discovery = nil end
+            local record = pending.records and pending.records[entity.unit_number]
+                or pending[entity.unit_number]
+            if record then record.cancelled = true end
+        end
+        local legacy = storage.transport_drone_depot_discovery_legacy
+        if legacy and legacy[entity.unit_number] then
+            legacy[entity.unit_number].cancelled = true
         end
         return
     end
@@ -571,6 +657,8 @@ local function init_entities(reset_timing)
     -- Existing cargo chests are found by the scan below; pending one-tick
     -- discoveries from the previous configuration are therefore redundant.
     storage.transport_drone_depot_discovery = nil
+    storage.transport_drone_depot_discovery_legacy = nil
+    storage.transport_drone_depot_discovery_legacy_cursor = nil
 
     local names = tracked_names()
     if #names == 0 then return end
