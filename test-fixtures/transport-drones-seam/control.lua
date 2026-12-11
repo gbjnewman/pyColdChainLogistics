@@ -1,4 +1,5 @@
 local supported = script.active_mods["Transport_Drones_Continued_Fixed"] == "2.1.14"
+local transport_drones = require("__pyColdChainLogistics__/shared/transport-drones")
 local machine_name, chest_name = "pycc-seam-supply-machine", "pycc-seam-supply-chest"
 local request_name, stock_name = "pycc-seam-request", "pycc-seam-request-stock"
 local function td(method, ...)
@@ -27,6 +28,155 @@ local function check_depot(entity, expected_type)
     assert(td("force_depot_update", entity.unit_number), "First update failed: " .. entity.name)
     return info.network_id
 end
+local function check_production_prototypes()
+    for tier = 1, transport_drones.tier_count do
+        local supply = transport_drones.supply[tier]
+        local request = transport_drones.request[tier]
+        assert((prototypes.item[supply.item] ~= nil) == supported,
+            "Unexpected refrigerated supply item " .. supply.item)
+        assert((prototypes.entity[supply.machine] ~= nil) == supported,
+            "Unexpected refrigerated supply machine " .. supply.machine)
+        assert((prototypes.item[request.item] ~= nil) == supported,
+            "Unexpected refrigerated request item " .. request.item)
+        assert((prototypes.entity[request.entity] ~= nil) == supported,
+            "Unexpected refrigerated request entity " .. request.entity)
+
+        if supported then
+            assert(settings.startup["transport_drones_add_" .. supply.machine],
+                "Missing supply family registration setting " .. supply.machine)
+            assert(settings.startup["transport_drones_add_" .. request.entity],
+                "Missing request family registration setting " .. request.entity)
+            for _, quality in ipairs(transport_drones.qualities) do
+                local supply_chest = supply.chests[quality.level]
+                local request_stock = request.stock[quality.level]
+                assert(prototypes.entity[supply_chest], "Missing refrigerated supply chest " .. supply_chest)
+                assert(prototypes.entity[request_stock], "Missing refrigerated request stock " .. request_stock)
+                assert(settings.startup["transport_drones_add_" .. supply_chest],
+                    "Missing supply chest registration setting " .. supply_chest)
+            end
+        end
+    end
+end
+
+local function start_refrigerated_test(surface)
+    surface.request_to_generate_chunks({48,0}, 2)
+    surface.force_generate_chunk_requests()
+    local road_tiles = {}
+    for x = 23, 80 do
+        road_tiles[#road_tiles + 1] = {name = "transport-drone-road", position = {x,-2}}
+    end
+    surface.set_tiles(road_tiles, false, false, false, true)
+
+    local records = {}
+    local network_id
+    local function build(name, position)
+        return assert(surface.create_entity{
+            name = name, position = position, direction = defines.direction.north,
+            force = "player", raise_built = true,
+        }, "Failed to build refrigerated depot " .. name)
+    end
+    local function add_cargo(family, tier, position, depot, cargo, cargo_name)
+        local inventory = cargo.get_inventory(defines.inventory.chest)
+        assert(inventory.insert{name = "pycc-test-spoilable", count = 1} == 1,
+            "Could not insert spoilable cargo into " .. cargo_name)
+        local stack = inventory[1]
+        assert(stack.valid_for_read and stack.name == "pycc-test-spoilable",
+            "Test cargo missing from " .. cargo_name)
+        assert(stack.spoil_tick and stack.spoil_tick > game.tick,
+            "Test cargo has no spoil deadline in " .. cargo_name)
+
+        local current_network = check_depot(
+            family == "supply" and cargo or depot,
+            family == "supply" and depot.name or depot.name)
+        if network_id then
+            assert(current_network == network_id, "Refrigerated depots joined different road networks")
+        else
+            network_id = current_network
+        end
+        records[#records + 1] = {
+            family = family,
+            tier = tier,
+            position = {x = position.x, y = position.y},
+            depot_entity_name = depot.name,
+            depot_unit_number = depot.unit_number,
+            cargo_name = cargo_name,
+            cargo_unit_number = cargo.unit_number,
+            baseline_spoil_tick = stack.spoil_tick,
+        }
+    end
+
+    for tier = 1, transport_drones.tier_count do
+        local supply = transport_drones.supply[tier]
+        local supply_position = {x = 24 + tier * 8, y = 0}
+        local machine = build(supply.machine, supply_position)
+        local cargo = one(surface, supply_position, supply.chests[0])
+        add_cargo("supply", tier, supply_position, machine, cargo, supply.chests[0])
+
+        local request = transport_drones.request[tier]
+        local request_position = {x = 48 + tier * 8, y = 0}
+        local depot = build(request.entity, request_position)
+        local stock = one(surface, request_position, request.stock[0])
+        add_cargo("request", tier, request_position, depot, stock, request.stock[0])
+    end
+
+    assert(#td("get_all_depots") == 6, "Expected six refrigerated depots")
+    assert(td("get_network_item_supply", network_id, "pycc-test-spoilable") == 3,
+        "Refrigerated supply cargo was not published")
+    storage.seam.preservation = {
+        surface_index = surface.index,
+        due_tick = game.tick + 900,
+        network_id = network_id,
+        records = records,
+    }
+    log("TD-SEAM refrigerated depot construction and registration PASS")
+end
+
+local function finish_refrigerated_test(preservation)
+    local surface = game.get_surface(preservation.surface_index)
+    assert(surface and surface.valid, "Refrigerated test surface disappeared")
+    local results = {supply = {}, request = {}}
+
+    for _, record in ipairs(preservation.records) do
+        local cargo = one(surface, record.position, record.cargo_name)
+        assert(cargo.unit_number == record.cargo_unit_number,
+            "Refrigerated cargo companion changed across save/load")
+        local stack = cargo.get_inventory(defines.inventory.chest)[1]
+        assert(stack.valid_for_read and stack.name == "pycc-test-spoilable",
+            "Refrigerated cargo disappeared from " .. record.cargo_name)
+        assert(stack.spoil_tick > record.baseline_spoil_tick,
+            "Cargo was not preserved in " .. record.family .. " Mk" .. record.tier)
+        results[record.family][record.tier] = stack.spoil_tick
+    end
+
+    for _, family in ipairs({"supply", "request"}) do
+        assert(results[family][3] > results[family][2]
+            and results[family][2] > results[family][1],
+            "Refrigeration rates are not tiered correctly for " .. family)
+    end
+    assert(#td("get_all_depots") == 6, "Refrigerated depots lost registration")
+    assert(td("get_network_item_supply", preservation.network_id, "pycc-test-spoilable") == 3,
+        "Refrigerated supply changed during preservation")
+
+    log("TD-SEAM refrigerated cargo preservation and tier rates PASS")
+
+    for _, record in ipairs(preservation.records) do
+        local cargo = one(surface, record.position, record.cargo_name)
+        local depot = one(surface, record.position, record.depot_entity_name)
+        if record.family == "supply" then
+            cargo.destroy{raise_destroy = true}
+            assert(not cargo.valid and not depot.valid, "Supply depot companion was stranded")
+        else
+            depot.destroy{raise_destroy = true}
+            assert(not depot.valid and not cargo.valid, "Request depot stock was stranded")
+        end
+    end
+
+    assert(#td("get_all_depots") == 0, "Refrigerated depot registration stranded after removal")
+    assert(td("get_network_item_supply", preservation.network_id, "pycc-test-spoilable") == 0,
+        "Refrigerated supply remained after removal")
+    log("TD-SEAM refrigerated depot removal PASS")
+end
+
 local function verify()
     local s = storage.seam
     local surface = game.get_surface(s.surface_index)
@@ -56,6 +206,7 @@ local function verify()
 end
 
 script.on_init(function()
+    check_production_prototypes()
     for _, name in ipairs({machine_name, chest_name, request_name, stock_name}) do
         assert((prototypes.entity[name] ~= nil) == supported, "Unexpected depot prototype " .. name)
         if name ~= stock_name then
@@ -112,23 +263,34 @@ script.on_load(function()
 end)
 
 script.on_event(defines.events.on_tick, function()
-    if not supported or not storage.seam or not storage.seam.pending then return end
-    local surface, chest1, chest2, machine1, machine2, request, stock, network, req, sup1, sup2 = verify()
-    log("TD-SEAM populated reload and update PASS")
-    request.destroy{raise_destroy=true}
-    assert(not stock.valid, "Stock companion stranded")
-    assert(not req.declaration.valid and not req.drone.valid, "Request companion stranded")
-    assert(#surface.find_entities_filtered{name={
-        "request-depot-declaration-chest","request-depot-drone-chest"}} == 0,
-        "Extra request companion stranded")
-    chest1.destroy{raise_destroy=true}
-    chest2.destroy{raise_destroy=true}
-    assert(not machine1.valid and not machine2.valid, "Supply machine stranded")
-    assert(not sup1.condition.valid and not sup2.condition.valid, "Owned condition companion stranded")
-    assert(#surface.find_entities_filtered{name="supply-depot-condition-chest"} == 0,
-        "Supply condition companion stranded")
-    assert(#td("get_all_depots") == 0, "Depot registration stranded")
-    assert(td("get_network_item_supply", network, "iron-plate") == 0, "Network supply stranded")
-    storage.seam.pending = false
-    log("TD-SEAM removal PASS")
+    if not supported or not storage.seam then return end
+
+    if storage.seam.pending then
+        local surface, chest1, chest2, machine1, machine2, request, stock, network, req, sup1, sup2 = verify()
+        log("TD-SEAM populated reload and update PASS")
+        request.destroy{raise_destroy=true}
+        assert(not stock.valid, "Stock companion stranded")
+        assert(not req.declaration.valid and not req.drone.valid, "Request companion stranded")
+        assert(#surface.find_entities_filtered{name={
+            "request-depot-declaration-chest","request-depot-drone-chest"}} == 0,
+            "Extra request companion stranded")
+        chest1.destroy{raise_destroy=true}
+        chest2.destroy{raise_destroy=true}
+        assert(not machine1.valid and not machine2.valid, "Supply machine stranded")
+        assert(not sup1.condition.valid and not sup2.condition.valid, "Owned condition companion stranded")
+        assert(#surface.find_entities_filtered{name="supply-depot-condition-chest"} == 0,
+            "Supply condition companion stranded")
+        assert(#td("get_all_depots") == 0, "Depot registration stranded")
+        assert(td("get_network_item_supply", network, "iron-plate") == 0, "Network supply stranded")
+        storage.seam.pending = false
+        log("TD-SEAM removal PASS")
+        start_refrigerated_test(surface)
+        return
+    end
+
+    local preservation = storage.seam.preservation
+    if preservation and game.tick >= preservation.due_tick then
+        finish_refrigerated_test(preservation)
+        storage.seam.preservation = nil
+    end
 end)
