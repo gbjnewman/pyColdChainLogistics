@@ -151,6 +151,7 @@ for scenario in pre-0.3 coldchain-rework; do
     seed="$scratch/$name"
     mkdir -p "$seed"
     cp "$root/test-fixtures/original-migration-ids/seed-data.lua" "$seed/data.lua"
+    cp "$root/test-fixtures/original-migration-ids/seed-control.lua" "$seed/control.lua"
     python - "$seed/info.json" "$dir/mods/mod-list.json" "$name" "$version" <<'PY'
 import json, sys
 from pathlib import Path
