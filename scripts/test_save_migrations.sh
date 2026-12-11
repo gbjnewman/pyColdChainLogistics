@@ -122,3 +122,69 @@ for entry in "1.0.2 019b38553759d02c373eb653189fd6bdc2e2ff55" "1.1.0 a68e9c1f4c0
     grep -Fq "RELEASE-RELOAD PASS: $version" "$dir/release-reload-$version.log"
 done
 
+
+# Test the original migration names independently of the published 1.x saves.
+# Minimal old prototypes are intentionally synthetic; the candidate is the
+# real committed mod. Limit these cases to the native Base/Space Age profiles.
+case "$(basename "$dir")" in
+    factorio-test-data-dir|factorio-test-no-space-age-data-dir) ;;
+    *) exit 0 ;;
+esac
+
+ln -sfn "$root/test-fixtures/original-migration-ids" "$fixture"
+old_mod="$dir/mods/coldchainrework"
+if [[ -e "$old_mod" || -L "$old_mod" ]]; then
+    echo "Refusing to overwrite existing Cold Chain Rework fixture" >&2
+    exit 1
+fi
+# Extend the existing cleanup without changing the historical test loop.
+trap 'if [[ -L "$old_mod" && "$(readlink "$old_mod")" == "$scratch/coldchainrework" ]]; then rm -f "$old_mod"; fi; cleanup' EXIT
+
+for scenario in pre-0.3 coldchain-rework; do
+    if [[ "$scenario" == pre-0.3 ]]; then
+        name=pyColdChainLogistics
+        version=0.2.1
+    else
+        name=coldchainrework
+        version=1.0.2
+    fi
+    seed="$scratch/$name"
+    mkdir -p "$seed"
+    cp "$root/test-fixtures/original-migration-ids/seed-data.lua" "$seed/data.lua"
+    cp "$root/test-fixtures/original-migration-ids/seed-control.lua" "$seed/control.lua"
+    if [[ "$scenario" == pre-0.3 ]]; then
+        cp "$root/test-fixtures/original-migration-ids/seed-settings.lua" "$seed/settings.lua"
+    fi
+    python - "$seed/info.json" "$dir/mods/mod-list.json" "$name" "$version" <<'PY'
+import json, sys
+from pathlib import Path
+info, mod_list = map(Path, sys.argv[1:3])
+name, version = sys.argv[3:]
+info.write_text(json.dumps(dict(name=name, version=version, title="Historical prototype seed",
+    author="Test fixture", factorio_version="2.1", dependencies=["base >= 2.1.2", "? space-age"])))
+data = json.loads(mod_list.read_text())
+mods = {entry["name"]: entry for entry in data["mods"]}
+for key in ("pyColdChainLogistics", "coldchainrework"):
+    mods[key] = {"name": key, "enabled": key == name}
+mod_list.write_text(json.dumps({"mods": list(mods.values())}))
+PY
+    ln -sfn "$seed" "$dir/mods/$name"
+    rm -f "$dir/mods/mod-settings.dat" "$dir/saves/legacy-upgrade-ready.zip" "$dir/saves/legacy-upgrade-migrated.zip"
+    factorio --create "$dir/original-$scenario-seed.zip" --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/original-create-$scenario.log"
+    save_on_server "$dir/original-$scenario-seed.zip" "$dir/saves/legacy-upgrade-ready.zip" "$dir/original-seed-$scenario.log" "RELEASE-SEED PASS: $scenario"
+
+    ln -sfn "$candidate" "$dir/mods/pyColdChainLogistics"
+    python - "$dir/mods/mod-list.json" <<'PY'
+import json, sys
+from pathlib import Path
+p = Path(sys.argv[1])
+data = json.loads(p.read_text())
+for entry in data["mods"]:
+    if entry["name"] in ("pyColdChainLogistics", "coldchainrework"):
+        entry["enabled"] = entry["name"] == "pyColdChainLogistics"
+p.write_text(json.dumps(data))
+PY
+    save_on_server "$dir/saves/legacy-upgrade-ready.zip" "$dir/saves/legacy-upgrade-migrated.zip" "$dir/original-upgrade-$scenario.log" "RELEASE-UPGRADE PASS: $scenario"
+    factorio --test-save "$dir/saves/legacy-upgrade-migrated.zip" --test-arg original-id-reload --test-ticks 100 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/original-reload-$scenario.log"
+    grep -Fq "RELEASE-RELOAD PASS: $scenario" "$dir/original-reload-$scenario.log"
+done
