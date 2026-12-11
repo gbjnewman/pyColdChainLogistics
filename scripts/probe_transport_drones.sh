@@ -35,9 +35,9 @@ print(f"TD-SEAM archive PASS: {name} {version} {digest}; dependencies={info['dep
     f"[path]\nread-data={Path.home() / 'factorio/data'}\nwrite-data={directory}\n"
 )
 mods = [{"name": n, "enabled": True} for n in
-        ("base", "pyColdChainLogistics", "py-cold-chain-drone-seam-test")]
+        ("base", "quality", "pyColdChainLogistics", "py-cold-chain-drone-seam-test")]
 mods += [{"name": n, "enabled": False} for n in
-         (name, "space-age", "quality", "elevated-rails", "recycler", "factorio-test")]
+         (name, "space-age", "elevated-rails", "recycler", "factorio-test")]
 (directory / "mods" / "mod-list.json").write_text(json.dumps({"mods": mods}))
 PY
 
