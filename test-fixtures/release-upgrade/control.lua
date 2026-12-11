@@ -148,9 +148,15 @@ local function make_platform()
     fill(hub, defines.inventory.hub_main, base + 1)
 end
 
+-- Both 1.0 releases share the historical rate and inserter research schema.
+local function before_split(version)
+    return version == "1.0.1" or version == "1.0.2"
+end
+
 script.on_init(function()
     local version = script.active_mods.pyColdChainLogistics
-    assert(version == "1.0.2" or version == "1.1.0" or version == "1.2.0", "Fixture must initialise with a published release")
+    assert(before_split(version) or version == "1.1.0" or version == "1.2.0",
+        "Fixture must initialise with a selected historical release")
     storage.old_version = version
     for name, value in pairs(rates) do
         if settings.global[name] then
@@ -310,7 +316,7 @@ local function verify(upgrading)
     assert(game.tick >= storage.snapshot_tick and game.tick <= storage.snapshot_tick + 3, "Save snapshot timing changed")
     for name, value in pairs(rates) do
         local expected = value
-        if storage.old_version == "1.0.2" then
+        if before_split(storage.old_version) then
             if name == "fridge-wagon-freeze-rate" or name == "fridge-inserter-freeze-rate" then expected = 7 end
             if name == "fridge-warehouse-freeze-rate" or name == "fridge-platform-freeze-rate" then expected = 0 end
         end
@@ -425,7 +431,7 @@ local function verify(upgrading)
     if script.active_mods.pyalternativeenergy then
         for _, name in ipairs{"preservation-long-inserter", "preservation-bulk-inserter"} do
             assert(not waiting.technologies[name .. "-tech"].researched, "Granted unearned split research")
-            assert(waiting.recipes[name].enabled == (storage.old_version == "1.0.2"), "Incorrect grandfathered access")
+            assert(waiting.recipes[name].enabled == (before_split(storage.old_version)), "Incorrect grandfathered access")
         end
     end
     log(("RELEASE-UPGRADE verified %s tick=%d entities=%d slots=%d charged-warehouses=%d"):format(
@@ -453,7 +459,7 @@ if script.test_arg == "release-reload" then
                 waiting.technologies["preservation-fast-inserter"].researched = false
                 check_access(false)
                 waiting.technologies["preservation-fast-inserter"].researched = true
-                check_access(storage.old_version == "1.0.2")
+                check_access(before_split(storage.old_version))
                 waiting.reset()
                 waiting.technologies["preservation-fast-inserter"].researched = true
                 check_access(false)
@@ -506,7 +512,7 @@ else
             waiting.reset_technology_effects()
             if script.active_mods.pyalternativeenergy then
                 for _, name in ipairs{"preservation-long-inserter", "preservation-bulk-inserter"} do
-                    assert(waiting.recipes[name].enabled == (storage.old_version == "1.0.2"))
+                    assert(waiting.recipes[name].enabled == (before_split(storage.old_version)))
                 end
             end
         elseif game.tick == storage.checked + 100 then
