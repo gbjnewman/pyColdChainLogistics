@@ -120,6 +120,38 @@ jobs:
             rm "$config/script-output/data-raw-dump.json"
           done
 
+      - name: Test Tiberium legacy refrigerator recipe
+        env:
+          FACTORIO_USERNAME: ${{ secrets.FACTORIO_USERNAME }}
+          FACTORIO_TOKEN: ${{ secrets.FACTORIO_TOKEN }}
+        run: |
+          set -euo pipefail
+          factorio-test mods install --frozen-lockfile --config test-configs/tiberium/factorio-test.json
+          dir="$PWD/factorio-test-tiberium-data-dir"
+          mkdir -p "$dir/mods"
+          ln -sfn "$PWD" "$dir/mods/pyColdChainLogistics"
+          rm -f "$dir/mods/mod-settings.dat"
+          python - "$dir" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+          directory = Path(sys.argv[1])
+          locked = json.loads(Path("test-configs/tiberium/factorio-test.lock.json").read_text())["mods"]
+          enabled = ["base", "pyColdChainLogistics", *[m for m in locked if m != "factorio-test"]]
+          disabled = ["space-age", "quality", "elevated-rails", "recycler", "factorio-test", "informatron"]
+          (directory / "mods" / "mod-list.json").write_text(json.dumps({"mods": [
+              *[{"name": name, "enabled": True} for name in enabled],
+              *[{"name": name, "enabled": False} for name in disabled],
+          ]}))
+          (directory / "config.ini").write_text(
+              f"[path]\nread-data={Path.home() / 'factorio/data'}\nwrite-data={directory}\n"
+          )
+          PY
+          factorio --dump-data --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/tiberium-prototypes.log"
+          python scripts/check_refrigeration_prototypes.py "$dir/script-output/data-raw-dump.json" --tiberium-recipe-only | tee "$dir/tiberium-prototype-report.txt"
+          rm "$dir/script-output/data-raw-dump.json"
+          factorio --create "$dir/tiberium-seed.zip" --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/tiberium-create.log"
+
       - name: Test save migrations
         run: |
           for config in factorio-test-data-dir factorio-test-no-space-age-data-dir factorio-test-pyindustry-data-dir; do

@@ -80,7 +80,28 @@ def quantities(entries):
     return {e["name"]: e["amount"] for e in entries}
 
 
+def check_legacy_refrigerator_recipe(data, *, tiberium=False):
+    """Verify the legacy recipe's actual final ingredients in non-full-Py configurations."""
+    cell = "tiberium-fuel-cell" if tiberium else "uranium-fuel-cell"
+    assert ("tiberium-fuel-cell" in data["item"]) == tiberium, (
+        "Unexpected Tiberium item availability", tiberium)
+    assert cell in data["item"], cell
+    if tiberium:
+        assert cell in data["recipe"], "Missing upstream fuel-cell recipe"
+    recipe = data["recipe"]["refrigerater"]
+    expected = {
+        "steel-chest": 1, "electric-engine-unit": 1, "processing-unit": 1,
+        cell: 1, "plastic-bar": 10,
+    }
+    assert len(recipe["ingredients"]) == len(expected), recipe["ingredients"]
+    assert quantities(recipe["ingredients"]) == expected, recipe["ingredients"]
+    assert quantities(recipe["results"]) == {"refrigerater": 1}, recipe["results"]
+    print(f"PASS legacy refrigerator fuel cell: {cell}")
+
+
 def check(data, full_py, industry, space_age):
+    if not full_py:
+        check_legacy_refrigerator_recipe(data)
     recipes, tech = data["recipe"], data["technology"]
     items = {**data["item"], **data.get("item-with-entity-data", {})}
     equipment = dict(EQUIPMENT)
@@ -300,6 +321,13 @@ if __name__ == "__main__":
     parser.add_argument("--full-py", action="store_true")
     parser.add_argument("--industry", action="store_true")
     parser.add_argument("--space-age", action="store_true")
+    parser.add_argument("--tiberium-recipe-only", action="store_true",
+                        help="Check the legacy recipe in the dedicated Tiberium profile")
     args = parser.parse_args()
-    check(json.loads(args.data.read_text(encoding="utf-8")),
-          args.full_py, args.industry or args.full_py, args.space_age)
+    data = json.loads(args.data.read_text(encoding="utf-8"))
+    if args.tiberium_recipe_only:
+        if args.full_py or args.industry or args.space_age:
+            parser.error("--tiberium-recipe-only expects the dedicated base-game profile")
+        check_legacy_refrigerator_recipe(data, tiberium=True)
+    else:
+        check(data, args.full_py, args.industry or args.full_py, args.space_age)
