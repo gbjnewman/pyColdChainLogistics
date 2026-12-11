@@ -261,15 +261,19 @@ local function finish_refrigerated_test(preservation)
         log("TD-SEAM real Py spoilable cargo preserved in supply and request inventories PASS")
     end
 
+    local removed_depots = {}
     for _, record in ipairs(preservation.records) do
-        local cargo = one(surface, record.position, record.cargo_name)
-        local depot = one(surface, record.position, record.depot_entity_name)
-        if record.family == "supply" then
-            cargo.destroy{raise_destroy = true}
-            assert(not cargo.valid and not depot.valid, "Supply depot companion was stranded")
-        else
-            depot.destroy{raise_destroy = true}
-            assert(not depot.valid and not cargo.valid, "Request depot stock was stranded")
+        if not removed_depots[record.depot_unit_number] then
+            removed_depots[record.depot_unit_number] = true
+            local cargo = one(surface, record.position, record.cargo_name)
+            local depot = one(surface, record.position, record.depot_entity_name)
+            if record.family == "supply" then
+                cargo.destroy{raise_destroy = true}
+                assert(not cargo.valid and not depot.valid, "Supply depot companion was stranded")
+            else
+                depot.destroy{raise_destroy = true}
+                assert(not depot.valid and not cargo.valid, "Request depot stock was stranded")
+            end
         end
     end
 
