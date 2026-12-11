@@ -15,13 +15,14 @@ for _, family in ipairs(transport_drones.families) do
     for tier = 1, transport_drones.tier_count do
         local variant = family.variants[tier]
         local item_name = variant.item
-        local entity_name = variant.machine or variant.entity
         assert(not data.raw.item[item_name],
             "Refrigerated Transport Drones item already exists: " .. item_name)
 
         local item = table.deepcopy(source_item)
         item.name = item_name
-        item.place_result = entity_name
+        -- Keep a valid upstream place_result until the matching refrigerated
+        -- entity is added in data-final-fixes after Transport Drones runs.
+        item.place_result = family.base_entity
         item.icon = nil
         item.icons = graphics.icons(source_item, tier)
         item.localised_name = {
