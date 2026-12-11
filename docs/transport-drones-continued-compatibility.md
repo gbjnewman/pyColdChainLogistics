@@ -1,6 +1,6 @@
 # Transport Drones (Continuous) compatibility
 
-**Status:** Planned; implementation has not started. The repository structural reorganisation is complete. The first implementation milestone is the blocking integration-seam proof below.
+**Status:** Feasibility demonstrated for Transport Drones (Continuous) 2.1.14 at normal quality. Production compatibility has not started. The next implementation milestone is the prototype matrix.
 
 
 ## 1. Objective
@@ -30,9 +30,9 @@ This is optional compatibility. pyColdChainLogistics must continue to work uncha
 | D4 | Reuse the existing pyColdChain scheduler/executor. | Agreed |
 | D5 | Do not modify or fork Transport Drones. | Agreed |
 | D6 | Do not preserve cargo while it is being carried by a drone. | Agreed |
-| D7 | Initial source baseline is Transport Drones (Continuous) 2.1.14. | Research baseline only; support policy not final |
+| D7 | Initially support exactly Transport Drones (Continuous) 2.1.14. Absent is allowed; an enabled but unverified version must fail during settings loading with a clear diagnostic. Extend support only after source review and native verification. | Engineering policy; fixture verified |
 | D8 | Recipe cooling-unit costs and exact player-facing names/order remain to be decided after prototype and balance inspection. | Open |
-| D9 | Reuse of Transport Drones' internal family modules and shared name tables must be proven in a headless integration test before implementation proceeds. | Blocking |
+| D9 | Reuse of Transport Drones' internal family modules and shared name tables must be proven in a headless integration test before implementation proceeds. | Verified at normal quality |
 
 Do not silently convert an open item into a decision.
 
@@ -54,7 +54,7 @@ https://mods.factorio.com/mod/Transport_Drones_Continued_Fixed/downloads
 
 Verify the checksum before relying on it. If the Mod Portal no longer provides that exact archive, record the new version and checksum and repeat the relevant source review.
 
-Static source review has been completed. Runtime compatibility has **not** been demonstrated.
+Static source review and the native feasibility probe are complete. This does not establish production compatibility.
 
 ### Relevant Transport Drones source files
 
@@ -114,13 +114,13 @@ Transport Drones' lifecycle assembly later injects its shared runtime dependenci
 
 This is a real extension seam, documented in its own reference material. It does **not**, by itself, declare that a new name is an alias of the existing supply or request family. The current family implementations also consult Transport Drones' internal shared.lua name maps to find their paired and companion entities.
 
-The proposed adapter may therefore need to:
+The feasibility fixture demonstrates that an adapter can:
 
 1. Load the existing supply or request family library from the Transport Drones mod namespace.
 2. Extend the appropriate Transport Drones shared name maps for the new refrigerated entity and companion names.
 3. Return the existing family library through the transport_drones_add_<entity-name> startup setting.
 
-This avoids reimplementing logistics behaviour, but relies on internal module paths and shared tables. Treat it as version-coupled until a headless test proves the require/cache/environment behaviour and the complete lifecycle. Do not claim this is a stable public API.
+This avoids reimplementing logistics behaviour, but relies on internal module paths and shared tables. The headless probe demonstrates the required runtime behaviour on exactly 2.1.14. This is a version-coupled integration, not a stable public API.
 
 If this seam cannot be used safely, stop and reassess. Do not copy the supply/request depot implementation into pyColdChainLogistics. The alternatives are to request a small supported upstream extension point or abandon the integration.
 
@@ -149,7 +149,7 @@ A discovery issue must be solved explicitly: Transport Drones creates the supply
 
 The [active backlog](../TODO.md) tracks these milestones. Work in this order.
 
-### Block 1 — Prove the integration seam (blocking)
+### Block 1 — Prove the integration seam (verified)
 
 Before building the prototype matrix:
 
@@ -162,7 +162,15 @@ Before building the prototype matrix:
 7. Verify supply machine/front-chest pairing in both build orders (including chest-first blueprint ghost revival) and request stock/declaration/drone companion creation.
 8. Verify unsupported or absent Transport Drones versions do not silently produce inert depots or missing prototypes.
 
-**Gate:** a small headless proof of concept demonstrates both existing family libraries can operate the new names without copying or modifying their implementations. If not, stop before the prototype matrix.
+**Gate result:** passed. The standalone `test-fixtures/transport-drones-seam` fixture, driven by `scripts/probe_transport_drones.sh`, demonstrated both original family libraries operating new names without copying or modifying their implementation on Factorio 2.1.25.
+
+- [Core run 48743406801](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/48743406801), commit `f225ce20088b371ca9983f4763c9e6212177f7f9`: archive checksum, absence control, cross-mod registration, shared-map visibility, injected dependency lookup, machine-first construction, chest-first ghost revival, request companion ownership, common road network, supply publication, explicit updates, populated save reload and removal all passed. All nine required CI jobs passed on that commit.
+- [Core run 48746398616](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/48746398616), commit `b77684fb1bddb3e43a0db167be22551f69b0f877`: the extended native probe passed the positive and absent cases and rejected the actual published 2.1.13 release during settings loading, both for a fresh game and a populated 2.1.14 save. The negative test uses a separate installation and requires the precise diagnostic, not merely a nonzero process exit.
+- The fixture's optional dependency demonstrates the necessary loading-order pattern. The production dependency and version guard must be implemented and verified when introducing the actual compatibility modules; they are not present in the shipping mod yet.
+- Initial version policy: absence is allowed; an enabled unverified version is rejected explicitly before generating prototypes or loading a save. This deliberately prevents the mod combination from loading until the upstream version is supported, rather than silently dropping existing depot prototypes. Future versions require review and native tests before expanding the allowlist. Disabling Transport Drones in a save that contains refrigerated depots is a separate migration risk and is not established as safe.
+- The test-only observer accesses actual upstream-owned companion references through the injected `get_depot` callback. No production remote observer is required by this experiment.
+
+The probe does not test non-normal qualities, full drone delivery, player/robot mining, production recipe or research integration, preservation or scheduler discovery. These remain in the later implementation blocks.
 
 ### Block 2 — Design and generate prototypes
 

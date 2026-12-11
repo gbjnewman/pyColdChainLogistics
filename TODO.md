@@ -9,9 +9,8 @@ Outstanding work only. Completed work is recorded in Git history and the changel
 
 ## 4. Transport Drones (Continuous) compatibility
 
-Planned, not started. See the [technical implementation plan](docs/transport-drones-continued-compatibility.md) for source findings, design decisions, constraints and acceptance criteria. Structural reorganisation is complete; implementation still requires authorisation. Prove the integration seam before building the prototype matrix.
+Feasibility verified for 2.1.14 at normal quality. See the [technical implementation plan](docs/transport-drones-continued-compatibility.md) for the evidence, version policy, remaining constraints and acceptance criteria. Production implementation has not started and still requires authorisation.
 
-- [ ] Prove cross-mod family-library reuse and shared name mappings in a small headless fixture; establish a supported-version policy. Stop if the seam is not reliable.
 - [ ] Generate supply/request depot and cargo companion prototypes for Mk1–Mk3.
 - [ ] Implement narrowly scoped family adapters without copying or modifying upstream.
 - [ ] Track only actual depot cargo inventories through the existing bounded scheduler.
