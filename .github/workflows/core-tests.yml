@@ -205,13 +205,17 @@ jobs:
         include:
           - name: Pyanodons
             config: full-py
+            profile: full-py
           - name: PyHardMode
             config: pyhardmode
+            profile: pyhardmode
           - name: Pyanodons + Transport Drones
             config: full-py-transport-drones
+            profile: full-py
             transport_drones: true
           - name: PyHardMode + Transport Drones
             config: pyhardmode-transport-drones
+            profile: pyhardmode
             transport_drones: true
     steps:
       - uses: actions/checkout@v7
@@ -242,6 +246,7 @@ jobs:
       - name: Validate Py prototypes and research
         env:
           PY_CONFIG: ${{ matrix.config }}
+          PY_PROFILE: ${{ matrix.profile }}
           PY_TRANSPORT_DRONES: ${{ matrix.transport_drones || false }}
         run: |
           set -o pipefail
@@ -281,7 +286,7 @@ jobs:
           if [ "$PY_TRANSPORT_DRONES" = "true" ]; then td_args+=(--transport-drones); fi
           python scripts/check_refrigeration_prototypes.py "$dir/script-output/data-raw-dump.json" --full-py "${td_args[@]}" | tee -a "$dir/progression-report.txt"
           python scripts/audit_py_heat.py "$dir/script-output/data-raw-dump.json" | tee -a "$dir/progression-report.txt"
-          python scripts/audit_py_spoilage.py "$dir/script-output/data-raw-dump.json" "$dir/spoilage-audit.json" --profile "$PY_CONFIG" | tee "$dir/spoilage-report.txt"
+          python scripts/audit_py_spoilage.py "$dir/script-output/data-raw-dump.json" "$dir/spoilage-audit.json" --profile "$PY_PROFILE" | tee "$dir/spoilage-report.txt"
       - name: Test new game creation
         env:
           PY_CONFIG: ${{ matrix.config }}
@@ -297,9 +302,9 @@ jobs:
           dir="$PWD/factorio-test-$PY_CONFIG-data-dir"
           factorio --test-save "$dir/test-save.zip" --test-arg py-decay --test-ticks 60000 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/decay-test.log"
           grep -E "PY-DECAY " "$dir/decay-test.log" | tee "$dir/decay-report.txt"
-          case "$PY_CONFIG" in
-            full-py|full-py-transport-drones) fixture_config=py ;;
-            pyhardmode|pyhardmode-transport-drones) fixture_config=pyhard ;;
+          case "$PY_PROFILE" in
+            full-py) fixture_config=py ;;
+            pyhardmode) fixture_config=pyhard ;;
             *) fixture_config=none ;;
           esac
           grep -Fq "PY-DECAY configuration: $fixture_config" "$dir/decay-report.txt"
