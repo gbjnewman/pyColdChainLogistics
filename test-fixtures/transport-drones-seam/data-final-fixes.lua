@@ -9,6 +9,19 @@ spoilable.spoil_result = "iron-plate"
 spoilable.hidden = true
 data:extend({spoilable})
 
+-- The upstream request-recipe generator must see every refrigerated depot
+-- item; otherwise these depots cannot be requested through the drone network.
+for tier = 1, transport_drones.tier_count do
+    for _, item_name in ipairs({
+        transport_drones.supply[tier].item,
+        transport_drones.request[tier].item,
+    }) do
+        assert(data.raw.recipe["request-" .. item_name],
+            "Transport Drones did not generate a request recipe for " .. item_name)
+    end
+end
+log("TD-SEAM refrigerated depot request recipes PASS")
+
 -- Record the exact upstream prototype families before creating fixture aliases.
 -- These observations are used to design the production quality/name adapters.
 for type_name, group in pairs(data.raw) do
