@@ -50,6 +50,8 @@ build/
 
 # Factorio Test runtime data, saves, logs and reports
 factorio-test-data-dir/
+factorio-test-no-space-age-data-dir/
+factorio-test-pyindustry-data-dir/
 factorio-test-full-py-data-dir/
 factorio-test-pyhardmode-data-dir/
 factorio-test-tiberium-data-dir/
