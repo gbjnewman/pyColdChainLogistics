@@ -18,6 +18,7 @@ local config = require("script.config")
 local scheduler = require("script.scheduler")
 local executor = require("script.executor")
 local thermal = require("shared.thermal")
+local transport_drones = require("shared.transport-drones")
 local unlocks = require("script.thermal-unlocks")
 local cold = require("script.thermal-state")
 local legacy = require("script.legacy-recipe-access")
@@ -37,6 +38,8 @@ local PRESERVATION_STATE_VERSION = 4
 --   rate_key     which legacy setting or thermal tier controls it
 --   fixed_rate   immutable Mk rate (nil for configurable legacy equipment)
 local TRACKED = {}
+local TRANSPORT_DEPOT_BUILD_NAMES = script.active_mods[transport_drones.mod_name]
+    and transport_drones.build_by_name or {}
 
 local function describe(names, spec)
     for _, name in pairs(names) do
@@ -97,6 +100,29 @@ local function describe_thermal_equipment()
         end
     end
 end
+
+-- Transport Drones' machine entities own separate cargo containers. Track
+-- only the supply front chest and request stock chest, never declaration or
+-- drone inventories. Their preservation rate is fixed by the depot tier.
+local function describe_transport_drones_equipment()
+    if not script.active_mods[transport_drones.mod_name] then return end
+    for tier = 1, transport_drones.tier_count do
+        local tier_spec = thermal.tiers[tier]
+        local spec = {
+            kind = "container",
+            inventory = defines.inventory.chest,
+            rate_key = tier_spec.rate_key,
+            fixed_rate = tier_spec.rate,
+        }
+        local supply = transport_drones.supply[tier]
+        local request = transport_drones.request[tier]
+        for _, quality in ipairs(transport_drones.qualities) do
+            TRACKED[supply.chests[quality.level]] = spec
+            TRACKED[request.stock[quality.level]] = spec
+        end
+    end
+end
+
 TRACKED["freezing-warehouse"] = {
     kind = "warehouse", inventory = defines.inventory.chest, cold = true,
 }
@@ -199,12 +225,84 @@ local function track(entity)
     end
 end
 
+-- Transport Drones creates its cargo chest from the depot build handler using
+-- surface.create_entity, so the companion does not raise its own build event.
+-- Defer one exact-position lookup by one tick; this is not a world scan.
+local function queue_transport_drone_discovery(entity, depot_spec, tick)
+    if not entity.unit_number then return end
+    storage.transport_drone_depot_discovery = storage.transport_drone_depot_discovery or {}
+    storage.transport_drone_depot_discovery[entity.unit_number] = {
+        surface_index = entity.surface.index,
+        position = {x = entity.position.x, y = entity.position.y},
+        family = depot_spec.family,
+        tier = depot_spec.tier,
+        due_tick = (tick or game.tick) + 1,
+    }
+end
+
+-- A build/clone burst is processed in bounded, deterministic batches.
+local MAX_TRANSPORT_DRONE_DISCOVERIES_PER_TICK = 50
+
+local function discover_transport_drone_cargo(tick)
+    local pending = storage.transport_drone_depot_discovery
+    if not pending then return end
+
+    local due = {}
+    for unit_number, record in pairs(pending) do
+        if record.due_tick <= tick then
+            due[#due + 1] = unit_number
+        end
+    end
+    table.sort(due)
+
+    local count = math.min(#due, MAX_TRANSPORT_DRONE_DISCOVERIES_PER_TICK)
+    for index = 1, count do
+        local unit_number = due[index]
+        local record = pending[unit_number]
+        pending[unit_number] = nil
+
+        local surface = game.surfaces[record.surface_index]
+        if surface and surface.valid then
+            local depot = record.family == "supply"
+                and transport_drones.supply[record.tier]
+                or transport_drones.request[record.tier]
+            local names = record.family == "supply"
+                and depot.cargo_names or depot.cargo_names
+            local found = surface.find_entities_filtered {
+                position = record.position,
+                name = names,
+            }
+            if #found == 1 then
+                track(found[1])
+            else
+                log("pyColdChainLogistics: Transport Drones cargo discovery failed for "
+                    .. record.family .. " Mk" .. record.tier
+                    .. " depot " .. unit_number .. "; expected one companion, found "
+                    .. #found)
+            end
+        else
+            log("pyColdChainLogistics: Transport Drones cargo discovery lost surface for depot "
+                .. unit_number)
+        end
+    end
+
+    if next(pending) == nil then
+        storage.transport_drone_depot_discovery = nil
+    end
+end
+
 --- @function OnEntityCreated
 -- on_entity_cloned reports the new entity as `destination`; without it a
 -- cloned freezer was never tracked.
 local function OnEntityCreated(event)
     local entity = event.created_entity or event.entity or event.destination
     if not (entity and entity.valid) then return end
+
+    local depot_spec = TRANSPORT_DEPOT_BUILD_NAMES[entity.name]
+    if depot_spec then
+        queue_transport_drone_discovery(entity, depot_spec, event.tick)
+        return
+    end
 
     local spec = TRACKED[entity.name]
     if spec then
@@ -248,6 +346,15 @@ local function OnEntityRemoved(event)
         end
         if hub and hub.valid then
             executor.refresh_platform(hub, event.tick, entity)
+        end
+        return
+    end
+
+    if TRANSPORT_DEPOT_BUILD_NAMES[entity.name] then
+        local pending = storage.transport_drone_depot_discovery
+        if pending then
+            pending[entity.unit_number] = nil
+            if next(pending) == nil then storage.transport_drone_depot_discovery = nil end
         end
         return
     end
@@ -350,6 +457,7 @@ local function OnTick(event)
     end
     executor.ensure_rate_history(event.tick)
     executor.check_warehouse_power(event.tick)
+    discover_transport_drone_cargo(event.tick)
     if config.probes_on then executor.run_probes(event.tick) end
     scheduler.tick(event.tick, executor.process_entry)
 end
@@ -462,6 +570,9 @@ local function init_entities(reset_timing)
     end
 
     scheduler.reset_state()
+    -- Existing cargo chests are found by the scan below; pending one-tick
+    -- discoveries from the previous configuration are therefore redundant.
+    storage.transport_drone_depot_discovery = nil
 
     local names = tracked_names()
     if #names == 0 then return end
@@ -604,11 +715,20 @@ local function init_events()
         thermal.add_aai_loaders(prototypes.get_entity_filtered{{filter = "type", type = "loader-1x1"}})
     end
     describe_thermal_equipment()
+    describe_transport_drones_equipment()
     config.refresh()
     executor.init_cache()
 
     local filter = {}
     for _, name in pairs(tracked_names()) do
+        filter[#filter + 1] = { filter = "name", name = name }
+    end
+    local depot_names = {}
+    for name in pairs(TRANSPORT_DEPOT_BUILD_NAMES) do
+        depot_names[#depot_names + 1] = name
+    end
+    table.sort(depot_names)
+    for _, name in ipairs(depot_names) do
         filter[#filter + 1] = { filter = "name", name = name }
     end
     -- Track ordinary cargo bays too: they can connect or disconnect a freezing
