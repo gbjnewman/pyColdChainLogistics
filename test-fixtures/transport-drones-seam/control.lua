@@ -437,8 +437,14 @@ local function start_transit_baseline()
 end
 
 local function observe_transit(state)
-    local source = assert(game.get_entity_by_unit_number(state.source_unit), "Transit source disappeared")
-    local destination = assert(game.get_entity_by_unit_number(state.destination_unit), "Transit destination disappeared")
+    -- Hidden companion prototypes need not support get_entity_by_unit_number.
+    -- Resolve the same registered upstream-owned entities as the other seam tests.
+    local source = remote.call("pycc-seam-observe", "companions", state.source_unit).entity
+    local destination = remote.call("pycc-seam-observe", "companions", state.request_unit).stock
+    assert(source and source.valid and source.unit_number == state.source_unit,
+        "Transit source ownership changed")
+    assert(destination and destination.valid and destination.unit_number == state.destination_unit,
+        "Transit destination ownership changed")
     local supply = source.get_inventory(defines.inventory.chest)
     local stock = destination.get_inventory(defines.inventory.chest)
     local left = supply.get_item_count(transit_item)
