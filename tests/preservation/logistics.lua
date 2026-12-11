@@ -183,7 +183,7 @@ return function()
             inserter.drop_target = destination
             assert(inserter.pickup_target == source and inserter.drop_target == destination,
                 name .. " could not bind its source and destination")
-            generator.power_production = 100000000
+            generator.power_production = 100000000 / 60 -- 100 MW; runtime values are J/tick.
             generator.power_usage = 0
             generator.energy = generator.electric_buffer_size
 
