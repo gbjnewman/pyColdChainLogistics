@@ -9,8 +9,6 @@ Outstanding work only. Completed work is recorded in Git history and the changel
 
 ## 3. Testing and release integrity
 
-- [ ] **Enforce committed, tested release source.** The release builder currently reads working-tree bytes using Git-index paths. Refuse dirty tracked, staged and untracked changes; require the intended release ref and package its committed tree or prove identical contents. Print source commit and ZIP SHA-256; verify exact-source CI before publication.
-- [ ] **Reconcile 1.3.1 publication evidence.** Verify Mod Portal upload, GitHub release/tag, metadata and archive checksum where evidence is available. Do not invent a missing historical checksum.
 - [ ] Remove machine-specific source-path metadata from `graphics/preservation-warehouse-front.png` (formerly `large-chest-front.png`); inspect other shipped assets for the same issue. Preserve pixel data and required metadata.
 
 ## 4. Transport Drones (Continuous) compatibility
