@@ -4,8 +4,6 @@ Outstanding work only. Completed work is recorded in Git history and the changel
 
 ## 1. Compatibility and migrations
 
-- [ ] **Establish the supported historical upgrade boundary.** Verify the 1.0.1 release-source fixture across the existing migration matrix; document the distinction between release-source coverage and synthetic historical mappings. Retain older migration code without claiming a full Factorio 2.0 save upgrade is verified.
-- [ ] **Validate minimum Factorio version.** `info.json` declares base >= 2.1.2; CI uses 2.1.25. Test the declared minimum if available or raise it to the oldest version actually supported and tested.
 - [ ] **Resolve optional Factorio-Tiberium support.** Test the fuel-cell recipe substitution in a dedicated configuration or narrow/remove the compatibility claim.
 - [ ] Reconcile advertised configurations and any remaining progression/force-state coverage gaps. Existing base, Space Age, standalone PyIndustry, Full Py, PyHardMode and six AAI profiles already cover final prototypes and research gating; reuse that evidence. Check only unsupported or uncovered combinations, both unlock orders, late recipe unlocks, technology/recipe resets, force lifecycle and absence/graphics-only behaviour where not already covered. Keep AAI 0.3.0 minimum and pinned package aligned.
 

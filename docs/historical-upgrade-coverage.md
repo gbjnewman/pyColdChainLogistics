@@ -17,6 +17,12 @@ The 1.0.1 snapshot is the parent of the version bump to 1.0.2. A recursive Git t
 
 Run the suite with `bash scripts/test_save_migrations.sh "$PWD/<configured-test-data-dir>"`. It generates populated saves from each source, upgrades using the candidate and reloads using the real engine. Existing fixture assertions cover identities, settings, inventories, spoil ticks, quality, power charge, requests, blueprints, research, recipe access and preservation after reload. The existing migration matrix covers Base, Space Age, standalone PyIndustry, Full Py and PyHardMode.
 
+The 1.0.1 addition passed generation, upgrade and reload in all five migration configurations on [Core Tests run 48694894967](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/48694894967), commit `76aaf9751f29517cfc72364f25fd5714a3f79157`. The six [AAI checks](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/48694894950) also passed. This closes the historical release-source verification task.
+
+## Engine version
+
+As of 11 December 2026, Wube's [old version archive](https://factorio.com/download/archive/) lists 2.1.7 as the earliest available 2.1 build, not the previously declared minimum of 2.1.2. The complete current CI matrix runs 2.1.25. Rather than claim support for an unverified earlier engine or expand the matrix to another older experimental version, the next mod release declares `base >= 2.1.25`. This is a deliberate support boundary, not evidence that every earlier engine is incompatible. The historical fixture dependency declarations remain unchanged because the fixtures model older mod versions.
+
 ## Earlier identifiers
 
 [PR #74](https://github.com/gbjnewman/pyColdChainLogistics/pull/74) introduced independent synthetic seeds containing the old identifiers and runtime state. The pre-0.3 same-mod fixture and the Cold Chain Rework switch both passed generation, upgrade and reload in Base and Space Age on [Core Tests run 48692691876](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/48692691876), commit `5b664b1cbfe3176d196efc69ed580d2f6f0f9914`. All nine CI jobs passed on that commit. The fixture also exposed and exercises the production fix for runtime-setting events before the scheduler queue exists.
