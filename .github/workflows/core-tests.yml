@@ -103,6 +103,16 @@ jobs:
           FACTORIO_USERNAME: ${{ secrets.FACTORIO_USERNAME }}
           FACTORIO_TOKEN: ${{ secrets.FACTORIO_TOKEN }}
 
+      - name: Refrigerated Transport Drones integration tests
+        run: |
+          set -euo pipefail
+          cp factorio-test-no-space-age-data-dir/mods/mod-settings.dat factorio-test-transport-drones-data-dir/mods/mod-settings.dat
+          rm -f factorio-test-transport-drones-data-dir/test-results.json
+          factorio-test run --verbose --frozen-lockfile --forbid-only --config test-configs/transport-drones/factorio-test.json
+        env:
+          FACTORIO_USERNAME: ${{ secrets.FACTORIO_USERNAME }}
+          FACTORIO_TOKEN: ${{ secrets.FACTORIO_TOKEN }}
+
       - name: Standalone PyIndustry integration tests
         run: factorio-test run --verbose --frozen-lockfile --forbid-only --config test-configs/pyindustry/factorio-test.json
         env:
