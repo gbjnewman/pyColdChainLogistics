@@ -1,0 +1,391 @@
+-- Native depot lifecycle tests, isolated from the transit routes.
+local transport = require("__pyColdChainLogistics__/shared/transport-drones")
+local lifecycle = {}
+local item = "pycc-test-spoilable"
+
+local function td(method, ...)
+    return remote.call("transport_drones", method, ...)
+end
+
+local function parts(entity)
+    return remote.call("pycc-seam-observe", "companions", entity.unit_number)
+end
+
+local function cargo_of(surface, depot, family, tier)
+    local variant = transport[family][tier]
+    local name = family == "supply" and variant.chests[0] or variant.stock[0]
+    local found = surface.find_entities_filtered{position=depot.position, name=name}
+    assert(#found == 1, "Expected exactly one owned cargo chest: " .. name)
+    local cargo = found[1]
+    local p = parts(family == "supply" and cargo or depot)
+    if family == "supply" then
+        assert(p.entity == cargo and p.assembler == depot and p.condition.valid,
+            "Supply companion ownership changed")
+    else
+        assert(p.entity == depot and p.stock == cargo and p.declaration.valid and p.drone.valid,
+            "Request companion ownership changed")
+    end
+    return cargo, p
+end
+
+local function build(surface, family, tier, position, force, ghost)
+    local variant = transport[family][tier]
+    local name = family == "supply" and variant.machine or variant.entity
+    local entity
+    if ghost then
+        local g = assert(surface.create_entity{name="entity-ghost", inner_name=name,
+            position=position, direction=defines.direction.north, force=force, expires=false})
+        local _, revived = g.revive{raise_revive=true}
+        assert(revived and revived.valid, "Refrigerated depot revival failed")
+        entity = revived
+    else
+        entity = assert(surface.create_entity{name=name, position=position,
+            direction=defines.direction.north, force=force, raise_built=true})
+    end
+    return entity
+end
+
+local function check_registration(depot, cargo, family)
+    local owner = family == "supply" and cargo or depot
+    local info = assert(td("get_depot_info", owner.unit_number))
+    assert(info.entity == owner and info.type == depot.name and info.connected and info.network_id,
+        "Lifecycle depot not correctly registered: " .. depot.name)
+    return info.network_id
+end
+
+function lifecycle.start()
+    local surface = game.create_surface("pycc-depot-lifecycle")
+    surface.request_to_generate_chunks({16,0}, 2)
+    surface.force_generate_chunk_requests()
+    for _, entity in pairs(surface.find_entities_filtered{area={{-8,-8},{40,8}}}) do
+        if entity.valid then entity.destroy() end
+    end
+    local tiles = {}
+    for x=-8,40 do for y=-8,8 do
+        tiles[#tiles+1] = {name=y >= -4 and y <= -2
+            and "transport-drone-road" or "grass-1", position={x,y}}
+    end end
+    surface.set_tiles(tiles, false, false, false, true)
+    local state = {surface_index=surface.index, due=game.tick+900, depots={}}
+    for i, family in ipairs({"supply","request"}) do
+        local position = {x=i*12,y=0}
+        local depot = build(surface, family, 1, position, "player", false)
+        local cargo = cargo_of(surface, depot, family, 1)
+        local stack = cargo.get_inventory(defines.inventory.chest)[1]
+        assert(stack.set_stack{name=item,count=7,quality="rare"})
+        stack.spoil_tick = game.tick + 20000
+        state.depots[i] = {family=family, position=position, tier=1, depot=depot, cargo=cargo,
+            deadline=stack.spoil_tick}
+        check_registration(depot, cargo, family)
+    end
+    return state
+end
+
+-- A native script mining operation is not a player/robot mining simulation.
+-- Test the returned mining result and any physical cargo the upstream spills.
+-- Then re-place the next tier via genuine engine ghost revival.
+local function replace_by_mining(surface, record, tier)
+    local family, old = record.family, record.tier
+    local cargo, depot = record.cargo, record.depot
+    local old_owner = family == "supply" and cargo or depot
+    local owner_unit = old_owner.unit_number
+    local p = parts(old_owner)
+    local old_stack = cargo.get_inventory(defines.inventory.chest)[1]
+    assert(old_stack.valid_for_read and old_stack.count == 7 and old_stack.quality.name == "rare")
+    local deadline = old_stack.spoil_tick
+    assert(deadline > record.deadline, "Preservation did not run before mining")
+    local buffer = game.create_inventory(20)
+    assert(old_owner.mine{inventory=buffer, raise_destroyed=true}, "Depot mining failed: " .. family)
+    assert(not cargo.valid and not depot.valid, "Mining stranded a depot companion: " .. family)
+    if family == "supply" then
+        assert(not p.condition.valid, "Mining stranded supply condition")
+    else
+        assert(not p.declaration.valid and not p.drone.valid, "Mining stranded request companions")
+    end
+    assert(not td("get_depot_info", owner_unit), "Mined depot remains registered")
+    assert(buffer.get_item_count(transport[family][old].item) == 1,
+        "Mining returned the wrong depot item: " .. family)
+
+    local delivered = 0
+    local function inspect(stack)
+        if stack.valid_for_read and stack.name == item then
+            assert(stack.quality.name == "rare" and stack.spoil_tick == deadline,
+                "Mining changed cargo quality or freshness: " .. family)
+            delivered = delivered + stack.count
+        end
+    end
+    for i=1,#buffer do inspect(buffer[i]) end
+    local ground = surface.find_entities_filtered{type="item-entity",
+        area={{record.position.x-5,-5},{record.position.x+5,5}}}
+    for _, entity in pairs(ground) do inspect(entity.stack) end
+    assert(delivered == 7, "Mining lost or duplicated cargo: " .. family .. " count=" .. delivered)
+
+    local replacement = build(surface, family, tier, record.position, "player", true)
+    local replacement_cargo = cargo_of(surface, replacement, family, tier)
+    local inv = replacement_cargo.get_inventory(defines.inventory.chest)
+    local function transfer(stack)
+        if stack.valid_for_read and stack.name == item then
+            assert(inv.insert(stack) == stack.count, "Replacement cargo transfer failed")
+            stack.clear()
+        end
+    end
+    for i=1,#buffer do transfer(buffer[i]) end
+    for _, entity in pairs(ground) do
+        if entity.valid and entity.stack.valid_for_read and entity.stack.name == item then
+            transfer(entity.stack)
+            if entity.valid then entity.destroy() end
+        end
+    end
+    buffer.destroy()
+    assert(inv.get_item_count{name=item,quality="rare"} == 7 and inv[1].spoil_tick == deadline,
+        "Rebuilt tier did not retain cargo exactly: " .. family)
+    check_registration(replacement, replacement_cargo, family)
+    record.depot, record.cargo, record.tier, record.deadline = replacement, replacement_cargo, tier, deadline
+    log("TD-LIFECYCLE mine/revive PASS: " .. family .. " mk" .. old .. " -> mk" .. tier)
+end
+
+local function make_surface(name)
+    local surface = game.create_surface(name)
+    surface.request_to_generate_chunks({16,0}, 2)
+    surface.force_generate_chunk_requests()
+    for _, entity in pairs(surface.find_entities_filtered{area={{-16,-16},{48,16}}}) do
+        if entity.valid then entity.destroy() end
+    end
+    local tiles = {}
+    for x=-16,48 do for y=-12,12 do
+        tiles[#tiles+1] = {name="grass-1",position={x,y}}
+    end end
+    surface.set_tiles(tiles, false, false, false, true)
+    return surface
+end
+
+local function road(surface, left, right, y)
+    local tiles = {}
+    for x=math.floor(left)-5,math.ceil(right)+5 do
+        for dy=-4,-2 do
+            tiles[#tiles+1] = {name="transport-drone-road",position={x,math.floor(y)+dy}}
+        end
+    end
+    surface.set_tiles(tiles, false, false, false, true)
+end
+
+local function connector(entity, colour)
+    local wire = assert(entity.get_wire_connector(defines.wire_connector_id["circuit_" .. colour], true),
+        "Missing native " .. colour .. " circuit endpoint on " .. entity.name)
+    return wire
+end
+
+local function check_wire(owner, combinator)
+    for _, colour in ipairs({"red","green"}) do
+        assert(connector(owner, colour).is_connected_to(connector(combinator, colour)),
+            "Depot " .. colour .. " wire lost: " .. owner.name)
+    end
+end
+
+local function check_force(record, force)
+    local depot, cargo = record.depot, record.cargo
+    assert(depot.valid and cargo.valid and depot.force == force and cargo.force == force,
+        "Force merge split or replaced a depot")
+    local current, p = cargo_of(depot.surface, depot, record.family, record.tier)
+    assert(current == cargo, "Force merge changed cargo companion")
+    if record.family == "supply" then
+        assert(p.condition.force == force, "Force merge left supply condition on old force")
+    else
+        assert(p.declaration.force == force and p.drone.force == force,
+            "Force merge left requester companions on old force")
+    end
+    assert(record.combinator.valid and record.combinator.force == force)
+    check_wire(record.family == "supply" and cargo or depot, record.combinator)
+    check_registration(depot, cargo, record.family)
+    local stack = cargo.get_inventory(defines.inventory.chest)[1]
+    assert(stack.valid_for_read and stack.name == item and stack.count == 7
+        and stack.quality.name == "rare" and stack.spoil_tick > record.deadline,
+        "Force lifecycle did not preserve cargo")
+    record.deadline = stack.spoil_tick
+end
+
+local function start_force_case(state)
+    local surface = make_surface("pycc-depot-force")
+    road(surface, 8, 28, 0)
+    local force = game.create_force("pycc-depot-lifecycle-force")
+    state.force_surface = surface.index
+    state.force_index = force.index
+    state.force_depots = {}
+    for i, family in ipairs({"supply","request"}) do
+        local position = {x=i*12,y=0}
+        local depot = build(surface, family, 2, position, force, false)
+        local cargo = cargo_of(surface, depot, family, 2)
+        local combinator = assert(surface.create_entity{name="constant-combinator",
+            position={position.x,4},force=force})
+        local owner = family == "supply" and cargo or depot
+        for _, colour in ipairs({"red","green"}) do
+            assert(connector(owner, colour).connect_to(connector(combinator, colour)),
+                "Native circuit wiring failed: " .. family)
+        end
+        check_wire(owner, combinator)
+        local stack = cargo.get_inventory(defines.inventory.chest)[1]
+        assert(stack.set_stack{name=item,count=7,quality="rare"})
+        stack.spoil_tick = game.tick + 20000
+        state.force_depots[i] = {family=family,tier=2,depot=depot,cargo=cargo,
+            combinator=combinator,deadline=stack.spoil_tick,owner_unit=owner.unit_number}
+        check_registration(depot,cargo,family)
+    end
+    state.phase = "before-merge"
+    state.due = game.tick + 900
+end
+
+local function copy_blueprint(state)
+    local source = assert(game.get_surface(state.force_surface))
+    local destination = make_surface("pycc-depot-blueprint")
+    local inv = game.create_inventory(1)
+    local blueprint = inv[1]
+    assert(blueprint.set_stack{name="blueprint",count=1})
+    blueprint.create_blueprint{surface=source,force="player",area={{7,-2},{29,7}}}
+    assert(blueprint.is_blueprint_setup(), "Engine did not capture the depot blueprint")
+    local ghosts = blueprint.build_blueprint{surface=destination,force="player",
+        position={18,0},raise_built=true,skip_fog_of_war=true}
+    assert(#ghosts > 0, "Engine did not build any depot blueprint ghosts")
+
+    -- Prepare roads relative to the engine's snapped blueprint position,
+    -- not a guessed blueprint-centre offset. No real depot is created
+    -- by the fixture: all copies must come from the returned ghosts.
+    local supply = transport.supply[2]
+    local requester = transport.request[2]
+    local depot_positions = {}
+    for _, ghost in ipairs(ghosts) do
+        if ghost.valid and ghost.type == "entity-ghost" then
+            local name = ghost.ghost_name
+            if name == supply.machine or name == supply.chests[0] then
+                depot_positions.supply = ghost.position
+            elseif name == requester.entity or name == requester.stock[0] then
+                depot_positions.request = ghost.position
+            end
+        end
+    end
+    assert(depot_positions.supply and depot_positions.request,
+        "Native blueprint did not include both refrigerated depot families")
+    assert(depot_positions.supply.y == depot_positions.request.y,
+        "Blueprint changed depot layout")
+    road(destination, depot_positions.supply.x, depot_positions.request.x, depot_positions.supply.y)
+    for _, ghost in ipairs(ghosts) do
+        if ghost.valid and ghost.type == "entity-ghost" then
+            local _, revived = ghost.revive{raise_revive=true}
+            assert(revived and revived.valid, "Could not revive native blueprint entity")
+        end
+    end
+    inv.destroy()
+
+    state.blueprint_surface = destination.index
+    state.blueprint_depots = {}
+    for i, family in ipairs({"supply","request"}) do
+        local variant = transport[family][2]
+        local name = family == "supply" and variant.machine or variant.entity
+        local found = destination.find_entities_filtered{name=name}
+        assert(#found == 1, "Blueprint did not recreate exactly one " .. name)
+        local depot = found[1]
+        local cargo = cargo_of(destination, depot, family, 2)
+        local owner = family == "supply" and cargo or depot
+        local combinators = destination.find_entities_filtered{name="constant-combinator",
+            position={depot.position.x,depot.position.y+4}}
+        assert(#combinators == 1, "Blueprint did not recreate the circuit peer")
+        check_wire(owner, combinators[1])
+        local network = check_registration(depot,cargo,family)
+        local original = state.force_depots[i]
+        assert(network ~= check_registration(original.depot,original.cargo,family),
+            "Separate surfaces share a road network")
+        local inventory = cargo.get_inventory(defines.inventory.chest)
+        assert(inventory.is_empty(), "Blueprint duplicated live cargo")
+        local stack = inventory[1]
+        assert(stack.set_stack{name=item,count=7,quality="rare"})
+        stack.spoil_tick = game.tick + 20000
+        state.blueprint_depots[i] = {family=family,tier=2,depot=depot,cargo=cargo,
+            combinator=combinators[1],deadline=stack.spoil_tick,owner_unit=owner.unit_number}
+    end
+    log("TD-LIFECYCLE blueprint and red/green wires PASS")
+    state.phase = "blueprint"
+    state.due = game.tick + 900
+end
+
+local function observe_force_case(state)
+    if state.phase == "before-merge" then
+        local force = assert(game.forces[state.force_index])
+        for _, record in ipairs(state.force_depots) do check_force(record, force) end
+        game.merge_forces(force, game.forces.player)
+        state.phase = "merged"
+        state.due = game.tick + 900
+        return false
+    elseif state.phase == "merged" then
+        for _, record in ipairs(state.force_depots) do check_force(record, game.forces.player) end
+        log("TD-LIFECYCLE force merge PASS")
+        copy_blueprint(state)
+        return false
+    elseif state.phase == "blueprint" then
+        for _, record in ipairs(state.blueprint_depots) do check_force(record, game.forces.player) end
+        for _, record in ipairs(state.force_depots) do check_force(record, game.forces.player) end
+        assert(game.delete_surface(game.get_surface(state.force_surface)), "Live depot surface deletion failed")
+        state.phase = "deleted"
+        state.due = game.tick + 900
+        return false
+    elseif state.phase == "deleted" then
+        assert(not game.get_surface(state.force_surface), "Deleted depot surface survived")
+        for _, record in ipairs(state.force_depots) do
+            assert(not record.depot.valid and not record.cargo.valid
+                and not td("get_depot_info", record.owner_unit),
+                "Surface deletion stranded a native registration")
+        end
+        for _, record in ipairs(state.blueprint_depots) do check_force(record, game.forces.player) end
+        -- The second surface must still be registered and preserving;
+        -- delete it too and check its native records independently.
+        assert(game.delete_surface(game.get_surface(state.blueprint_surface)))
+        state.phase = "deleted-copy"
+        state.due = game.tick + 900
+        return false
+    elseif state.phase == "deleted-copy" then
+        assert(not game.get_surface(state.blueprint_surface))
+        for _, record in ipairs(state.blueprint_depots) do
+            assert(not record.depot.valid and not record.cargo.valid
+                and not td("get_depot_info", record.owner_unit),
+                "Blueprint surface deletion stranded a native registration")
+        end
+        log("TD-LIFECYCLE live surface deletion and isolation PASS")
+        return true
+    end
+    error("Unknown lifecycle phase " .. tostring(state.phase))
+end
+
+function lifecycle.observe(state)
+    if game.tick < state.due then return false end
+    if state.force_surface then return observe_force_case(state) end
+    local surface = assert(game.get_surface(state.surface_index))
+    if not state.phase then
+        for _, record in ipairs(state.depots) do replace_by_mining(surface, record, 3) end
+        state.phase = "upgraded"
+        state.due = game.tick + 900
+        return false
+    elseif state.phase == "upgraded" then
+        for _, record in ipairs(state.depots) do replace_by_mining(surface, record, 1) end
+        state.phase = "downgraded"
+        state.due = game.tick + 900
+        return false
+    end
+    for _, record in ipairs(state.depots) do
+        local stack = record.cargo.get_inventory(defines.inventory.chest)[1]
+        assert(stack.valid_for_read and stack.name == item and stack.count == 7
+            and stack.quality.name == "rare" and stack.spoil_tick > record.deadline,
+            "Preservation did not resume after downgrade: " .. record.family)
+        local cargo, p = cargo_of(surface, record.depot, record.family, record.tier)
+        local owner = record.family == "supply" and cargo or record.depot
+        local unit = owner.unit_number
+        owner.destroy{raise_destroy=true}
+        assert(not cargo.valid and not record.depot.valid and not td("get_depot_info", unit),
+            "Replacement depot teardown failed")
+        if record.family == "supply" then assert(not p.condition.valid)
+        else assert(not p.declaration.valid and not p.drone.valid) end
+    end
+    game.delete_surface(surface)
+    log("TD-LIFECYCLE mined replacement and preservation PASS")
+    start_force_case(state)
+    return false
+end
+
+return lifecycle

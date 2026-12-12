@@ -90,6 +90,13 @@ done
 echo "TD-SEAM all-quality registration, lifecycle and burst preservation PASS"
 grep -Fq "TD-TRANSIT baseline delivery PASS:" "$dir/drone-preservation.log"
 grep -Fq "TD-TRANSIT selected mode PASS: native" "$dir/drone-preservation.log"
+for case in ordinary-to-mk3 mk1-to-mk3 mk3-to-ordinary; do
+    grep -Fq "TD-LIFECYCLE destination PASS: $case" "$dir/drone-preservation.log"
+done
+grep -Fq "TD-LIFECYCLE mined replacement and preservation PASS" "$dir/drone-preservation.log"
+grep -Fq "TD-LIFECYCLE force merge PASS" "$dir/drone-preservation.log"
+grep -Fq "TD-LIFECYCLE blueprint and red/green wires PASS" "$dir/drone-preservation.log"
+grep -Fq "TD-LIFECYCLE live surface deletion and isolation PASS" "$dir/drone-preservation.log"
 grep -Fq "TD-REROUTE PASS: refused-reroute" "$dir/drone-preservation.log"
 if grep -Fq "PYCC-TD transit wrappers installed:" "$dir/drone-preservation.log"; then
     echo "Native mode unexpectedly installed transit wrappers" >&2
@@ -112,6 +119,13 @@ factorio --create "$dir/cold-chain.zip" --map-gen-seed 12345 --mod-directory "$d
 factorio --benchmark "$dir/cold-chain.zip" --benchmark-ticks 14000 --benchmark-runs 1 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/drone-cold-transit.log"
 grep -Fq "PYCC-TD transit wrappers installed: cold-chain" "$dir/drone-cold-transit.log"
 grep -Fq "TD-TRANSIT selected mode PASS: cold-chain" "$dir/drone-cold-transit.log"
+for case in ordinary-to-mk3 mk1-to-mk3 mk3-to-ordinary; do
+    grep -Fq "TD-LIFECYCLE destination PASS: $case" "$dir/drone-cold-transit.log"
+done
+grep -Fq "TD-LIFECYCLE mined replacement and preservation PASS" "$dir/drone-cold-transit.log"
+grep -Fq "TD-LIFECYCLE force merge PASS" "$dir/drone-cold-transit.log"
+grep -Fq "TD-LIFECYCLE blueprint and red/green wires PASS" "$dir/drone-cold-transit.log"
+grep -Fq "TD-LIFECYCLE live surface deletion and isolation PASS" "$dir/drone-cold-transit.log"
 for case in refused-reroute partial-reroute reserved-expiry; do
     grep -Fq "TD-REROUTE PASS: $case" "$dir/drone-cold-transit.log"
 done
