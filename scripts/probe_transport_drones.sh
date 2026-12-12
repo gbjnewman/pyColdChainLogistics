@@ -94,6 +94,9 @@ for case in ordinary-to-mk3 mk1-to-mk3 mk3-to-ordinary; do
     grep -Fq "TD-LIFECYCLE destination PASS: $case" "$dir/drone-preservation.log"
 done
 grep -Fq "TD-LIFECYCLE mined replacement and preservation PASS" "$dir/drone-preservation.log"
+grep -Fq "TD-LIFECYCLE force merge PASS" "$dir/drone-preservation.log"
+grep -Fq "TD-LIFECYCLE blueprint and red/green wires PASS" "$dir/drone-preservation.log"
+grep -Fq "TD-LIFECYCLE live surface deletion and isolation PASS" "$dir/drone-preservation.log"
 grep -Fq "TD-REROUTE PASS: refused-reroute" "$dir/drone-preservation.log"
 if grep -Fq "PYCC-TD transit wrappers installed:" "$dir/drone-preservation.log"; then
     echo "Native mode unexpectedly installed transit wrappers" >&2
@@ -120,6 +123,9 @@ for case in ordinary-to-mk3 mk1-to-mk3 mk3-to-ordinary; do
     grep -Fq "TD-LIFECYCLE destination PASS: $case" "$dir/drone-cold-transit.log"
 done
 grep -Fq "TD-LIFECYCLE mined replacement and preservation PASS" "$dir/drone-cold-transit.log"
+grep -Fq "TD-LIFECYCLE force merge PASS" "$dir/drone-cold-transit.log"
+grep -Fq "TD-LIFECYCLE blueprint and red/green wires PASS" "$dir/drone-cold-transit.log"
+grep -Fq "TD-LIFECYCLE live surface deletion and isolation PASS" "$dir/drone-cold-transit.log"
 for case in refused-reroute partial-reroute reserved-expiry; do
     grep -Fq "TD-REROUTE PASS: $case" "$dir/drone-cold-transit.log"
 done
