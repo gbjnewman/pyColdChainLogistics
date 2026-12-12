@@ -1,5 +1,6 @@
 local supported = script.active_mods["Transport_Drones_Continued_Fixed"] == "2.1.14"
 local transport_drones = require("__pyColdChainLogistics__/shared/transport-drones")
+local depot_lifecycle = require("lifecycle")
 local machine_name, chest_name = "pycc-seam-supply-machine", "pycc-seam-supply-chest"
 local request_name, stock_name = "pycc-seam-request", "pycc-seam-request-stock"
 local active_qualities = {}
@@ -493,13 +494,15 @@ local function start_transit_case(case)
     local variant = transport_drones.supply[case.tier]
     local machine = build(variant and variant.machine or "supply-depot-machine", {0,0})
     local source = one(surface, {0,0}, variant and variant.chests[0] or "supply-depot-chest")
-    local request = build("request-depot-item", {distance,0})
+    local request_variant = transport_drones.request[case.destination_tier]
+    local request = build(request_variant and request_variant.entity or "request-depot-item", {distance,0})
     local parts = owned(request)
-    local destination = check_owned(parts.stock, "request-depot-stock-chest", request.position)
+    local destination = check_owned(parts.stock,
+        request_variant and request_variant.stock[0] or "request-depot-stock-chest", request.position)
     local declaration = check_owned(parts.declaration, "request-depot-declaration-chest", request.position)
     local drones = check_owned(parts.drone, "request-depot-drone-chest", request.position)
     local network = check_depot(source, variant and machine.name or "supply-depot")
-    assert(check_depot(request, "request-depot-item") == network, "Transit depots disconnected")
+    assert(check_depot(request, request.name) == network, "Transit depots disconnected")
     local item = case.item or transit_item
     local quality = case.quality or "normal"
     local proto = assert(prototypes.item[item])
@@ -557,6 +560,7 @@ local function start_transit_case(case)
         request_unit=request.unit_number, started=game.tick, deadline=deadline,
         lifetime=lifetime, count=count, distance=distance,
         save_snapshot=case.save_snapshot,
+        destination_tier=case.destination_tier,
     }
 end
 
@@ -734,6 +738,28 @@ local function observe_transit(state)
     local cargo = remote.call("pycc-seam-observe", "cargo_for_request", state.request_unit)
     verify_inflight_reload(state, cargo)
 
+    if state.arrival then
+        assert(left == 0 and not cargo and ledger(state.request_unit) == 0,
+            "Delivered cargo was re-reserved or picked up: " .. state.label)
+        local stack = stock[1]
+        assert(total == state.count and stack.valid_for_read and stack.name == state.item
+            and stack.count == state.count and stack.quality.name == state.quality,
+            "Destination storage changed delivered quantity or quality: " .. state.label)
+        if game.tick - state.arrival < 3600 then return false end
+        local rate = ({5, 10, 20})[state.destination_tier] or 1
+        local expected = game.tick - state.arrival
+            - (math.floor(game.tick / rate) - math.floor(state.arrival / rate))
+        local shift = stack.spoil_tick - state.arrival_deadline
+        local tolerance = rate == 1 and 0
+            or settings.global["fridge-max-refresh-gap"].value + 2
+        assert(math.abs(shift - expected) <= tolerance,
+            "Wrong destination storage rate: " .. state.label
+                .. " shift=" .. shift .. " expected=" .. expected)
+        log("TD-LIFECYCLE destination PASS: " .. state.label .. " storage_rate=" .. rate
+            .. " shift=" .. shift .. " expected=" .. expected)
+        return true
+    end
+
     if not state.pickup then
         if left > 0 then
             assert(left == state.count, "Unexpected split pickup: " .. state.label)
@@ -879,6 +905,11 @@ local function observe_transit(state)
             end
         end
         log("TD-TRANSIT case PASS: " .. state.label)
+        if state.destination_tier ~= nil then
+            state.arrival = game.tick
+            state.arrival_deadline = stock[1].spoil_tick
+            return false
+        end
         if state.save_snapshot then
             assert(storage.seam.inflight_snapshot and storage.seam.inflight_snapshot.verified,
                 "In-flight save was not reloaded and verified")
@@ -1001,6 +1032,9 @@ local function start_transit_tests()
     local cases = {
         {label="ordinary", tier=0, multiplier=cold and 1 or 0},
         {label="refused-reroute", tier=0, multiplier=cold and 1 or 0, reroute="refused"},
+        {label="ordinary-to-mk3", tier=0, destination_tier=3, multiplier=cold and 1 or 0},
+        {label="mk1-to-mk3", tier=1, destination_tier=3, multiplier=cold and 5 or 0},
+        {label="mk3-to-ordinary", tier=3, destination_tier=0, multiplier=cold and 20 or 0},
     }
     if cold then
         cases[#cases+1] = {label="partial-reroute", tier=2, multiplier=10,
@@ -1033,6 +1067,7 @@ local function start_transit_tests()
     local pending = {}
     for _, case in ipairs(cases) do pending[#pending+1] = start_transit_case(case) end
     storage.seam.transit = pending
+    storage.seam.depot_lifecycle = depot_lifecycle.start()
 end
 
 script.on_event(defines.events.on_tick, function()
@@ -1065,6 +1100,11 @@ script.on_event(defines.events.on_tick, function()
             start_refrigerated_test(surface)
         end
         return
+    end
+
+    if storage.seam.depot_lifecycle
+        and depot_lifecycle.observe(storage.seam.depot_lifecycle) then
+        storage.seam.depot_lifecycle = nil
     end
 
     local preservation = storage.seam.preservation
