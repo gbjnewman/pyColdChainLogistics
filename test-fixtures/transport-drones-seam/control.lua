@@ -493,8 +493,13 @@ local function observe_transit(state)
                 local events = 0
                 for _, event in ipairs(storage.seam.context_events or {}) do
                     if event.surface == surface.index then
-                        assert(event.tick == game.tick and event.position
-                            and event.position.x >= 90 and event.position.x <= 100,
+                        -- The AI completion callback can run after the
+                        -- fixture's on_tick sample. Handoff must therefore
+                        -- have occurred in this one-tick observation window.
+                        assert(event.tick >= game.tick - 1 and event.tick <= game.tick
+                            and event.tick >= state.deadline and event.position
+                            and event.position.x >= 90 and event.position.x <= 100
+                            and event.position.y >= -4 and event.position.y <= 1,
                             "Contextual effect occurred outside the handoff: " .. serpent.line(event))
                         events = events + 1
                     end
