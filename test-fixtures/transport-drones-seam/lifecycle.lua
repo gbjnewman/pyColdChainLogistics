@@ -170,8 +170,9 @@ local function road(surface, left, right, y)
 end
 
 local function connector(entity, colour)
-    return assert(entity.get_wire_connector(defines.wire_connector_id["circuit_" .. colour], true),
+    local wire = assert(entity.get_wire_connector(defines.wire_connector_id["circuit_" .. colour], true),
         "Missing native " .. colour .. " circuit endpoint on " .. entity.name)
+    return wire
 end
 
 local function check_wire(owner, combinator)
