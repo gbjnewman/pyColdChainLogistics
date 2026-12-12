@@ -422,13 +422,29 @@ local function start_transit_case(case)
         assert(td("get_network_item_supply", network, item) == count, "Transit cargo not published")
     end
 
-    local sections = assert(declaration.get_logistic_sections(), "Missing declaration sections")
-    local section = sections.get_section(1) or sections.add_section()
-    section.set_slot(1, {value={type="item", name=item, quality=quality, comparator="="},
-        min=count, max=count})
-    local filter = section.get_slot(1)
-    assert(filter and filter.value and filter.value.name == item and filter.min == count,
-        "Native declaration did not retain request")
+    local function declare(chest, name, amount)
+        local sections = assert(chest.get_logistic_sections(), "Missing declaration sections")
+        local section = sections.get_section(1) or sections.add_section()
+        section.set_slot(1, {value={type="item", name=name, quality=quality, comparator="="},
+            min=amount, max=amount})
+        local filter = section.get_slot(1)
+        assert(filter and filter.value and filter.value.name == name and filter.min == amount,
+            "Native declaration did not retain request")
+    end
+    declare(declaration, item, count)
+    local redirects
+    if case.reroute then
+        redirects = {}
+        for i, x in ipairs({64, 32}) do
+            local alternate = build("request-depot-item", {x,0})
+            local alternate_parts = owned(alternate)
+            assert(check_depot(alternate, "request-depot-item") == network,
+                "Alternate requester disconnected")
+            declare(alternate_parts.declaration, item, count)
+            assert(td("force_depot_update", alternate.unit_number))
+            redirects[i] = alternate.unit_number
+        end
+    end
     local fuel = assert(prototypes.recipe["fuel-depots"], "Missing native fuel recipe").products[1].name
     request.set_fluid(1, {name=fuel, amount=5000, temperature=15})
     assert(request.get_fluid(1), "Could not fill requester fuel box")
@@ -442,10 +458,129 @@ local function start_transit_case(case)
         result=case.result, consumed=case.consumed, multiplier=case.multiplier,
         context=case.context, world_result=case.world_result, trigger_count=case.trigger_count,
         world_unit=case.world_unit, surface_index=surface.index,
+        reroute=case.reroute, redirects=redirects,
         source_unit=source.unit_number, destination_unit=destination.unit_number,
         request_unit=request.unit_number, started=game.tick, deadline=deadline,
         lifetime=lifetime, count=count,
     }
+end
+
+-- The fixture occupies actual stock slots after pickup, not the upstream
+-- acceptance function. Keep the ordinary requester's physical capacity as
+-- the only cause of refusal. Count fixture stock separately from drone cargo.
+local function occupy_stock(inv, item, quality, leave, count)
+    assert(inv.is_empty(), "Fixture cannot occupy nonempty stock")
+    local filler = "copper-plate"
+    local seed = count - leave
+    if leave > 0 then
+        assert(inv[1].set_stack{name=item, count=seed, quality=quality})
+    end
+    local first = leave > 0 and 2 or 1
+    local size = prototypes.item[filler].stack_size
+    for i = first, #inv do
+        assert(inv[i].set_stack{name=filler, count=size})
+    end
+    assert(inv.get_insertable_count{name=item, quality=quality} == leave,
+        "Fixture stock capacity mismatch")
+    return leave > 0 and seed or 0
+end
+
+local function ledger(unit)
+    local rows = remote.call("pycc-seam-observe", "reservations", unit)
+    local sum = 0
+    for _, count in pairs(rows) do
+        assert(type(count) == "number" and count >= 0,
+            "Invalid native reservation row: " .. serpent.line(rows))
+        sum = sum + count
+    end
+    return sum
+end
+
+local function observe_reroute(state, stock, cargo, left)
+    local first = state.redirects[1]
+    local second = state.redirects[2]
+    local inv1 = remote.call("pycc-seam-observe", "companions", first).stock.get_inventory(defines.inventory.chest)
+    local inv2 = remote.call("pycc-seam-observe", "companions", second).stock.get_inventory(defines.inventory.chest)
+    local filter = {name=state.item, quality=state.quality}
+    local final_filter = {name=state.result or state.item, quality=state.quality}
+    local home = stock.get_item_count(filter) - state.home_seed
+    local delivered1 = inv1.get_item_count(final_filter) - (state.first_seed or 0)
+    local delivered2 = inv2.get_item_count(final_filter)
+    local carried = cargo and cargo.count or 0
+    local claim1, claim2 = ledger(first), ledger(second)
+    assert(left == 0 and home >= 0 and delivered1 >= 0 and delivered2 >= 0,
+        "Invalid cargo accounting: " .. state.label)
+    assert(home + delivered1 + delivered2 + carried == state.count,
+        "Cargo lost/duplicated: " .. state.label .. " home=" .. home
+            .. " first=" .. delivered1 .. " second=" .. delivered2 .. " carried=" .. carried)
+    if cargo then
+        assert(cargo.index == state.drone_index, "Cargo changed drone")
+        assert(cargo.quality == state.quality, "Cargo quality changed")
+        if cargo.target == first then
+            assert(claim1 == carried and claim2 == 0 and cargo.reserved_key,
+                "Reroute to first depot has wrong reservation")
+            if not state.first_seen then
+                state.first_seen = game.tick
+                assert(home == state.home_leave, "Home accepted wrong amount")
+                -- First alternate advertised demand while empty. Occupy it
+                -- only once the actual reroute has reserved its cargo.
+                if state.reroute == "two-partial" then
+                    state.first_seed = occupy_stock(inv1, state.item, state.quality,
+                        math.floor(carried / 2), state.count)
+                    state.first_leave = math.floor(carried / 2)
+                end
+                log("TD-REROUTE reserved first: " .. state.label .. " count=" .. carried)
+            end
+        elseif cargo.target == second then
+            assert(state.first_seen and claim1 == 0 and claim2 == carried and cargo.reserved_key,
+                "Reservation was not moved from first depot to second")
+            assert(delivered1 == state.first_leave, "First alternate accepted wrong amount")
+            state.second_seen = game.tick
+        else
+            assert(claim1 == 0 and claim2 == 0, "Reservation before redirect")
+        end
+        if state.multiplier > 0 and cargo.transit and cargo.name == state.item then
+            local elapsed = cargo.transit.tick - state.pickup
+            local expected = 1 - (state.deadline - state.pickup) / state.lifetime
+                + elapsed / (state.lifetime * state.multiplier)
+            assert(math.abs(cargo.spoil_percent - expected) * state.lifetime <= 2,
+                "Refused remainder lost or double-counted ageing")
+        end
+    else
+        assert(state.first_seen and claim1 == 0 and claim2 == 0,
+            "Delivery completed without clearing inbound reservations")
+        if state.reroute == "two-partial" then
+            assert(state.second_seen and home == state.home_leave
+                and delivered1 == state.first_leave and delivered2 > 0,
+                "Did not exercise both partial handoffs")
+        else
+            assert(home == state.home_leave and delivered1 == state.count - home and delivered2 == 0,
+                "Unexpected final cargo distribution")
+        end
+        if not state.result then
+            local last = state.reroute == "two-partial" and inv2 or inv1
+            local stack = last[1]
+            assert(stack.valid_for_read and stack.name == state.item and stack.quality.name == state.quality)
+            local elapsed = game.tick - state.pickup
+            local shift = state.multiplier == 0 and elapsed or elapsed * (1 - 1 / state.multiplier)
+            assert(math.abs(stack.spoil_tick - state.deadline - shift) <= 2,
+                "Final rerouted cargo freshness differs from full elapsed transit")
+        else
+            assert(game.tick >= state.deadline and delivered1 == state.count,
+                "Reserved cargo did not transform in transit")
+        end
+        local surface = assert(game.get_surface(state.surface_index))
+        assert(surface.count_entities_filtered{type="item-entity"} == 0,
+            "Reroute unexpectedly spilled cargo")
+        log("TD-REROUTE PASS: " .. state.label .. " home=" .. home
+            .. " first=" .. delivered1 .. " second=" .. delivered2 .. " ledger=0")
+        return true
+    end
+    if game.tick - state.started >= 12000 then
+        error("Native reroute timed out: " .. state.label .. " cargo=" .. serpent.line(cargo)
+            .. " claim1=" .. claim1 .. " claim2=" .. claim2)
+    end
+    return false
 end
 
 local function observe_transit(state)
@@ -477,7 +612,17 @@ local function observe_transit(state)
                 "Upstream serialized the wrong pickup freshness: " .. state.label)
             log("TD-TRANSIT pickup " .. state.label .. " tick=" .. state.pickup
                 .. " deadline=" .. state.deadline .. " quality=" .. state.quality)
+            if state.reroute then
+                state.drone_index = cargo.index
+                state.home_leave = state.reroute == "two-partial" and math.floor(state.count / 2) or 0
+                state.home_seed = occupy_stock(stock, state.item, state.quality, state.home_leave, state.count)
+                state.first_seed = 0
+            end
         end
+    end
+
+    if state.reroute and state.pickup then
+        return observe_reroute(state, stock, cargo, left)
     end
 
     if state.pickup and (total > 0 or (state.consumed and not cargo)) then
@@ -655,8 +800,15 @@ end
 
 local function start_transit_tests()
     local cold = settings.startup[mode_setting].value == "cold-chain"
-    local cases = {{label="ordinary", tier=0, multiplier=cold and 1 or 0}}
+    local cases = {
+        {label="ordinary", tier=0, multiplier=cold and 1 or 0},
+        {label="refused-reroute", tier=0, multiplier=cold and 1 or 0, reroute="refused"},
+    }
     if cold then
+        cases[#cases+1] = {label="partial-reroute", tier=2, multiplier=10,
+            reroute="two-partial", quality="rare"}
+        cases[#cases+1] = {label="reserved-expiry", tier=0, multiplier=1,
+            reroute="refused", remaining=2600, result="iron-plate"}
         check_engine_expiry()
         if script.active_mods["space-age"] then check_context_expiry() end
         for tier, multiplier in ipairs({5, 10, 20}) do
