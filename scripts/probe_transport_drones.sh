@@ -207,7 +207,7 @@ verify_inflight_reload() {
     local fixture save log
     fixture="$(make_inflight_fixture "$target")"
     ln -sfn "$fixture" "$dir/mods/py-cold-chain-drone-seam-test"
-    save="$dir/saves/_autosave-pycc-td-inflight-$origin.zip"
+    save="$dir/saves/pycc-td-inflight-$origin.zip"
     log="$dir/drone-inflight-reload-$origin-to-$target.log"
     rm -f "$dir/mods/mod-settings.dat"
     factorio --benchmark "$save" --benchmark-ticks 12000 --benchmark-runs 1 \
