@@ -20,3 +20,24 @@ local vanishing = table.deepcopy(spoilable)
 vanishing.name = "pycc-transit-vanishing"
 vanishing.spoil_result = nil
 data:extend({chain_start, chain_next, vanishing})
+
+-- Contextual spoil triggers are a Space Age feature. Exercise both an actual
+-- script trigger and a native item result without relying on a particular egg.
+if mods["space-age"] then
+    local trigger = table.deepcopy(spoilable)
+    trigger.name = "pycc-transit-trigger"
+    trigger.spoil_to_trigger_result = {
+        items_per_trigger = 3,
+        trigger = {
+            type = "direct",
+            action_delivery = {
+                type = "instant",
+                source_effects = {{type="script", effect_id="pycc-transit-context"}},
+            },
+        },
+    }
+    local consumed = table.deepcopy(trigger)
+    consumed.name = "pycc-transit-trigger-consumed"
+    consumed.spoil_result = nil
+    data:extend({trigger, consumed})
+end

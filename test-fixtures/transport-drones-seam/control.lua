@@ -543,11 +543,76 @@ local function check_engine_expiry()
     log("TD-TRANSIT native expiry contract PASS")
 end
 
+-- Measure the engine context and stack-result contract directly on the
+-- actual Factorio surface. No synthetic invocation of trigger handlers.
+script.on_event(defines.events.on_script_trigger_effect, function(event)
+    if event.effect_id ~= "pycc-transit-context" then return end
+    local records = storage.seam.context_events
+    if not records then return end
+    local entity = event.source_entity
+    local target = event.target_entity
+    records[#records+1] = {
+        tick=game.tick, surface=event.surface_index,
+        source=entity and entity.valid and entity.name or nil,
+        target=target and target.valid and target.name or nil,
+        position=event.source_position,
+    }
+end)
+
+local function check_context_expiry()
+    local surface = game.create_surface("pycc-context-engine")
+    surface.request_to_generate_chunks({0,0}, 1)
+    surface.force_generate_chunk_requests()
+    for _, entity in pairs(surface.find_entities_filtered{area={{-8,-8},{8,8}}}) do
+        if entity.valid then entity.destroy() end
+    end
+    local tiles = {}
+    for x=-8,8 do for y=-8,8 do
+        tiles[#tiles+1] = {name="grass-1", position={x,y}}
+    end end
+    surface.set_tiles(tiles, false, false, false, true)
+    storage.seam.context_events = {}
+    local function expire(name, count, pos, quality)
+        local entity = assert(surface.create_entity{name="item-on-ground",
+            position=pos, stack={name=name,count=count,quality=quality or "normal"}})
+        assert(entity.stack.valid_for_read and entity.stack.count == count)
+        entity.stack.spoil_tick = game.tick - 1
+        return entity
+    end
+    local item = expire("pycc-transit-trigger", 10, {0,0}, "rare")
+    assert(#storage.seam.context_events == 4,
+        "Ground-stack expiry failed to execute native script triggers: " .. serpent.line(storage.seam.context_events))
+    assert(item.valid and item.stack.valid_for_read and item.stack.name == "iron-plate"
+        and item.stack.count == 10 and item.stack.quality.name == "rare",
+        "Contextual ground spoil result differs from native stack contract")
+    item.destroy()
+    local consumed = expire("pycc-transit-trigger-consumed", 10, {2,0})
+    assert(#storage.seam.context_events == 8, "No-result contextual effect count changed")
+    assert(not consumed.valid or not consumed.stack.valid_for_read,
+        "No-result contextual item survived expiry")
+    if consumed.valid then consumed.destroy() end
+    for _, event in ipairs(storage.seam.context_events) do
+        assert(event.surface == surface.index and event.source == "item-on-ground"
+            and event.position, "Native context missing surface/entity/position: " .. serpent.line(event))
+    end
+    local egg = prototypes.item["biter-egg"]
+    assert(egg and egg.spoil_to_trigger_result, "Missing real Space Age biter-egg trigger")
+    local before = surface.count_entities_filtered{type="unit", area={{-8,-8},{8,8}}}
+    local hatched = expire("biter-egg", 1, {4,0})
+    local after = surface.count_entities_filtered{type="unit", area={{-8,-8},{8,8}}}
+    assert(after > before, "Actual biter egg did not hatch from ground-stack expiry")
+    assert(not hatched.valid or not hatched.stack.valid_for_read, "Hatched egg survived expiry")
+    log("TD-CONTEXT engine PASS: script effects=8, preserved result/quality, consumed item, hatched egg; events="
+        .. serpent.line(storage.seam.context_events))
+    storage.seam.context_events = nil
+end
+
 local function start_transit_tests()
     local cold = settings.startup[mode_setting].value == "cold-chain"
     local cases = {{label="ordinary", tier=0, multiplier=cold and 1 or 0}}
     if cold then
         check_engine_expiry()
+        if script.active_mods["space-age"] then check_context_expiry() end
         for tier, multiplier in ipairs({5, 10, 20}) do
             cases[#cases+1] = {label="mk" .. tier, tier=tier, multiplier=multiplier}
         end

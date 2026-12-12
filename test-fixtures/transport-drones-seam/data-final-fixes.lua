@@ -6,6 +6,12 @@ for _, name in ipairs({"pycc-test-spoilable", "pycc-transit-chain-start", "pycc-
     assert(data.raw.recipe["request-" .. name], "Transport Drones did not generate the test cargo request recipe: " .. name)
 end
 
+if mods["space-age"] then
+    for _, name in ipairs({"pycc-transit-trigger", "pycc-transit-trigger-consumed", "biter-egg"}) do
+        assert(data.raw.recipe["request-" .. name], "Missing contextual cargo request recipe: " .. name)
+    end
+end
+
 -- The upstream request-recipe generator must see every refrigerated depot
 -- item; otherwise these depots cannot be requested through the drone network.
 for tier = 1, transport_drones.tier_count do
