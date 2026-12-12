@@ -150,9 +150,9 @@ rm -f "$dir/mods/mod-settings.dat"
 
 
 # Save a real drone while it is carrying a rare-quality refrigerated batch.
-# Reload the exact same in-flight save in the same mode and across both mode
-# transitions. The fixture requests an engine autosave only after pickup+600,
-# so the saved drone is demonstrably mid-route, not a pre-dispatch depot save.
+# Reload the exact same in-flight server save in the same mode and across both
+# mode transitions. The fixture requests the server save only after pickup+200,
+# so the snapshot is demonstrably mid-route, not a pre-dispatch depot save.
 make_inflight_fixture() {
     local mode="$1"
     local fixture="$dir/inflight-$mode-fixture"
@@ -169,7 +169,7 @@ LUA
 
 create_inflight_save() {
     local origin="$1"
-    local fixture save seed
+    local fixture save seed log
     fixture="$(make_inflight_fixture "$origin")"
     ln -sfn "$fixture" "$dir/mods/py-cold-chain-drone-seam-test"
     save="$dir/saves/pycc-td-inflight-$origin.zip"
