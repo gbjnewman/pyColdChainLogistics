@@ -405,8 +405,8 @@ function lifecycle.start_robots()
     power.power_usage = 0
     power.energy = power.electric_buffer_size
     port.energy = port.electric_buffer_size
-    local provider = place("logistic-chest-passive-provider",14,6)
-    local sink = place("logistic-chest-storage",22,6)
+    local provider = place("passive-provider-chest",14,6)
+    local sink = place("storage-chest",22,6)
     assert(port.get_inventory(defines.inventory.roboport_robot).insert{
         name="construction-robot",count=10} == 10)
     local state = {surface_index=surface.index,provider=provider,sink=sink,
