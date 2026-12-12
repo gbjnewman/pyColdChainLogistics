@@ -27,4 +27,10 @@ for tier = 1, transport_drones.tier_count do
     maps.companion_family[supply.machine] = "supply"
 end
 
+-- Loaded in Transport Drones' runtime context through its family registry.
+-- Native mode deliberately leaves the upstream cargo methods untouched.
+if settings.startup["pycc-transport-drones-transit-spoilage"].value == "cold-chain" then
+    require("__pyColdChainLogistics__/compatibility/transport-drones-continued/transit").install()
+end
+
 return library

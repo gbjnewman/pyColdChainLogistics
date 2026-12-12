@@ -469,7 +469,10 @@ local function observe_transit(state)
             .. " original_deadline=" .. state.deadline .. " arrival_deadline=" .. stack.spoil_tick
             .. " deadline_shift=" .. shift .. " mode=" .. mode
             .. " spoil_percent=" .. stack.spoil_percent)
-        assert(mode ~= "other", "Unexpected transit spoilage rate; inspect measured deadlines")
+        local selected = settings.startup["pycc-transport-drones-transit-spoilage"].value
+        local expected = selected == "cold-chain" and "normal" or "frozen"
+        assert(mode == expected, "Transit spoilage mode " .. selected .. " expected " .. expected .. ", measured " .. mode)
+        log("TD-TRANSIT selected mode PASS: " .. selected)
         storage.seam.transit = nil
         return
     end
