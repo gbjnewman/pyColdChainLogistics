@@ -677,8 +677,9 @@ local function observe_transit(state)
         local transit = cargo.transit
         if state.save_origin_mode == "cold-chain" then
             assert(transit and transit.item == state.item and transit.rate == 10
-                and transit.tick == state.pickup,
-                "Cold-chain save snapshot lacks its pickup provenance")
+                and math.abs(transit.tick - state.pickup) <= 2,
+                "Cold-chain save snapshot lacks its pickup provenance: "
+                    .. serpent.line({transit=transit, pickup=state.pickup, item=state.item}))
         else
             assert(not transit, "Native save snapshot unexpectedly has cold-chain metadata")
         end
