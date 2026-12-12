@@ -1070,6 +1070,7 @@ local function start_transit_tests()
     storage.seam.depot_lifecycle = depot_lifecycle.start()
     depot_lifecycle.check_death()
     storage.seam.robot_lifecycle = depot_lifecycle.start_robots()
+    storage.seam.configuration_lifecycle = depot_lifecycle.start_configuration()
 end
 
 script.on_event(defines.events.on_robot_built_entity, function(event)
@@ -1118,6 +1119,11 @@ script.on_event(defines.events.on_tick, function()
             start_refrigerated_test(surface)
         end
         return
+    end
+
+    if storage.seam.configuration_lifecycle
+        and depot_lifecycle.observe_configuration(storage.seam.configuration_lifecycle) then
+        storage.seam.configuration_lifecycle = nil
     end
 
     if storage.seam.robot_lifecycle
