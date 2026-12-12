@@ -605,4 +605,193 @@ function lifecycle.check_death()
     log("TD-LIFECYCLE native death PASS")
 end
 
+
+-- Compare ordinary and refrigerated depots through the same native operations.
+-- No player events are synthesized: script rotation/flip are engine calls,
+-- not evidence of the player-specific event handlers.
+local function configuration_depot(surface,family,tier,position)
+    local depot,cargo,p
+    if tier == 0 then
+        local name = family == "supply" and "supply-depot-machine" or "request-depot-item"
+        depot = assert(surface.create_entity{name=name,position=position,
+            direction=defines.direction.north,force="player",raise_built=true})
+        if family == "supply" then
+            cargo = assert(surface.find_entity("supply-depot-chest",depot.position))
+            p = parts(cargo)
+            assert(p.entity == cargo and p.assembler == depot and p.condition.valid)
+        else
+            p = parts(depot)
+            cargo = p.stock
+            assert(p.entity == depot and cargo.valid and p.declaration.valid and p.drone.valid)
+        end
+    else
+        depot = build(surface,family,tier,position,"player",false)
+        cargo,p = cargo_of(surface,depot,family,tier)
+    end
+    local owner = family == "supply" and cargo or depot
+    local info = assert(td("get_depot_info",owner.unit_number))
+    assert(info.entity == owner and info.connected and info.network_id)
+    return {family=family,tier=tier,depot=depot,cargo=cargo,owner=owner,
+        parts=p,unit=owner.unit_number,position=position}
+end
+
+local function check_configuration_owner(record)
+    assert(record.owner.valid and record.depot.valid and record.cargo.valid,
+        "Configuration operation destroyed a depot or cargo companion")
+    local p = parts(record.owner)
+    assert(p.entity == record.owner)
+    if record.family == "supply" then
+        assert(p.assembler == record.depot and p.condition == record.parts.condition and p.condition.valid)
+    else
+        assert(p.stock == record.cargo and p.declaration == record.parts.declaration
+            and p.drone == record.parts.drone and p.declaration.valid and p.drone.valid)
+    end
+    return assert(td("get_depot_info",record.unit))
+end
+
+local function configure_inventory(record)
+    local inv = record.cargo.get_inventory(defines.inventory.chest)
+    record.bar_supported = inv.supports_bar()
+    record.filters_supported = inv.supports_filters()
+    if record.bar_supported then inv.set_bar(3) end
+    if record.filters_supported then
+        assert(inv.set_filter(1,{name=item,quality="rare",comparator="="}))
+        assert(inv.set_filter(2,{name="iron-plate",quality="normal",comparator="="}))
+    end
+    local stack = inv[1]
+    assert(stack.set_stack{name=item,count=7,quality="rare"})
+    stack.spoil_tick = game.tick+20000
+    record.deadline = stack.spoil_tick
+    if record.family == "request" then
+        local sections = assert(record.parts.declaration.get_logistic_sections())
+        local section = sections.get_section(1) or sections.add_section()
+        section.set_slot(1,{value={type="item",name=item,quality="rare",comparator="="},min=11,max=11})
+        section.set_slot(2,{value={type="item",name="iron-plate",quality="normal",comparator="="},min=23,max=23})
+    end
+end
+
+local function check_inventory_configuration(record)
+    local inv = record.cargo.get_inventory(defines.inventory.chest)
+    assert(inv.supports_bar() == record.bar_supported and inv.supports_filters() == record.filters_supported)
+    if record.bar_supported then assert(inv.get_bar() == 3,"Inventory bar changed") end
+    if record.filters_supported then
+        local a,b = inv.get_filter(1),inv.get_filter(2)
+        assert(a and a.name == item and a.quality == "rare" and a.comparator == "=")
+        assert(b and b.name == "iron-plate" and b.quality == "normal" and b.comparator == "=")
+    end
+    local stack = inv[1]
+    assert(stack.valid_for_read and stack.name == item and stack.count == 7 and stack.quality.name == "rare")
+    if record.family == "request" then
+        local section = assert(record.parts.declaration.get_logistic_sections().get_section(1))
+        local a,b = section.get_slot(1),section.get_slot(2)
+        assert(a and a.value.name == item and a.value.quality == "rare" and a.min == 11 and a.max == 11)
+        assert(b and b.value.name == "iron-plate" and b.value.quality == "normal" and b.min == 23 and b.max == 23)
+    end
+    return stack
+end
+
+local function orientation_result(record)
+    local owner = record.owner
+    local direction,mirror = owner.direction,owner.mirroring
+    local rotated = owner.rotate{}
+    check_configuration_owner(record)
+    if rotated then assert(owner.rotate{reverse=true},"Could not restore rotated depot") end
+    assert(owner.direction == direction and owner.mirroring == mirror)
+    local flipped = owner.flip{horizontal=true}
+    check_configuration_owner(record)
+    if flipped then assert(owner.flip{horizontal=true},"Could not restore flipped depot") end
+    assert(owner.direction == direction and owner.mirroring == mirror)
+    return {rotatable=owner.rotatable,supports_direction=owner.supports_direction,rotate=rotated,flip=flipped}
+end
+
+local function check_upgrade_capabilities(ordinary,record)
+    for _,key in ipairs({"depot","cargo"}) do
+        local base,variant = ordinary[key].prototype,record[key].prototype
+        assert(base.fast_replaceable_group == variant.fast_replaceable_group,
+            "Refrigeration changed native fast-replacement group")
+        local base_upgrade,variant_upgrade = base.next_upgrade,variant.next_upgrade
+        assert((base_upgrade and base_upgrade.name) == (variant_upgrade and variant_upgrade.name),
+            "Refrigeration changed native automatic upgrade target")
+        log("TD-LIFECYCLE upgrade capability: " .. variant.name
+            .. " group=" .. tostring(variant.fast_replaceable_group)
+            .. " next=" .. tostring(variant_upgrade and variant_upgrade.name))
+    end
+    local next_variant = transport[record.family][record.tier+1]
+    if next_variant then
+        local next_name = record.family == "supply" and next_variant.chests[0] or next_variant.entity
+        local allowed = record.owner.surface.can_fast_replace{name=next_name,position=record.owner.position,
+            force=record.owner.force,direction=record.owner.direction}
+        log("TD-LIFECYCLE fast replacement capability: " .. record.owner.name .. " -> " .. next_name
+            .. " allowed=" .. tostring(allowed))
+    end
+end
+
+function lifecycle.start_configuration()
+    local surface = make_surface("pycc-depot-configuration")
+    road(surface,0,36,0)
+    local state = {surface_index=surface.index,due=game.tick+900,records={}}
+    for i,family in ipairs({"supply","request"}) do
+        local ordinary = configuration_depot(surface,family,0,{x=(i-1)*24,y=0})
+        local refrigerated = configuration_depot(surface,family,2,{x=(i-1)*24+12,y=0})
+        configure_inventory(ordinary)
+        configure_inventory(refrigerated)
+        assert(ordinary.bar_supported == refrigerated.bar_supported
+            and ordinary.filters_supported == refrigerated.filters_supported,"Inventory capabilities changed")
+        local base,variant = orientation_result(ordinary),orientation_result(refrigerated)
+        for k,v in pairs(base) do
+            assert(variant[k] == v,"Native orientation capability changed: " .. family .. "/" .. k)
+        end
+        check_upgrade_capabilities(ordinary,refrigerated)
+        log("TD-LIFECYCLE orientation PASS: " .. family .. " " .. serpent.line(base))
+        state.records[i] = {ordinary,refrigerated}
+    end
+    return state
+end
+
+-- Death can intentionally destroy inventory in the ordinary game. Compare
+-- exact survivors against upstream rather than assuming death equals mining.
+local function populated_death(record)
+    local stack = check_inventory_configuration(record)
+    local deadline = stack.spoil_tick
+    local surface = record.owner.surface
+    assert(record.owner.die(),"Populated depot death failed")
+    assert(not record.depot.valid and not record.cargo.valid and not td("get_depot_info",record.unit),
+        "Populated depot death stranded registration or companion")
+    local p = record.parts
+    if record.family == "supply" then assert(not p.condition.valid)
+    else assert(not p.declaration.valid and not p.drone.valid) end
+    local total = 0
+    local position = record.position
+    for _,entity in pairs(surface.find_entities_filtered{type="item-entity",
+        area={{position.x-5,position.y-5},{position.x+5,position.y+5}}}) do
+        local spilled = entity.stack
+        if spilled.valid_for_read and spilled.name == item then
+            assert(spilled.quality.name == "rare" and spilled.spoil_tick == deadline,
+                "Populated death changed surviving cargo freshness or quality")
+            total = total+spilled.count
+        end
+    end
+    assert(total <= 7,"Populated death duplicated cargo")
+    return total
+end
+
+function lifecycle.observe_configuration(state)
+    if game.tick < state.due then return false end
+    for _,pair in ipairs(state.records) do
+        local ordinary,refrigerated = pair[1],pair[2]
+        local a,b = check_configuration_owner(ordinary),check_configuration_owner(refrigerated)
+        assert(a.connected and b.connected,"Depot disconnected after restoring orientation")
+        local base,variant = check_inventory_configuration(ordinary),check_inventory_configuration(refrigerated)
+        assert(base.spoil_tick == ordinary.deadline,"Ordinary depot gained preservation")
+        assert(variant.spoil_tick > refrigerated.deadline,"Configured refrigerated depot stopped preserving")
+        log("TD-LIFECYCLE inventory configuration PASS: " .. ordinary.family
+            .. " bar=" .. tostring(ordinary.bar_supported) .. " filters=" .. tostring(ordinary.filters_supported))
+        local base_count,variant_count = populated_death(ordinary),populated_death(refrigerated)
+        assert(base_count == variant_count,"Populated death cargo outcome differs from upstream: " .. ordinary.family)
+        log("TD-LIFECYCLE populated death PASS: " .. ordinary.family .. " survivors=" .. base_count)
+    end
+    assert(game.delete_surface(game.get_surface(state.surface_index)))
+    return true
+end
+
 return lifecycle
