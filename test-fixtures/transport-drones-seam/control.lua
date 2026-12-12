@@ -1068,7 +1068,25 @@ local function start_transit_tests()
     for _, case in ipairs(cases) do pending[#pending+1] = start_transit_case(case) end
     storage.seam.transit = pending
     storage.seam.depot_lifecycle = depot_lifecycle.start()
+    depot_lifecycle.check_death()
+    storage.seam.robot_lifecycle = depot_lifecycle.start_robots()
 end
+
+script.on_event(defines.events.on_robot_built_entity, function(event)
+    if storage.seam then depot_lifecycle.robot_built(storage.seam.robot_lifecycle,event) end
+end)
+
+script.on_event(defines.events.on_robot_pre_mined, function(event)
+    if storage.seam then depot_lifecycle.robot_pre_mined(storage.seam.robot_lifecycle,event) end
+end)
+
+script.on_event(defines.events.on_robot_mined_entity, function(event)
+    if storage.seam then depot_lifecycle.robot_mined(storage.seam.robot_lifecycle,event) end
+end)
+
+script.on_event(defines.events.on_robot_mined, function(event)
+    if storage.seam then depot_lifecycle.robot_product(storage.seam.robot_lifecycle,event) end
+end)
 
 script.on_event(defines.events.on_tick, function()
     if not session_first_tick then session_first_tick = game.tick end
@@ -1100,6 +1118,11 @@ script.on_event(defines.events.on_tick, function()
             start_refrigerated_test(surface)
         end
         return
+    end
+
+    if storage.seam.robot_lifecycle
+        and depot_lifecycle.observe_robots(storage.seam.robot_lifecycle) then
+        storage.seam.robot_lifecycle = nil
     end
 
     if storage.seam.depot_lifecycle
