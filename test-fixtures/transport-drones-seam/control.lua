@@ -699,7 +699,7 @@ local function observe_transit(state)
             transit_item = transit and transit.item,
         }
         state.save_requested = true
-        game.auto_save("pycc-td-inflight-" .. state.save_origin_mode)
+        game.auto_save("pycc-td-inflight-" .. state.save_origin_mode, true)
         log("TD-INFLIGHT SAVE REQUESTED: mode=" .. state.save_origin_mode
             .. " pickup=" .. state.pickup .. " saved=" .. game.tick
             .. " drone=" .. cargo.index)
