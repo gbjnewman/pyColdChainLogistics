@@ -135,6 +135,9 @@ rm -f "$dir/mods/mod-settings.dat" "$dir/context.zip"
 factorio --create "$dir/context.zip" --map-gen-seed 12345 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/drone-context-create.log"
 factorio --benchmark "$dir/context.zip" --benchmark-ticks 14000 --benchmark-runs 1 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/drone-context-transit.log"
 grep -Fq "TD-CONTEXT engine PASS:" "$dir/drone-context-transit.log"
+for case in context-result context-consumed biter-egg; do
+    grep -Fq "TD-CONTEXT journey PASS: $case" "$dir/drone-context-transit.log"
+done
 grep -Fq "TD-TRANSIT selected mode PASS: cold-chain" "$dir/drone-context-transit.log"
 mv "$dir/context-base-mod-list.json" "$dir/mods/mod-list.json"
 ln -sfn "$root/test-fixtures/transport-drones-seam" "$dir/mods/py-cold-chain-drone-seam-test"

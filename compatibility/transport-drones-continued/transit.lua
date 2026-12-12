@@ -19,11 +19,68 @@ local function multiplier_for(name, proto, rate)
     return eligible(name, proto) and rate or 1
 end
 
+-- Retire the original payload while its reservation key/count still describe
+-- it. Used by decay without a result and by world-context spoil effects.
+local function consume(self)
+    self:clear_reservations()
+    self.held_item = nil
+    self.held_count = nil
+    self.held_quality = nil
+    self.held_spoil_percent = nil
+    self.held_temperature = nil
+    self.items_reserved_key = nil
+    self.refused_by = nil
+    self.hold_alerted = nil
+    self.pycc_transit = nil
+    self:update_sticker()
+    return true
+end
+
+-- A contextual trigger needs an actual world position and stack. Let Factorio
+-- execute its own effects, including quality, stack rounding, and mod events.
+-- Materialize only on expiry, at the drone's current handoff location. World
+-- effects and any resulting physical items belong there, not in a virtual
+-- request inventory. Never re-serialize the output of arbitrary script effects.
+local function expire_context(self, depot, name, proto, quality)
+    local entity = self.entity
+    if not (entity and entity.valid) then entity = depot.entity end
+    local surface, position = entity.surface, entity.position
+    local remaining = self.held_count
+    local stacks = {}
+    -- Stage all original units before retiring the payload, so a failed
+    -- placement does not consume the reservation or leave partial world cargo.
+    while remaining > 0 do
+        local count = math.min(remaining, proto.stack_size)
+        local ground = surface.create_entity{
+            name = "item-on-ground", position = position,
+            stack = {name = name, count = count, quality = quality},
+        }
+        if not ground then
+            for _, stack in ipairs(stacks) do
+                if stack.valid then stack.destroy() end
+            end
+            error("pyColdChain: could not materialize contextual spoilage at a drone handoff")
+        end
+        stacks[#stacks + 1] = ground
+        remaining = remaining - count
+    end
+
+    -- Trigger handlers may run synchronously. Remove virtual ownership before
+    -- invoking any effects, so the cargo cannot be recovered or delivered twice.
+    consume(self)
+    for _, ground in ipairs(stacks) do
+        if ground.valid and ground.stack.valid_for_read then
+            ground.stack.spoil_tick = game.tick - 1
+        end
+    end
+    return true
+end
+
 -- Advance once per handoff attempt, then retain the updated timestamp if
 -- upstream carries any refused remainder onwards. Use native quality duration.
 -- Expiry is deliberately a separate path: changing the reserved payload's
 -- identity or consuming it must not be conflated with freshness-only updates.
-local function advance(self, cargo)
+local function advance(self, depot, cargo)
     local item = prototypes.item[self.held_item]
     local quality = self.held_quality or "normal"
     local lifetime = item and item.get_spoil_ticks(quality) or 0
@@ -73,28 +130,16 @@ local function advance(self, cargo)
                 end
             end
             if initial == 0 then seen[name] = remaining end
-            -- Contextual spoil triggers need engine semantics; do not ship this
-            -- draft with an unverified substitution for those effects.
-            assert(not proto.spoil_to_trigger_result,
-                "pyColdChain: transit spoil-trigger handling not yet verified")
+            if proto.spoil_to_trigger_result then
+                return expire_context(self, depot, name, proto, quality)
+            end
             remaining = remaining - until_expiry
             local result = proto.spoil_result
             if not result then
                 -- No spoil result means all units are consumed by natural
                 -- decay. Release the original reservation while the full
                 -- original count/key are still present, then clear the payload.
-                self:clear_reservations()
-                self.held_item = nil
-                self.held_count = nil
-                self.held_quality = nil
-                self.held_spoil_percent = nil
-                self.held_temperature = nil
-                self.items_reserved_key = nil
-                self.refused_by = nil
-                self.hold_alerted = nil
-                self.pycc_transit = nil
-                self:update_sticker()
-                return true
+                return consume(self)
             end
             name = result.name
             initial = 0
@@ -139,7 +184,7 @@ function transit.install()
     drone.hand_cargo_to = function(self, depot, reserved, ...)
         local cargo = self.pycc_transit
         if cargo and cargo.item == self.held_item then
-            if advance(self, cargo) then return true end
+            if advance(self, depot, cargo) then return true end
         end
         local result = table.pack(handoff(self, depot, reserved, ...))
         if not self.held_item then self.pycc_transit = nil end

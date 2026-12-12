@@ -409,7 +409,7 @@ local function start_transit_case(case)
     local item = case.item or transit_item
     local quality = case.quality or "normal"
     local proto = assert(prototypes.item[item])
-    local count = proto.stack_size
+    local count = case.count or proto.stack_size
     local source_inventory = source.get_inventory(defines.inventory.chest)
     assert(source_inventory.insert{name=item, count=count, quality=quality} == count)
     local stack = source_inventory[1]
@@ -440,6 +440,8 @@ local function start_transit_case(case)
     return {
         label=case.label, tier=case.tier, item=item, quality=quality,
         result=case.result, consumed=case.consumed, multiplier=case.multiplier,
+        context=case.context, world_result=case.world_result, trigger_count=case.trigger_count,
+        world_unit=case.world_unit, surface_index=surface.index,
         source_unit=source.unit_number, destination_unit=destination.unit_number,
         request_unit=request.unit_number, started=game.tick, deadline=deadline,
         lifetime=lifetime, count=count,
@@ -486,6 +488,37 @@ local function observe_transit(state)
         if state.consumed then
             assert(total == 0 and game.tick >= state.deadline,
                 "Cargo was not completely consumed by natural expiry")
+            if state.context then
+                local surface = assert(game.get_surface(state.surface_index))
+                local events = 0
+                for _, event in ipairs(storage.seam.context_events or {}) do
+                    if event.surface == surface.index then
+                        assert(event.tick == game.tick and event.position
+                            and event.position.x >= 90 and event.position.x <= 100,
+                            "Contextual effect occurred outside the handoff: " .. serpent.line(event))
+                        events = events + 1
+                    end
+                end
+                assert(events == (state.trigger_count or 0),
+                    "Contextual transit effect count: " .. state.label .. " got " .. events)
+                local count = 0
+                for _, entity in pairs(surface.find_entities_filtered{type="item-entity"}) do
+                    if entity.valid and entity.stack.valid_for_read then
+                        assert(state.world_result and entity.stack.name == state.world_result
+                            and entity.stack.quality.name == state.quality,
+                            "Unexpected residual ground cargo: " .. state.label)
+                        count = count + entity.stack.count
+                    end
+                end
+                assert(count == (state.world_result and state.count or 0),
+                    "Contextual spoil result lost or duplicated: " .. state.label .. " count=" .. count)
+                if state.world_unit then
+                    assert(surface.count_entities_filtered{name=state.world_unit,
+                        area={{90,-8},{104,8}}} > 0, "Native egg did not hatch at handoff")
+                end
+                log("TD-CONTEXT journey PASS: " .. state.label .. " effects=" .. events
+                    .. " residual=" .. count)
+            end
         else
             assert(total == state.count
                 and stock.get_item_count{name=expected_name, quality=state.quality} == state.count,
@@ -591,9 +624,17 @@ local function check_context_expiry()
     assert(not consumed.valid or not consumed.stack.valid_for_read,
         "No-result contextual item survived expiry")
     if consumed.valid then consumed.destroy() end
-    for _, event in ipairs(storage.seam.context_events) do
-        assert(event.surface == surface.index and event.source == "item-on-ground"
-            and event.position, "Native context missing surface/entity/position: " .. serpent.line(event))
+    for i, event in ipairs(storage.seam.context_events) do
+        -- The no-result item entity is already gone when its trigger runs.
+        -- Its position and surface must still be supplied by the engine.
+        assert(event.surface == surface.index and event.position
+            and event.position.x == (i <= 4 and 0 or 2) and event.position.y == 0,
+            "Native context missing surface/position: " .. serpent.line(event))
+        if i <= 4 then
+            assert(event.source == "item-on-ground", "Native result context lost its live source")
+        else
+            assert(not event.source, "Consumed source unexpectedly survived native expiry")
+        end
     end
     local egg = prototypes.item["biter-egg"]
     assert(egg and egg.spoil_to_trigger_result, "Missing real Space Age biter-egg trigger")
@@ -622,6 +663,17 @@ local function start_transit_tests()
             item="pycc-transit-chain-start", result="pycc-transit-chain-next"}
         cases[#cases+1] = {label="consumed", tier=0, remaining=1500,
             item="pycc-transit-vanishing", consumed=true}
+        if script.active_mods["space-age"] then
+            storage.seam.context_events = {}
+            cases[#cases+1] = {label="context-result", tier=0, remaining=1500,
+                item="pycc-transit-trigger", count=10, quality="rare",
+                consumed=true, context=true, world_result="iron-plate", trigger_count=4}
+            cases[#cases+1] = {label="context-consumed", tier=0, remaining=1500,
+                item="pycc-transit-trigger-consumed", count=10,
+                consumed=true, context=true, trigger_count=4}
+            cases[#cases+1] = {label="biter-egg", tier=0, remaining=1500,
+                item="biter-egg", count=1, consumed=true, context=true, world_unit="big-biter"}
+        end
     end
     local pending = {}
     for _, case in ipairs(cases) do pending[#pending+1] = start_transit_case(case) end
