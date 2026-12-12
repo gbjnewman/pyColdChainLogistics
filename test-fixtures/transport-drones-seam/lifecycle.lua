@@ -707,8 +707,12 @@ end
 local function check_upgrade_capabilities(ordinary,record)
     for _,key in ipairs({"depot","cargo"}) do
         local base,variant = ordinary[key].prototype,record[key].prototype
+        log("TD-LIFECYCLE resolved groups: " .. base.name .. "=" .. tostring(base.fast_replaceable_group)
+            .. " " .. variant.name .. "=" .. tostring(variant.fast_replaceable_group))
         assert(base.fast_replaceable_group == variant.fast_replaceable_group,
-            "Refrigeration changed native fast-replacement group")
+            "Refrigeration changed native fast-replacement group: " .. variant.name
+            .. " base=" .. tostring(base.fast_replaceable_group)
+            .. " variant=" .. tostring(variant.fast_replaceable_group))
         local base_upgrade,variant_upgrade = base.next_upgrade,variant.next_upgrade
         assert((base_upgrade and base_upgrade.name) == (variant_upgrade and variant_upgrade.name),
             "Refrigeration changed native automatic upgrade target")
