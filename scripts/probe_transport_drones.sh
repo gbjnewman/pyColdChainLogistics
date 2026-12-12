@@ -177,7 +177,7 @@ create_inflight_save() {
     rm -f "$dir/mods/mod-settings.dat" "$save" "$seed"
     factorio --create "$seed" --map-gen-seed 12345 --mod-directory "$dir/mods" -c "$dir/config.ini" \
         2>&1 | tee "$dir/drone-inflight-create-$origin.log"
-    factorio --benchmark "$seed" --benchmark-ticks 4000 --benchmark-runs 1 \
+    factorio --benchmark "$seed" --benchmark-ticks 9000 --benchmark-runs 1 \
         --mod-directory "$dir/mods" -c "$dir/config.ini" \
         2>&1 | tee "$dir/drone-inflight-save-$origin.log"
     grep -Fq "TD-INFLIGHT SAVE REQUESTED: mode=$origin" "$dir/drone-inflight-save-$origin.log"

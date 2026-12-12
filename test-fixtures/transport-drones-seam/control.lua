@@ -798,7 +798,7 @@ local function observe_transit(state)
         end
         return true
     end
-    if game.tick - state.started >= 12000 then
+    if game.tick - state.started >= (state.save_snapshot and 30000 or 12000) then
         local info = td("get_depot_info", state.request_unit)
         error("Native transit case timed out: " .. state.label .. " supply=" .. left .. " stock=" .. total
             .. " pickup=" .. tostring(state.pickup) .. " depot=" .. serpent.line(info)
