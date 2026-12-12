@@ -2,6 +2,7 @@
 local upstream = "__Transport_Drones_Continued_Fixed__/"
 local maps = require(upstream .. "shared")
 local libraries = {}
+local native_drone = require(upstream .. "script/transport_drone")
 
 local function log_map(label, values)
     for level, name in pairs(values or {}) do
@@ -24,6 +25,23 @@ end
 -- registration. Factorio only permits require during control-stage parsing.
 if not remote.interfaces["pycc-seam-observe"] then
     remote.add_interface("pycc-seam-observe", {
+        -- Test-only snapshot of the actual upstream drone payload; no
+        -- mutation and no production polling. The requester uniquely owns
+        -- a single drone in each generated native route.
+        cargo_for_request = function(unit)
+            for _, drone in pairs(native_drone.get_all_drones()) do
+                local requester = drone.request_depot
+                if requester and requester.entity and requester.entity.valid
+                    and requester.entity.unit_number == unit and drone.held_item then
+                    return {
+                        name = drone.held_item,
+                        count = drone.held_count,
+                        quality = drone.held_quality or "normal",
+                        spoil_percent = drone.held_spoil_percent or 0,
+                    }
+                end
+            end
+        end,
         companions = function(index)
             local lib = assert(libraries.supply_depot, "Supply library not loaded")
             assert(type(lib.get_depot) == "function", "Lifecycle dependency was not injected")

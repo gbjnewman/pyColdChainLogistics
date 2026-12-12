@@ -89,6 +89,60 @@ for marker in "refrigerated depot construction, all active qualities and burst r
 done
 echo "TD-SEAM all-quality registration, lifecycle and burst preservation PASS"
 grep -Fq "TD-TRANSIT baseline delivery PASS:" "$dir/drone-preservation.log"
+grep -Fq "TD-TRANSIT selected mode PASS: native" "$dir/drone-preservation.log"
+if grep -Fq "PYCC-TD transit wrappers installed:" "$dir/drone-preservation.log"; then
+    echo "Native mode unexpectedly installed transit wrappers" >&2
+    exit 1
+fi
+
+# Select the opt-in mode using an isolated copy of the test fixture. The
+# production setting default and the repository's fixture stay unchanged.
+cold_fixture="$dir/cold-chain-fixture"
+mkdir -p "$cold_fixture"
+cp -a "$root/test-fixtures/transport-drones-seam/." "$cold_fixture/"
+cat > "$cold_fixture/settings-final-fixes.lua" <<'LUA'
+local mode = assert(data.raw["string-setting"]["pycc-transport-drones-transit-spoilage"])
+assert(mode.default_value == "native" and not mode.hidden)
+mode.default_value = "cold-chain"
+LUA
+ln -sfn "$cold_fixture" "$dir/mods/py-cold-chain-drone-seam-test"
+rm -f "$dir/mods/mod-settings.dat" "$dir/cold-chain.zip"
+factorio --create "$dir/cold-chain.zip" --map-gen-seed 12345 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/drone-cold-create.log"
+factorio --benchmark "$dir/cold-chain.zip" --benchmark-ticks 14000 --benchmark-runs 1 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/drone-cold-transit.log"
+grep -Fq "PYCC-TD transit wrappers installed: cold-chain" "$dir/drone-cold-transit.log"
+grep -Fq "TD-TRANSIT selected mode PASS: cold-chain" "$dir/drone-cold-transit.log"
+grep -Fq "TD-TRANSIT native expiry contract PASS" "$dir/drone-cold-transit.log"
+for case in ordinary mk1 mk2 mk3 rare-mk2 expiry spoil-chain consumed; do
+    grep -Fq "TD-TRANSIT case PASS: $case" "$dir/drone-cold-transit.log"
+done
+grep -Fq "TD-SEAM refrigerated cargo preservation across all active qualities and all tiers PASS" "$dir/drone-cold-transit.log"
+# Space Age supplies the native contextual spoil-trigger feature. Use the
+# same pinned archive, isolated fixture and cold-chain setting, then restore
+# the normal standalone profile before continuing existing checks.
+cp "$dir/mods/mod-list.json" "$dir/context-base-mod-list.json"
+python - "$dir/mods/mod-list.json" <<'PY'
+import json
+import sys
+from pathlib import Path
+path = Path(sys.argv[1])
+data = json.loads(path.read_text())
+for mod in data["mods"]:
+    if mod["name"] in ("space-age", "elevated-rails"):
+        mod["enabled"] = True
+path.write_text(json.dumps(data))
+PY
+rm -f "$dir/mods/mod-settings.dat" "$dir/context.zip"
+factorio --create "$dir/context.zip" --map-gen-seed 12345 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/drone-context-create.log"
+factorio --benchmark "$dir/context.zip" --benchmark-ticks 14000 --benchmark-runs 1 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/drone-context-transit.log"
+grep -Fq "TD-CONTEXT engine PASS:" "$dir/drone-context-transit.log"
+for case in context-result context-consumed biter-egg; do
+    grep -Fq "TD-CONTEXT journey PASS: $case" "$dir/drone-context-transit.log"
+done
+grep -Fq "TD-TRANSIT selected mode PASS: cold-chain" "$dir/drone-context-transit.log"
+mv "$dir/context-base-mod-list.json" "$dir/mods/mod-list.json"
+ln -sfn "$root/test-fixtures/transport-drones-seam" "$dir/mods/py-cold-chain-drone-seam-test"
+rm -f "$dir/mods/mod-settings.dat"
+
 
 # Real published prior version, not a fabricated version of the research ZIP.
 # Use a separate installation so the positive test and its populated save

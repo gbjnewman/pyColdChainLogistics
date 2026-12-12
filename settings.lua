@@ -149,7 +149,16 @@ if transport_drones_version then
             .. tostring(transport_drones_version)
             .. "; supported version is " .. transport_drones.version)
 
-    local registrations = {}
+    local registrations = {
+        {
+            type = "string-setting",
+            name = "pycc-transport-drones-transit-spoilage",
+            setting_type = "startup",
+            default_value = "native",
+            allowed_values = {"native", "cold-chain"},
+            order = "c[transport-drones]-a",
+        }
+    }
     local supply_adapter =
         "__pyColdChainLogistics__/compatibility/transport-drones-continued/supply-adapter"
     local request_adapter =

@@ -2,7 +2,15 @@ if mods["Transport_Drones_Continued_Fixed"] ~= "2.1.14" then return end
 local transport_drones = require("__pyColdChainLogistics__/shared/transport-drones")
 
 
-assert(data.raw.recipe["request-pycc-test-spoilable"], "Transport Drones did not generate the test cargo request recipe")
+for _, name in ipairs({"pycc-test-spoilable", "pycc-transit-chain-start", "pycc-transit-chain-next", "pycc-transit-vanishing"}) do
+    assert(data.raw.recipe["request-" .. name], "Transport Drones did not generate the test cargo request recipe: " .. name)
+end
+
+if mods["space-age"] then
+    for _, name in ipairs({"pycc-transit-trigger", "pycc-transit-trigger-consumed", "biter-egg"}) do
+        assert(data.raw.recipe["request-" .. name], "Missing contextual cargo request recipe: " .. name)
+    end
+end
 
 -- The upstream request-recipe generator must see every refrigerated depot
 -- item; otherwise these depots cannot be requested through the drone network.
