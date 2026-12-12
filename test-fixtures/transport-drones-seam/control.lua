@@ -204,7 +204,7 @@ local function start_refrigerated_test(surface)
     log("TD-SEAM refrigerated depot construction, all active qualities and burst registration PASS")
 end
 
-local function finish_refrigerated_test(preservation)
+local function finish_refrigerated_test(preservation, keep_depots)
     local surface = game.get_surface(preservation.surface_index)
     assert(surface and surface.valid, "Refrigerated test surface disappeared")
     local results = {supply = {}, request = {}}
@@ -227,6 +227,21 @@ local function finish_refrigerated_test(preservation)
         assert(stack.spoil_tick > record.baseline_spoil_tick,
             "Cargo was not preserved in " .. record.family .. " Mk" .. record.tier
                 .. ": " .. record.item_name)
+        if preservation.reload_verified then
+            local rate = ({5, 10, 20})[record.tier]
+            local elapsed = game.tick - preservation.saved_tick
+            local expected = elapsed - (math.floor(game.tick / rate)
+                - math.floor(preservation.saved_tick / rate))
+            local actual = stack.spoil_tick - record.saved_spoil_tick
+            -- The scheduler may have an uncredited interval at either
+            -- observation. The existing configured maximum refresh gap
+            -- bounds the difference between these two intervals.
+            local tolerance = settings.global["fridge-max-refresh-gap"].value + 2
+            assert(actual > 0 and math.abs(actual - expected) <= tolerance,
+                "Incorrect post-reload preservation: " .. record.cargo_name
+                    .. " actual=" .. actual .. " expected=" .. expected
+                    .. " tolerance=" .. tolerance)
+        end
         if record.item_name == "pycc-test-spoilable" then
             results[record.family][record.tier][record.quality_level] = stack.spoil_tick
         end
@@ -265,6 +280,8 @@ local function finish_refrigerated_test(preservation)
         log("TD-SEAM real Py spoilable cargo preserved in supply and request inventories PASS")
     end
 
+    if keep_depots then return end
+
     local removed_depots = {}
     for _, record in ipairs(preservation.records) do
         if not removed_depots[record.depot_unit_number] then
@@ -285,6 +302,77 @@ local function finish_refrigerated_test(preservation)
     assert(td("get_network_item_supply", preservation.network_id, "pycc-test-spoilable") == 0,
         "Refrigerated supply remained after removal")
     log("TD-SEAM refrigerated depot removal PASS")
+end
+
+-- Test the real persisted companion graph and cargo, without introducing
+-- a production observer or inspecting another mod's private storage.
+local function depot_snapshot(preservation, capture)
+    local surface = assert(game.get_surface(preservation.surface_index))
+    assert(#td("get_all_depots") == preservation.depot_count,
+        "Depot count changed across the save boundary")
+    for _, record in ipairs(preservation.records) do
+        local cargo = one(surface, record.position, record.cargo_name)
+        local depot = one(surface, record.position, record.depot_entity_name)
+        assert(cargo.unit_number == record.cargo_unit_number
+            and depot.unit_number == record.depot_unit_number,
+            "Refrigerated depot or cargo companion was replaced")
+        assert(depot.quality.name == record.quality_name, "Depot quality changed")
+        local parts = owned(record.family == "supply" and cargo or depot)
+        local companions
+        if record.family == "supply" then
+            assert(parts.entity == cargo and parts.assembler == depot,
+                "Refrigerated supply ownership mismatch")
+            companions = {condition = parts.condition}
+            assert(parts.condition and parts.condition.valid, "Missing supply condition companion")
+        else
+            assert(parts.entity == depot and parts.stock == cargo,
+                "Refrigerated request ownership mismatch")
+            companions = {declaration = parts.declaration, drone = parts.drone}
+            assert(parts.declaration and parts.declaration.valid
+                and parts.drone and parts.drone.valid, "Missing request companion")
+        end
+        local info = assert(td("get_depot_info",
+            record.family == "supply" and cargo.unit_number or depot.unit_number))
+        assert(info.connected and info.network_id == preservation.network_id,
+            "Refrigerated depot lost its road network")
+        local stack = cargo.get_inventory(defines.inventory.chest)[record.slot]
+        assert(stack.valid_for_read and stack.name == record.item_name,
+            "Refrigerated cargo missing at save boundary")
+        if capture then
+            record.saved_spoil_tick = stack.spoil_tick
+            record.saved_count = stack.count
+            record.saved_quality = stack.quality.name
+            record.saved_cargo_quality = cargo.quality.name
+            record.saved_companions = {}
+            for name, entity in pairs(companions) do
+                record.saved_companions[name] = entity.unit_number
+            end
+        else
+            assert(stack.count == record.saved_count
+                and stack.quality.name == record.saved_quality
+                and cargo.quality.name == record.saved_cargo_quality,
+                "Refrigerated cargo quantity or quality changed on reload")
+            for name, entity in pairs(companions) do
+                assert(entity.unit_number == record.saved_companions[name],
+                    "Refrigerated depot companion was replaced on reload: " .. name)
+            end
+            -- A scheduler visit on the first resumed tick may account for
+            -- elapsed preservation not yet credited at the saved tick.
+            -- It cannot undo existing preservation or credit more than
+            -- one configured refresh interval in this bounded fixture.
+            local advance = stack.spoil_tick - record.saved_spoil_tick
+            assert(advance >= 0
+                and advance <= settings.global["fridge-max-refresh-gap"].value + 2,
+                "Unexpected freshness change at depot reload: " .. record.cargo_name)
+        end
+    end
+    assert(td("get_network_item_supply", preservation.network_id, "pycc-test-spoilable")
+        == preservation.supply_count, "Refrigerated network supply changed across save boundary")
+end
+
+local function depot_save_test_enabled()
+    local setting = settings.startup["pycc-seam-depot-save-test"]
+    return setting and setting.value
 end
 
 local function verify()
@@ -980,6 +1068,34 @@ script.on_event(defines.events.on_tick, function()
     end
 
     local preservation = storage.seam.preservation
+    if preservation and depot_save_test_enabled() then
+        if not preservation.saved_tick and game.tick >= preservation.due_tick then
+            finish_refrigerated_test(preservation, true)
+            depot_snapshot(preservation, true)
+            preservation.saved_tick = game.tick
+            game.server_save("pycc-td-depot-" .. settings.startup[mode_setting].value)
+            log("TD-DEPOT SAVE REQUESTED: mode=" .. settings.startup[mode_setting].value
+                .. " tick=" .. game.tick .. " depots=" .. preservation.depot_count)
+        elseif preservation.saved_tick and not preservation.reload_verified
+            and loaded_from_save and session_first_tick > preservation.saved_tick then
+            assert(game.tick == preservation.saved_tick + 1,
+                "Depot fixture did not resume immediately after the saved tick")
+            depot_snapshot(preservation, false)
+            preservation.reload_verified = true
+            preservation.due_tick = game.tick + 7200
+            log("TD-DEPOT RELOAD PASS: mode=" .. settings.startup[mode_setting].value
+                .. " depots=" .. preservation.depot_count)
+        elseif preservation.reload_verified and game.tick >= preservation.due_tick then
+            -- Recheck identities and contents at the end of the observation
+            -- interval. Freshness is checked against the saved baseline in
+            -- finish_refrigerated_test, not against the first-tick bound.
+            finish_refrigerated_test(preservation)
+            storage.seam.preservation = nil
+            log("TD-DEPOT PRESERVATION PASS: mode=" .. settings.startup[mode_setting].value)
+        end
+        return
+    end
+
     if preservation and game.tick >= preservation.due_tick then
         finish_refrigerated_test(preservation)
         storage.seam.preservation = nil

@@ -153,31 +153,31 @@ rm -f "$dir/mods/mod-settings.dat"
 # Reload the exact same in-flight server save in the same mode and across both
 # mode transitions. The fixture requests the server save only after pickup+200,
 # so the snapshot is demonstrably mid-route, not a pre-dispatch depot save.
-make_inflight_fixture() {
-    local mode="$1"
-    local fixture="$dir/inflight-$mode-fixture"
+make_save_fixture() {
+    local mode="$1" kind="$2"
+    local fixture="$dir/$kind-$mode-fixture"
     mkdir -p "$fixture"
     cp -a "$root/test-fixtures/transport-drones-seam/." "$fixture/"
     cat > "$fixture/settings-final-fixes.lua" <<LUA
 local mode = assert(data.raw["string-setting"]["pycc-transport-drones-transit-spoilage"])
 mode.default_value = "$mode"
-local save_test = assert(data.raw["bool-setting"]["pycc-seam-inflight-save-test"])
+local save_test = assert(data.raw["bool-setting"]["pycc-seam-$kind-save-test"])
 save_test.default_value = true
 LUA
     printf '%s' "$fixture"
 }
 
-create_inflight_save() {
-    local origin="$1"
+create_fixture_save() {
+    local origin="$1" kind="$2"
     local fixture save seed log
-    fixture="$(make_inflight_fixture "$origin")"
+    fixture="$(make_save_fixture "$origin" "$kind")"
     ln -sfn "$fixture" "$dir/mods/py-cold-chain-drone-seam-test"
-    save="$dir/saves/pycc-td-inflight-$origin.zip"
-    seed="$dir/inflight-$origin-seed.zip"
-    log="$dir/drone-inflight-save-$origin.log"
+    save="$dir/saves/pycc-td-$kind-$origin.zip"
+    seed="$dir/$kind-$origin-seed.zip"
+    log="$dir/drone-$kind-save-$origin.log"
     rm -f "$dir/mods/mod-settings.dat" "$save" "$seed"
     factorio --create "$seed" --map-gen-seed 12345 --mod-directory "$dir/mods" -c "$dir/config.ini" \
-        2>&1 | tee "$dir/drone-inflight-create-$origin.log"
+        2>&1 | tee "$dir/drone-$kind-create-$origin.log"
     factorio --start-server "$seed" --server-settings "$dir/server-settings.json" \
         --mod-directory "$dir/mods" -c "$dir/config.ini" >"$log" 2>&1 &
     local server_pid=$!
@@ -194,18 +194,18 @@ create_inflight_save() {
         kill -INT "$server_pid" 2>/dev/null || true
         wait "$server_pid" || true
         cat "$log"
-        echo "Server did not produce the in-flight save for $origin" >&2
+        echo "Server did not produce the $kind save for $origin" >&2
         return 1
     fi
     kill -INT "$server_pid"
     wait "$server_pid" || true
-    grep -Fq "TD-INFLIGHT SAVE REQUESTED: mode=$origin" "$log"
+    grep -Fq "TD-${kind^^} SAVE REQUESTED: mode=$origin" "$log"
 }
 
 verify_inflight_reload() {
     local origin="$1" target="$2"
     local fixture save log
-    fixture="$(make_inflight_fixture "$target")"
+    fixture="$(make_save_fixture "$target" inflight)"
     ln -sfn "$fixture" "$dir/mods/py-cold-chain-drone-seam-test"
     save="$dir/saves/pycc-td-inflight-$origin.zip"
     log="$dir/drone-inflight-reload-$origin-to-$target.log"
@@ -233,12 +233,38 @@ settings["auto_pause"] = False
 settings["autosave_interval"] = 0
 destination.write_text(json.dumps(settings))
 PY
-create_inflight_save cold-chain
+create_fixture_save cold-chain inflight
 verify_inflight_reload cold-chain cold-chain
 verify_inflight_reload cold-chain native
-create_inflight_save native
+create_fixture_save native inflight
 verify_inflight_reload native cold-chain
 echo "TD-INFLIGHT save/load and startup-mode transition matrix PASS"
+
+# Reload the same settled, populated 55-depot save with unchanged startup
+# settings (persisted scheduler state) and with a mode change (configuration
+# scan and rebuilt scheduler registrations). Both must preserve cargo.
+verify_depot_reload() {
+    local target="$1"
+    local fixture log
+    fixture="$(make_save_fixture "$target" depot)"
+    ln -sfn "$fixture" "$dir/mods/py-cold-chain-drone-seam-test"
+    log="$dir/drone-depot-reload-native-to-$target.log"
+    rm -f "$dir/mods/mod-settings.dat"
+    factorio --benchmark "$dir/saves/pycc-td-depot-native.zip" --benchmark-ticks 8000 --benchmark-runs 1 \
+        --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$log"
+    grep -Fq "TD-DEPOT RELOAD PASS: mode=$target depots=55" "$log"
+    grep -Fq "TD-DEPOT PRESERVATION PASS: mode=$target" "$log"
+    grep -Fq "TD-SEAM refrigerated depot removal PASS" "$log"
+    if [[ "$target" != native ]]; then
+        grep -Fq "PYCC-TD transit configuration boundary: mode=$target" "$log"
+    fi
+}
+create_fixture_save native depot
+verify_depot_reload native
+verify_depot_reload cold-chain
+ln -sfn "$root/test-fixtures/transport-drones-seam" "$dir/mods/py-cold-chain-drone-seam-test"
+rm -f "$dir/mods/mod-settings.dat"
+echo "TD-DEPOT populated save/load and configuration rediscovery matrix PASS"
 
 # Real published prior version, not a fabricated version of the research ZIP.
 # Use a separate installation so the positive test and its populated save
