@@ -37,6 +37,8 @@ local function check_depot(entity, expected_type)
     return info.network_id
 end
 local function check_production_prototypes()
+    assert((settings.startup["pycc-transport-drones-transit-spoilage"] ~= nil) == supported,
+        "Transit spoilage setting visibility does not match supported dependency")
     for tier = 1, transport_drones.tier_count do
         local supply = transport_drones.supply[tier]
         local request = transport_drones.request[tier]
@@ -368,12 +370,13 @@ script.on_load(function()
     log("TD-SEAM reload: " .. (supported and "supported" or "inactive"))
 end)
 
--- Standalone native pull-delivery baseline. Observe actual inventories after
--- upstream's tick handler; no calls that move, replace or refresh cargo.
+-- Standalone native pull-delivery cases. The fixture observes the real
+-- upstream payload and destination inventory, without moving cargo itself.
 local transit_item = "pycc-test-spoilable"
+local mode_setting = "pycc-transport-drones-transit-spoilage"
 
-local function start_transit_baseline()
-    local surface = game.create_surface("pycc-transit-baseline")
+local function start_transit_case(case)
+    local surface = game.create_surface("pycc-transit-" .. case.label)
     surface.request_to_generate_chunks({48, 0}, 3)
     surface.force_generate_chunk_requests()
     for _, entity in pairs(surface.find_entities_filtered{area = {{-6,-7},{104,7}}}) do
@@ -391,35 +394,40 @@ local function start_transit_baseline()
         return assert(surface.create_entity{
             name = name, position = position, direction = defines.direction.north,
             force = "player", raise_built = true,
-        }, "Could not build transit baseline " .. name)
+        }, "Could not build transit case " .. case.label .. ": " .. name)
     end
-    build("supply-depot-machine", {0,0})
-    local source = one(surface, {0,0}, "supply-depot-chest")
+    local variant = transport_drones.supply[case.tier]
+    local machine = build(variant and variant.machine or "supply-depot-machine", {0,0})
+    local source = one(surface, {0,0}, variant and variant.chests[0] or "supply-depot-chest")
     local request = build("request-depot-item", {96,0})
     local parts = owned(request)
     local destination = check_owned(parts.stock, "request-depot-stock-chest", request.position)
     local declaration = check_owned(parts.declaration, "request-depot-declaration-chest", request.position)
     local drones = check_owned(parts.drone, "request-depot-drone-chest", request.position)
-    -- The public API canonicalizes the ordinary supply machine to its buildable item name.
-    local network = check_depot(source, "supply-depot")
+    local network = check_depot(source, variant and machine.name or "supply-depot")
     assert(check_depot(request, "request-depot-item") == network, "Transit depots disconnected")
-    local count = prototypes.item[transit_item].stack_size
+    local item = case.item or transit_item
+    local quality = case.quality or "normal"
+    local proto = assert(prototypes.item[item])
+    local count = proto.stack_size
     local source_inventory = source.get_inventory(defines.inventory.chest)
-    assert(source_inventory.insert{name=transit_item, count=count} == count)
+    assert(source_inventory.insert{name=item, count=count, quality=quality} == count)
     local stack = source_inventory[1]
-    local lifetime = prototypes.item[transit_item].get_spoil_ticks()
-    stack.spoil_tick = game.tick + math.floor(lifetime * 0.8)
+    local lifetime = proto.get_spoil_ticks(quality)
+    stack.spoil_tick = game.tick + (case.remaining or math.floor(lifetime * 0.8))
     local deadline = stack.spoil_tick
     assert(deadline > game.tick and deadline < game.tick + lifetime)
     assert(td("force_depot_update", source.unit_number), "Could not publish transit cargo")
-    assert(td("get_network_item_supply", network, transit_item) == count, "Transit cargo not published")
+    if quality == "normal" then
+        assert(td("get_network_item_supply", network, item) == count, "Transit cargo not published")
+    end
 
     local sections = assert(declaration.get_logistic_sections(), "Missing declaration sections")
     local section = sections.get_section(1) or sections.add_section()
-    section.set_slot(1, {value={type="item", name=transit_item, quality="normal", comparator="="},
+    section.set_slot(1, {value={type="item", name=item, quality=quality, comparator="="},
         min=count, max=count})
     local filter = section.get_slot(1)
-    assert(filter and filter.value and filter.value.name == transit_item and filter.min == count,
+    assert(filter and filter.value and filter.value.name == item and filter.min == count,
         "Native declaration did not retain request")
     local fuel = assert(prototypes.recipe["fuel-depots"], "Missing native fuel recipe").products[1].name
     request.set_fluid(1, {name=fuel, amount=5000, temperature=15})
@@ -427,18 +435,18 @@ local function start_transit_baseline()
     assert(drones.get_inventory(defines.inventory.chest).insert{name="transport-drone", count=1} == 1,
         "Could not stock the requester drone")
 
-    storage.seam.transit = {
-        surface_index=surface.index, source_unit=source.unit_number,
-        destination_unit=destination.unit_number, request_unit=request.unit_number,
-        started=game.tick, deadline=deadline, lifetime=lifetime, count=count,
-    }
-    log("TD-TRANSIT baseline setup: count=" .. count .. " deadline=" .. deadline
+    log("TD-TRANSIT setup " .. case.label .. ": count=" .. count .. " deadline=" .. deadline
         .. " lifetime=" .. lifetime .. " tick=" .. game.tick)
+    return {
+        label=case.label, tier=case.tier, item=item, quality=quality,
+        result=case.result, consumed=case.consumed, multiplier=case.multiplier,
+        source_unit=source.unit_number, destination_unit=destination.unit_number,
+        request_unit=request.unit_number, started=game.tick, deadline=deadline,
+        lifetime=lifetime, count=count,
+    }
 end
 
 local function observe_transit(state)
-    -- Hidden companion prototypes need not support get_entity_by_unit_number.
-    -- Resolve the same registered upstream-owned entities as the other seam tests.
     local source = remote.call("pycc-seam-observe", "companions", state.source_unit).entity
     local destination = remote.call("pycc-seam-observe", "companions", state.request_unit).stock
     assert(source and source.valid and source.unit_number == state.source_unit,
@@ -447,41 +455,112 @@ local function observe_transit(state)
         "Transit destination ownership changed")
     local supply = source.get_inventory(defines.inventory.chest)
     local stock = destination.get_inventory(defines.inventory.chest)
-    local left = supply.get_item_count(transit_item)
-    local delivered = stock.get_item_count(transit_item)
-    if not state.pickup and left == 0 then
-        assert(delivered == 0, "No observable transit interval")
-        state.pickup = game.tick
-        log("TD-TRANSIT pickup tick=" .. state.pickup)
+    local left = supply.get_item_count{name=state.item, quality=state.quality}
+    local total = stock.get_item_count()
+    local cargo = remote.call("pycc-seam-observe", "cargo_for_request", state.request_unit)
+
+    if not state.pickup then
+        if left > 0 then
+            assert(left == state.count, "Unexpected split pickup: " .. state.label)
+            -- Refrigeration may extend the source deadline before pickup.
+            -- Use the last observed actual stack deadline, not the setup value.
+            state.deadline = supply[1].spoil_tick
+        else
+            assert(total == 0 and cargo and cargo.name == state.item
+                and cargo.count == state.count and cargo.quality == state.quality,
+                "Cargo vanished without the expected native pickup: " .. state.label)
+            state.pickup = game.tick
+            local serialized_deadline = game.tick + (1 - cargo.spoil_percent) * state.lifetime
+            assert(math.abs(serialized_deadline - state.deadline) <= 2,
+                "Upstream serialized the wrong pickup freshness: " .. state.label)
+            log("TD-TRANSIT pickup " .. state.label .. " tick=" .. state.pickup
+                .. " deadline=" .. state.deadline .. " quality=" .. state.quality)
+        end
     end
-    if delivered > 0 then
-        assert(state.pickup and left == 0 and delivered == state.count,
-            "Baseline must deliver exactly the single cargo stack")
-        local stack = stock[1]
-        assert(stack.valid_for_read and stack.name == transit_item and stack.count == state.count)
+
+    if state.pickup and (total > 0 or (state.consumed and not cargo)) then
+        assert(left == 0 and not cargo, "Payload still on drone after delivery: " .. state.label)
         local elapsed = game.tick - state.pickup
         assert(elapsed >= 20, "Transit duration too short to distinguish spoilage semantics")
-        local shift = stack.spoil_tick - state.deadline
-        local mode = math.abs(shift) <= 2 and "normal"
-            or math.abs(shift - elapsed) <= 2 and "frozen" or "other"
-        log("TD-TRANSIT baseline delivery PASS: pickup=" .. state.pickup
-            .. " arrival=" .. game.tick .. " elapsed=" .. elapsed
-            .. " original_deadline=" .. state.deadline .. " arrival_deadline=" .. stack.spoil_tick
-            .. " deadline_shift=" .. shift .. " mode=" .. mode
-            .. " spoil_percent=" .. stack.spoil_percent)
-        local selected = settings.startup["pycc-transport-drones-transit-spoilage"].value
-        local expected = selected == "cold-chain" and "normal" or "frozen"
-        assert(mode == expected, "Transit spoilage mode " .. selected .. " expected " .. expected .. ", measured " .. mode)
-        log("TD-TRANSIT selected mode PASS: " .. selected)
-        storage.seam.transit = nil
-        return
+        local expected_name = state.result or state.item
+        if state.consumed then
+            assert(total == 0 and game.tick >= state.deadline,
+                "Cargo was not completely consumed by natural expiry")
+        else
+            assert(total == state.count
+                and stock.get_item_count{name=expected_name, quality=state.quality} == state.count,
+                "Wrong delivered item, quality or count: " .. state.label
+                    .. " stock=" .. serpent.line(stock.get_contents()))
+            local stack = stock[1]
+            assert(stack.valid_for_read and stack.name == expected_name and stack.count == state.count)
+            if state.result then
+                assert(game.tick >= state.deadline, "Cargo transformed before expiry: " .. state.label)
+                local result_lifetime = prototypes.item[expected_name].get_spoil_ticks(state.quality)
+                if result_lifetime > 0 then
+                    assert(math.abs(stack.spoil_tick - (state.deadline + result_lifetime)) <= 2,
+                        "Spoil-result ageing lost the residual transit interval: " .. state.label)
+                end
+            else
+                local expected_shift = state.multiplier == 0 and elapsed
+                    or elapsed * (1 - 1 / state.multiplier)
+                local shift = stack.spoil_tick - state.deadline
+                assert(math.abs(shift - expected_shift) <= 2,
+                    "Wrong transit rate: " .. state.label .. " shift=" .. shift .. " expected=" .. expected_shift)
+                log("TD-TRANSIT baseline delivery PASS: case=" .. state.label .. " pickup=" .. state.pickup
+                    .. " arrival=" .. game.tick .. " elapsed=" .. elapsed
+                    .. " original_deadline=" .. state.deadline .. " arrival_deadline=" .. stack.spoil_tick
+                    .. " deadline_shift=" .. shift .. " spoil_percent=" .. stack.spoil_percent)
+            end
+        end
+        log("TD-TRANSIT case PASS: " .. state.label)
+        return true
     end
     if game.tick - state.started >= 12000 then
         local info = td("get_depot_info", state.request_unit)
-        error("Native transit baseline timed out: supply=" .. left .. " delivered=" .. delivered
+        error("Native transit case timed out: " .. state.label .. " supply=" .. left .. " stock=" .. total
             .. " pickup=" .. tostring(state.pickup) .. " depot=" .. serpent.line(info)
-            .. " remote=" .. serpent.line(remote.interfaces.transport_drones))
+            .. " cargo=" .. serpent.line(cargo))
     end
+    return false
+end
+
+local function check_engine_expiry()
+    -- Check the actual 2.1.25 engine contract for the mathematical simple
+    -- spoil-result path, including freshness and quality of the next item.
+    local inv = game.create_inventory(1)
+    local stack = inv[1]
+    assert(stack.set_stack{name="pycc-transit-chain-start", count=10, quality="rare"})
+    stack.spoil_tick = game.tick - 1
+    assert(stack.valid_for_read and stack.name == "pycc-transit-chain-next"
+        and stack.count == 10 and stack.quality.name == "rare",
+        "Native spoil-result contract changed")
+    assert(stack.spoil_percent <= 1 / prototypes.item[stack.name].get_spoil_ticks("rare"),
+        "Native spoil result was not fresh")
+    assert(stack.set_stack{name="pycc-transit-vanishing", count=10})
+    stack.spoil_tick = game.tick - 1
+    assert(not stack.valid_for_read, "Native no-result spoil contract changed")
+    inv.destroy()
+    log("TD-TRANSIT native expiry contract PASS")
+end
+
+local function start_transit_tests()
+    local cold = settings.startup[mode_setting].value == "cold-chain"
+    local cases = {{label="ordinary", tier=0, multiplier=cold and 1 or 0}}
+    if cold then
+        check_engine_expiry()
+        for tier, multiplier in ipairs({5, 10, 20}) do
+            cases[#cases+1] = {label="mk" .. tier, tier=tier, multiplier=multiplier}
+        end
+        cases[#cases+1] = {label="rare-mk2", tier=2, multiplier=10, quality="rare"}
+        cases[#cases+1] = {label="expiry", tier=0, remaining=1500, result="iron-plate"}
+        cases[#cases+1] = {label="spoil-chain", tier=0, remaining=1500,
+            item="pycc-transit-chain-start", result="pycc-transit-chain-next"}
+        cases[#cases+1] = {label="consumed", tier=0, remaining=1500,
+            item="pycc-transit-vanishing", consumed=true}
+    end
+    local pending = {}
+    for _, case in ipairs(cases) do pending[#pending+1] = start_transit_case(case) end
+    storage.seam.transit = pending
 end
 
 script.on_event(defines.events.on_tick, function()
@@ -517,9 +596,16 @@ script.on_event(defines.events.on_tick, function()
         -- The existing Py fixtures retain their previous workload; this
         -- baseline is required in the dedicated standalone drone profile.
         if not script.active_mods["pyalternativeenergy"] then
-            start_transit_baseline()
+            start_transit_tests()
         end
     elseif storage.seam.transit then
-        observe_transit(storage.seam.transit)
+        local pending = storage.seam.transit
+        for i = #pending, 1, -1 do
+            if observe_transit(pending[i]) then table.remove(pending, i) end
+        end
+        if #pending == 0 then
+            log("TD-TRANSIT selected mode PASS: " .. settings.startup[mode_setting].value)
+            storage.seam.transit = nil
+        end
     end
 end)

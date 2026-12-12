@@ -111,6 +111,10 @@ factorio --create "$dir/cold-chain.zip" --map-gen-seed 12345 --mod-directory "$d
 factorio --benchmark "$dir/cold-chain.zip" --benchmark-ticks 14000 --benchmark-runs 1 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/drone-cold-transit.log"
 grep -Fq "PYCC-TD transit wrappers installed: cold-chain" "$dir/drone-cold-transit.log"
 grep -Fq "TD-TRANSIT selected mode PASS: cold-chain" "$dir/drone-cold-transit.log"
+grep -Fq "TD-TRANSIT native expiry contract PASS" "$dir/drone-cold-transit.log"
+for case in ordinary mk1 mk2 mk3 rare-mk2 expiry spoil-chain consumed; do
+    grep -Fq "TD-TRANSIT case PASS: $case" "$dir/drone-cold-transit.log"
+done
 grep -Fq "TD-SEAM refrigerated cargo preservation across all active qualities and all tiers PASS" "$dir/drone-cold-transit.log"
 ln -sfn "$root/test-fixtures/transport-drones-seam" "$dir/mods/py-cold-chain-drone-seam-test"
 rm -f "$dir/mods/mod-settings.dat"
