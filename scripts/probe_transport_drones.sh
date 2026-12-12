@@ -100,6 +100,12 @@ grep -Fq "TD-LIFECYCLE live surface deletion and isolation PASS" "$dir/drone-pre
 grep -Fq "TD-LIFECYCLE robot construction PASS" "$dir/drone-preservation.log"
 grep -Fq "TD-LIFECYCLE robot mining PASS" "$dir/drone-preservation.log"
 grep -Fq "TD-LIFECYCLE native death PASS" "$dir/drone-preservation.log"
+for family in supply request; do
+    grep -Fq "TD-LIFECYCLE orientation PASS: $family" "$dir/drone-preservation.log"
+    grep -Fq "TD-LIFECYCLE inventory configuration PASS: $family" "$dir/drone-preservation.log"
+    grep -Fq "TD-LIFECYCLE populated death PASS: $family" "$dir/drone-preservation.log"
+done
+grep -Fq "TD-LIFECYCLE fast replacement capability:" "$dir/drone-preservation.log"
 grep -Fq "TD-REROUTE PASS: refused-reroute" "$dir/drone-preservation.log"
 if grep -Fq "PYCC-TD transit wrappers installed:" "$dir/drone-preservation.log"; then
     echo "Native mode unexpectedly installed transit wrappers" >&2
@@ -132,6 +138,12 @@ grep -Fq "TD-LIFECYCLE live surface deletion and isolation PASS" "$dir/drone-col
 grep -Fq "TD-LIFECYCLE robot construction PASS" "$dir/drone-cold-transit.log"
 grep -Fq "TD-LIFECYCLE robot mining PASS" "$dir/drone-cold-transit.log"
 grep -Fq "TD-LIFECYCLE native death PASS" "$dir/drone-cold-transit.log"
+for family in supply request; do
+    grep -Fq "TD-LIFECYCLE orientation PASS: $family" "$dir/drone-cold-transit.log"
+    grep -Fq "TD-LIFECYCLE inventory configuration PASS: $family" "$dir/drone-cold-transit.log"
+    grep -Fq "TD-LIFECYCLE populated death PASS: $family" "$dir/drone-cold-transit.log"
+done
+grep -Fq "TD-LIFECYCLE fast replacement capability:" "$dir/drone-cold-transit.log"
 for case in refused-reroute partial-reroute reserved-expiry; do
     grep -Fq "TD-REROUTE PASS: $case" "$dir/drone-cold-transit.log"
 done
