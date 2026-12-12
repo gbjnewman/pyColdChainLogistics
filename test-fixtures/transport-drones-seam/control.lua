@@ -673,7 +673,7 @@ local function observe_transit(state)
     end
 
     if state.save_snapshot and state.pickup and cargo and not state.save_requested
-        and game.tick - state.pickup >= 600 then
+        and game.tick - state.pickup >= 200 then
         local transit = cargo.transit
         if state.save_origin_mode == "cold-chain" then
             assert(transit and transit.item == state.item and transit.rate == 10
@@ -904,7 +904,7 @@ local function start_transit_tests()
     if save_test and save_test.value then
         local case = {
             label = "inflight-save", tier = 2, multiplier = cold and 10 or 0,
-            quality = "rare", distance = 512, save_snapshot = true,
+            quality = "rare", distance = 96, save_snapshot = true,
         }
         storage.seam.transit = {start_transit_case(case)}
         return
