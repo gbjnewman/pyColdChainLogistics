@@ -148,6 +148,69 @@ ln -sfn "$root/test-fixtures/transport-drones-seam" "$dir/mods/py-cold-chain-dro
 rm -f "$dir/mods/mod-settings.dat"
 
 
+
+# Save a real drone while it is carrying a rare-quality refrigerated batch.
+# Reload the exact same in-flight save in the same mode and across both mode
+# transitions. The fixture requests an engine autosave only after pickup+600,
+# so the saved drone is demonstrably mid-route, not a pre-dispatch depot save.
+make_inflight_fixture() {
+    local mode="$1"
+    local fixture="$dir/inflight-$mode-fixture"
+    mkdir -p "$fixture"
+    cp -a "$root/test-fixtures/transport-drones-seam/." "$fixture/"
+    cat > "$fixture/settings-final-fixes.lua" <<LUA
+local mode = assert(data.raw["string-setting"]["pycc-transport-drones-transit-spoilage"])
+mode.default_value = "$mode"
+local save_test = assert(data.raw["bool-setting"]["pycc-seam-inflight-save-test"])
+save_test.default_value = true
+LUA
+    printf '%s' "$fixture"
+}
+
+create_inflight_save() {
+    local origin="$1"
+    local fixture save seed
+    fixture="$(make_inflight_fixture "$origin")"
+    ln -sfn "$fixture" "$dir/mods/py-cold-chain-drone-seam-test"
+    save="$dir/saves/_autosave-pycc-td-inflight-$origin.zip"
+    seed="$dir/inflight-$origin-seed.zip"
+    rm -f "$dir/mods/mod-settings.dat" "$save" "$seed"
+    factorio --create "$seed" --map-gen-seed 12345 --mod-directory "$dir/mods" -c "$dir/config.ini" \
+        2>&1 | tee "$dir/drone-inflight-create-$origin.log"
+    factorio --benchmark "$seed" --benchmark-ticks 4000 --benchmark-runs 1 \
+        --mod-directory "$dir/mods" -c "$dir/config.ini" \
+        2>&1 | tee "$dir/drone-inflight-save-$origin.log"
+    grep -Fq "TD-INFLIGHT SAVE REQUESTED: mode=$origin" "$dir/drone-inflight-save-$origin.log"
+    test -s "$save"
+    unzip -tq "$save" >/dev/null
+}
+
+verify_inflight_reload() {
+    local origin="$1" target="$2"
+    local fixture save log
+    fixture="$(make_inflight_fixture "$target")"
+    ln -sfn "$fixture" "$dir/mods/py-cold-chain-drone-seam-test"
+    save="$dir/saves/_autosave-pycc-td-inflight-$origin.zip"
+    log="$dir/drone-inflight-reload-$origin-to-$target.log"
+    rm -f "$dir/mods/mod-settings.dat"
+    factorio --benchmark "$save" --benchmark-ticks 12000 --benchmark-runs 1 \
+        --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$log"
+    grep -Fq "TD-INFLIGHT RELOAD PASS: $origin -> $target" "$log"
+    grep -Fq "TD-INFLIGHT DELIVERY PASS: $origin -> $target" "$log"
+    grep -Fq "TD-TRANSIT case PASS: inflight-save" "$log"
+    if [[ "$origin" != "$target" ]]; then
+        grep -Fq "PYCC-TD transit configuration boundary: mode=$target" "$log"
+    fi
+}
+
+mkdir -p "$dir/saves"
+create_inflight_save cold-chain
+verify_inflight_reload cold-chain cold-chain
+verify_inflight_reload cold-chain native
+create_inflight_save native
+verify_inflight_reload native cold-chain
+echo "TD-INFLIGHT save/load and startup-mode transition matrix PASS"
+
 # Real published prior version, not a fabricated version of the research ZIP.
 # Use a separate installation so the positive test and its populated save
 # remain untouched.

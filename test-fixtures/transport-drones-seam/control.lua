@@ -3,6 +3,8 @@ local transport_drones = require("__pyColdChainLogistics__/shared/transport-dron
 local machine_name, chest_name = "pycc-seam-supply-machine", "pycc-seam-supply-chest"
 local request_name, stock_name = "pycc-seam-request", "pycc-seam-request-stock"
 local active_qualities = {}
+local loaded_from_save = false
+local session_first_tick
 for _, quality in ipairs(transport_drones.qualities) do
     if quality.level == 0 or script.active_mods["quality"] then
         active_qualities[#active_qualities + 1] = quality
@@ -367,6 +369,7 @@ script.on_init(function()
 end)
 
 script.on_load(function()
+    loaded_from_save = true
     log("TD-SEAM reload: " .. (supported and "supported" or "inactive"))
 end)
 
@@ -376,14 +379,17 @@ local transit_item = "pycc-test-spoilable"
 local mode_setting = "pycc-transport-drones-transit-spoilage"
 
 local function start_transit_case(case)
+    local distance = case.distance or 96
     local surface = game.create_surface("pycc-transit-" .. case.label)
-    surface.request_to_generate_chunks({48, 0}, 3)
+    for x = 0, distance, 32 do
+        surface.request_to_generate_chunks({x, 0}, 1)
+    end
     surface.force_generate_chunk_requests()
-    for _, entity in pairs(surface.find_entities_filtered{area = {{-6,-7},{104,7}}}) do
+    for _, entity in pairs(surface.find_entities_filtered{area = {{-6,-7},{distance + 8,7}}}) do
         if entity.valid then entity.destroy() end
     end
     local tiles = {}
-    for x = -6, 103 do
+    for x = -6, distance + 7 do
         for y = -6, 6 do
             tiles[#tiles+1] = {name = y >= -4 and y <= -2
                 and "transport-drone-road" or "grass-1", position = {x,y}}
@@ -399,7 +405,7 @@ local function start_transit_case(case)
     local variant = transport_drones.supply[case.tier]
     local machine = build(variant and variant.machine or "supply-depot-machine", {0,0})
     local source = one(surface, {0,0}, variant and variant.chests[0] or "supply-depot-chest")
-    local request = build("request-depot-item", {96,0})
+    local request = build("request-depot-item", {distance,0})
     local parts = owned(request)
     local destination = check_owned(parts.stock, "request-depot-stock-chest", request.position)
     local declaration = check_owned(parts.declaration, "request-depot-declaration-chest", request.position)
@@ -461,7 +467,8 @@ local function start_transit_case(case)
         reroute=case.reroute, redirects=redirects,
         source_unit=source.unit_number, destination_unit=destination.unit_number,
         request_unit=request.unit_number, started=game.tick, deadline=deadline,
-        lifetime=lifetime, count=count,
+        lifetime=lifetime, count=count, distance=distance,
+        save_snapshot=case.save_snapshot,
     }
 end
 
@@ -583,6 +590,48 @@ local function observe_reroute(state, stock, cargo, left)
     return false
 end
 
+local function verify_inflight_reload(state, cargo)
+    local snapshot = storage.seam.inflight_snapshot
+    if not (state.save_snapshot and snapshot and not snapshot.verified
+        and loaded_from_save and session_first_tick
+        and session_first_tick >= snapshot.saved_tick) then
+        return
+    end
+    assert(game.tick <= snapshot.saved_tick + 2,
+        "In-flight save test did not resume at the saved tick")
+    assert(cargo and cargo.index == snapshot.drone_index
+        and cargo.name == snapshot.item and cargo.count == snapshot.count
+        and cargo.quality == snapshot.quality,
+        "In-flight drone payload was not restored exactly")
+    local mode = settings.startup[mode_setting].value
+    if snapshot.origin_mode == "cold-chain" and mode == "cold-chain" then
+        assert(cargo.transit and cargo.transit.tick == snapshot.transit_tick
+            and cargo.transit.rate == snapshot.transit_rate
+            and cargo.transit.item == snapshot.transit_item,
+            "Cold-chain transit provenance did not survive save/load")
+        assert(math.abs(cargo.spoil_percent - snapshot.spoil_percent) * snapshot.lifetime <= 2,
+            "Cold-chain cargo freshness changed during same-mode save/load")
+    elseif snapshot.origin_mode == "cold-chain" and mode == "native" then
+        assert(not cargo.transit, "Cold-chain metadata survived transition to native mode")
+        local expected = snapshot.spoil_percent
+            + (snapshot.saved_tick - snapshot.transit_tick)
+                / (snapshot.lifetime * snapshot.transit_rate)
+        assert(math.abs(cargo.spoil_percent - expected) * snapshot.lifetime <= 2,
+            "Cold-chain ageing was not finalized at the native-mode boundary")
+    elseif snapshot.origin_mode == "native" and mode == "cold-chain" then
+        assert(not cargo.transit, "Native in-flight cargo received retroactive cold-chain metadata")
+        assert(math.abs(cargo.spoil_percent - snapshot.spoil_percent) * snapshot.lifetime <= 2,
+            "Native in-flight cargo was retroactively aged on cold-chain enable")
+    else
+        error("Unsupported in-flight mode transition: " .. snapshot.origin_mode .. " -> " .. mode)
+    end
+    state.transition_mode = mode
+    state.transition_tick = snapshot.saved_tick
+    snapshot.verified = true
+    log("TD-INFLIGHT RELOAD PASS: " .. snapshot.origin_mode .. " -> " .. mode
+        .. " drone=" .. cargo.index .. " tick=" .. game.tick)
+end
+
 local function observe_transit(state)
     local source = remote.call("pycc-seam-observe", "companions", state.source_unit).entity
     local destination = remote.call("pycc-seam-observe", "companions", state.request_unit).stock
@@ -595,6 +644,7 @@ local function observe_transit(state)
     local left = supply.get_item_count{name=state.item, quality=state.quality}
     local total = stock.get_item_count()
     local cargo = remote.call("pycc-seam-observe", "cargo_for_request", state.request_unit)
+    verify_inflight_reload(state, cargo)
 
     if not state.pickup then
         if left > 0 then
@@ -607,6 +657,7 @@ local function observe_transit(state)
                 and cargo.count == state.count and cargo.quality == state.quality,
                 "Cargo vanished without the expected native pickup: " .. state.label)
             state.pickup = game.tick
+            state.save_origin_mode = settings.startup[mode_setting].value
             local serialized_deadline = game.tick + (1 - cargo.spoil_percent) * state.lifetime
             assert(math.abs(serialized_deadline - state.deadline) <= 2,
                 "Upstream serialized the wrong pickup freshness: " .. state.label)
@@ -619,6 +670,38 @@ local function observe_transit(state)
                 state.first_seed = 0
             end
         end
+    end
+
+    if state.save_snapshot and state.pickup and cargo and not state.save_requested
+        and game.tick - state.pickup >= 600 then
+        local transit = cargo.transit
+        if state.save_origin_mode == "cold-chain" then
+            assert(transit and transit.item == state.item and transit.rate == 10
+                and transit.tick == state.pickup,
+                "Cold-chain save snapshot lacks its pickup provenance")
+        else
+            assert(not transit, "Native save snapshot unexpectedly has cold-chain metadata")
+        end
+        storage.seam.inflight_snapshot = {
+            origin_mode = state.save_origin_mode,
+            saved_tick = game.tick,
+            pickup_tick = state.pickup,
+            deadline = state.deadline,
+            lifetime = state.lifetime,
+            item = state.item,
+            count = state.count,
+            quality = state.quality,
+            drone_index = cargo.index,
+            spoil_percent = cargo.spoil_percent,
+            transit_tick = transit and transit.tick,
+            transit_rate = transit and transit.rate,
+            transit_item = transit and transit.item,
+        }
+        state.save_requested = true
+        game.auto_save("pycc-td-inflight-" .. state.save_origin_mode)
+        log("TD-INFLIGHT SAVE REQUESTED: mode=" .. state.save_origin_mode
+            .. " pickup=" .. state.pickup .. " saved=" .. game.tick
+            .. " drone=" .. cargo.index)
     end
 
     if state.reroute and state.pickup then
@@ -684,8 +767,19 @@ local function observe_transit(state)
                         "Spoil-result ageing lost the residual transit interval: " .. state.label)
                 end
             else
-                local expected_shift = state.multiplier == 0 and elapsed
-                    or elapsed * (1 - 1 / state.multiplier)
+                local expected_shift
+                if state.transition_mode == "native"
+                    and state.save_origin_mode == "cold-chain" then
+                    local cold_elapsed = state.transition_tick - state.pickup
+                    expected_shift = cold_elapsed * (1 - 1 / state.multiplier)
+                        + game.tick - state.transition_tick
+                elseif state.transition_mode == "cold-chain"
+                    and state.save_origin_mode == "native" then
+                    expected_shift = elapsed
+                else
+                    expected_shift = state.multiplier == 0 and elapsed
+                        or elapsed * (1 - 1 / state.multiplier)
+                end
                 local shift = stack.spoil_tick - state.deadline
                 assert(math.abs(shift - expected_shift) <= 2,
                     "Wrong transit rate: " .. state.label .. " shift=" .. shift .. " expected=" .. expected_shift)
@@ -696,6 +790,12 @@ local function observe_transit(state)
             end
         end
         log("TD-TRANSIT case PASS: " .. state.label)
+        if state.save_snapshot then
+            assert(storage.seam.inflight_snapshot and storage.seam.inflight_snapshot.verified,
+                "In-flight save was not reloaded and verified")
+            log("TD-INFLIGHT DELIVERY PASS: " .. state.save_origin_mode
+                .. " -> " .. tostring(state.transition_mode or state.save_origin_mode))
+        end
         return true
     end
     if game.tick - state.started >= 12000 then
@@ -800,6 +900,15 @@ end
 
 local function start_transit_tests()
     local cold = settings.startup[mode_setting].value == "cold-chain"
+    local save_test = settings.startup["pycc-seam-inflight-save-test"]
+    if save_test and save_test.value then
+        local case = {
+            label = "inflight-save", tier = 2, multiplier = cold and 10 or 0,
+            quality = "rare", distance = 512, save_snapshot = true,
+        }
+        storage.seam.transit = {start_transit_case(case)}
+        return
+    end
     local cases = {
         {label="ordinary", tier=0, multiplier=cold and 1 or 0},
         {label="refused-reroute", tier=0, multiplier=cold and 1 or 0, reroute="refused"},
@@ -838,6 +947,7 @@ local function start_transit_tests()
 end
 
 script.on_event(defines.events.on_tick, function()
+    if not session_first_tick then session_first_tick = game.tick end
     if not supported or not storage.seam then return end
 
     if storage.seam.pending then
@@ -859,7 +969,12 @@ script.on_event(defines.events.on_tick, function()
         assert(td("get_network_item_supply", network, "iron-plate") == 0, "Network supply stranded")
         storage.seam.pending = false
         log("TD-SEAM removal PASS")
-        start_refrigerated_test(surface)
+        if settings.startup["pycc-seam-inflight-save-test"]
+            and settings.startup["pycc-seam-inflight-save-test"].value then
+            start_transit_tests()
+        else
+            start_refrigerated_test(surface)
+        end
         return
     end
 

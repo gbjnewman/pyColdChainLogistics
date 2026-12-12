@@ -154,8 +154,10 @@ end
 local installed = false
 local transit = {}
 
-function transit.install()
+function transit.install(mode)
     if installed then return end
+    assert(mode == "native" or mode == "cold-chain",
+        "pyColdChain: invalid Transport Drones transit mode " .. tostring(mode))
     assert(type(drone.process_pickup) == "function"
         and type(drone.hand_cargo_to) == "function"
         and type(drone.on_configuration_changed) == "function"
@@ -163,45 +165,73 @@ function transit.install()
         "Transport Drones 2.1.14 transit seam is incomplete")
     installed = true
 
-    local pickup = drone.process_pickup
-    drone.process_pickup = function(self, ...)
-        local source = self.supply_depot
-        local entity = source and source.entity
-        local rate = entity and entity.valid and multiplier_by_source[entity.name]
-        local already_loaded = self.held_item ~= nil
-        local result = table.pack(pickup(self, ...))
-        if not already_loaded and self.held_item then
-            self.pycc_transit = nil
-            local proto = rate and prototypes.item[self.held_item]
-            if proto and proto.get_spoil_ticks(self.held_quality or "normal") > 0 then
-                self.pycc_transit = {tick = game.tick, rate = rate, item = self.held_item}
+    if mode == "cold-chain" then
+        local pickup = drone.process_pickup
+        drone.process_pickup = function(self, ...)
+            local source = self.supply_depot
+            local entity = source and source.entity
+            local rate = entity and entity.valid and multiplier_by_source[entity.name]
+            local already_loaded = self.held_item ~= nil
+            local result = table.pack(pickup(self, ...))
+            if not already_loaded and self.held_item then
+                self.pycc_transit = nil
+                local proto = rate and prototypes.item[self.held_item]
+                if proto and proto.get_spoil_ticks(self.held_quality or "normal") > 0 then
+                    self.pycc_transit = {tick = game.tick, rate = rate, item = self.held_item}
+                end
             end
+            return table.unpack(result, 1, result.n)
         end
-        return table.unpack(result, 1, result.n)
+
+        local handoff = drone.hand_cargo_to
+        drone.hand_cargo_to = function(self, depot, reserved, ...)
+            local cargo = self.pycc_transit
+            if cargo and cargo.item == self.held_item then
+                if advance(self, depot, cargo) then return true end
+            end
+            local result = table.pack(handoff(self, depot, reserved, ...))
+            if not self.held_item then self.pycc_transit = nil end
+            return table.unpack(result, 1, result.n)
+        end
     end
 
-    local handoff = drone.hand_cargo_to
-    drone.hand_cargo_to = function(self, depot, reserved, ...)
-        local cargo = self.pycc_transit
-        if cargo and cargo.item == self.held_item then
-            if advance(self, depot, cargo) then return true end
-        end
-        local result = table.pack(handoff(self, depot, reserved, ...))
-        if not self.held_item then self.pycc_transit = nil end
-        return table.unpack(result, 1, result.n)
-    end
-
-    -- Existing saves may contain native-mode cargo or old metadata from a
-    -- previous cold-chain session. A configuration change is a conservative
-    -- observation boundary; never age across an unobserved configuration.
+    -- A startup-mode change is a precise observation boundary. If cargo was
+    -- picked up in cold-chain mode, account for that interval exactly once
+    -- before changing behaviour. Cold-chain -> native finalizes elapsed
+    -- preservation then lets upstream freeze the remainder. Native -> cold-
+    -- chain has no pickup provenance, so existing cargo remains native until
+    -- delivery; only later pickups receive cold-chain metadata. When the mode
+    -- remains cold-chain, rebase the timestamp and retain its provenance.
     local configuration_changed = drone.on_configuration_changed
     drone.on_configuration_changed = function(...)
+        local rebased, cleared = 0, 0
         for _, active in pairs(drone.get_all_drones()) do
-            active.pycc_transit = nil
+            local cargo = active.pycc_transit
+            if cargo then
+                if active.held_item and cargo.item == active.held_item
+                    and active.entity and active.entity.valid then
+                    advance(active, active.target_depot, cargo)
+                    rebased = rebased + 1
+                else
+                    active.pycc_transit = nil
+                    cleared = cleared + 1
+                end
+                if mode == "native" and active.pycc_transit then
+                    active.pycc_transit = nil
+                    cleared = cleared + 1
+                end
+            end
         end
+        log("PYCC-TD transit configuration boundary: mode=" .. mode
+            .. " rebased=" .. rebased .. " cleared=" .. cleared)
         return configuration_changed(...)
     end
-    log("PYCC-TD transit wrappers installed: cold-chain")
+
+    if mode == "cold-chain" then
+        log("PYCC-TD transit wrappers installed: cold-chain")
+    else
+        log("PYCC-TD transit transition hook installed: native")
+    end
 end
 
 return transit
