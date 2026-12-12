@@ -27,4 +27,11 @@ data:extend({
         default_value = "__py-cold-chain-drone-seam-test__/request-adapter",
         hidden = true,
     },
+    {
+        type = "bool-setting",
+        name = "pycc-seam-inflight-save-test",
+        setting_type = "startup",
+        default_value = false,
+        hidden = true,
+    },
 })

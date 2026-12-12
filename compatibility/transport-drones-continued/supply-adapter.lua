@@ -28,9 +28,10 @@ for tier = 1, transport_drones.tier_count do
 end
 
 -- Loaded in Transport Drones' runtime context through its family registry.
--- Native mode deliberately leaves the upstream cargo methods untouched.
-if settings.startup["pycc-transport-drones-transit-spoilage"].value == "cold-chain" then
-    require("__pyColdChainLogistics__/compatibility/transport-drones-continued/transit").install()
-end
+-- Both modes observe configuration boundaries. Only cold-chain mode wraps
+-- pickup and delivery; native mode leaves those upstream methods untouched.
+require("__pyColdChainLogistics__/compatibility/transport-drones-continued/transit").install(
+    settings.startup["pycc-transport-drones-transit-spoilage"].value
+)
 
 return library

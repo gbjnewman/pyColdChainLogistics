@@ -148,6 +148,98 @@ ln -sfn "$root/test-fixtures/transport-drones-seam" "$dir/mods/py-cold-chain-dro
 rm -f "$dir/mods/mod-settings.dat"
 
 
+
+# Save a real drone while it is carrying a rare-quality refrigerated batch.
+# Reload the exact same in-flight server save in the same mode and across both
+# mode transitions. The fixture requests the server save only after pickup+200,
+# so the snapshot is demonstrably mid-route, not a pre-dispatch depot save.
+make_inflight_fixture() {
+    local mode="$1"
+    local fixture="$dir/inflight-$mode-fixture"
+    mkdir -p "$fixture"
+    cp -a "$root/test-fixtures/transport-drones-seam/." "$fixture/"
+    cat > "$fixture/settings-final-fixes.lua" <<LUA
+local mode = assert(data.raw["string-setting"]["pycc-transport-drones-transit-spoilage"])
+mode.default_value = "$mode"
+local save_test = assert(data.raw["bool-setting"]["pycc-seam-inflight-save-test"])
+save_test.default_value = true
+LUA
+    printf '%s' "$fixture"
+}
+
+create_inflight_save() {
+    local origin="$1"
+    local fixture save seed log
+    fixture="$(make_inflight_fixture "$origin")"
+    ln -sfn "$fixture" "$dir/mods/py-cold-chain-drone-seam-test"
+    save="$dir/saves/pycc-td-inflight-$origin.zip"
+    seed="$dir/inflight-$origin-seed.zip"
+    log="$dir/drone-inflight-save-$origin.log"
+    rm -f "$dir/mods/mod-settings.dat" "$save" "$seed"
+    factorio --create "$seed" --map-gen-seed 12345 --mod-directory "$dir/mods" -c "$dir/config.ini" \
+        2>&1 | tee "$dir/drone-inflight-create-$origin.log"
+    factorio --start-server "$seed" --server-settings "$dir/server-settings.json" \
+        --mod-directory "$dir/mods" -c "$dir/config.ini" >"$log" 2>&1 &
+    local server_pid=$!
+    local saved=0
+    for _ in $(seq 1 120); do
+        if test -s "$save" && unzip -tq "$save" >/dev/null 2>&1; then
+            saved=1
+            break
+        fi
+        if ! kill -0 "$server_pid" 2>/dev/null; then break; fi
+        sleep 0.25
+    done
+    if [[ "$saved" != 1 ]]; then
+        kill -INT "$server_pid" 2>/dev/null || true
+        wait "$server_pid" || true
+        cat "$log"
+        echo "Server did not produce the in-flight save for $origin" >&2
+        return 1
+    fi
+    kill -INT "$server_pid"
+    wait "$server_pid" || true
+    grep -Fq "TD-INFLIGHT SAVE REQUESTED: mode=$origin" "$log"
+}
+
+verify_inflight_reload() {
+    local origin="$1" target="$2"
+    local fixture save log
+    fixture="$(make_inflight_fixture "$target")"
+    ln -sfn "$fixture" "$dir/mods/py-cold-chain-drone-seam-test"
+    save="$dir/saves/pycc-td-inflight-$origin.zip"
+    log="$dir/drone-inflight-reload-$origin-to-$target.log"
+    rm -f "$dir/mods/mod-settings.dat"
+    factorio --benchmark "$save" --benchmark-ticks 12000 --benchmark-runs 1 \
+        --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$log"
+    grep -Fq "TD-INFLIGHT RELOAD PASS: $origin -> $target" "$log"
+    grep -Fq "TD-INFLIGHT DELIVERY PASS: $origin -> $target" "$log"
+    grep -Fq "TD-TRANSIT case PASS: inflight-save" "$log"
+    if [[ "$origin" != "$target" ]]; then
+        grep -Fq "PYCC-TD transit configuration boundary: mode=$target" "$log"
+    fi
+}
+
+mkdir -p "$dir/saves"
+python - "$HOME/factorio/data/server-settings.example.json" "$dir/server-settings.json" <<'PY'
+import json
+import sys
+from pathlib import Path
+source, destination = map(Path, sys.argv[1:])
+settings = json.loads(source.read_text())
+settings["visibility"] = {"public": False, "lan": False}
+settings["require_user_verification"] = False
+settings["auto_pause"] = False
+settings["autosave_interval"] = 0
+destination.write_text(json.dumps(settings))
+PY
+create_inflight_save cold-chain
+verify_inflight_reload cold-chain cold-chain
+verify_inflight_reload cold-chain native
+create_inflight_save native
+verify_inflight_reload native cold-chain
+echo "TD-INFLIGHT save/load and startup-mode transition matrix PASS"
+
 # Real published prior version, not a fabricated version of the research ZIP.
 # Use a separate installation so the positive test and its populated save
 # remain untouched.
