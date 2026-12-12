@@ -410,7 +410,7 @@ function lifecycle.start_robots()
     assert(port.get_inventory(defines.inventory.roboport_robot).insert{
         name="construction-robot",count=10} == 10)
     local state = {surface_index=surface.index,provider=provider,sink=sink,
-        phase="building",timeout=game.tick+3600,records={},built={},mined={}}
+        phase="building",timeout=game.tick+3600,records={},built={},attempts={},mined={}}
     for i,family in ipairs({"supply","request"}) do
         local variant = transport[family][2]
         local name = family == "supply" and variant.machine or variant.entity
@@ -442,15 +442,35 @@ function lifecycle.robot_pre_mined(state,event)
     for _,record in ipairs(state.records) do
         if entity.unit_number == record.owner_unit then
             assert(event.robot.valid and event.robot.type == "construction-robot")
-            assert(not state.mined[record.name],"Duplicate robot depot mining")
+            -- A pre-mining event is an attempt, not a completed operation.
+            -- Factorio can retry it while the robot cannot mine the entity.
+            state.attempts[record.name] = (state.attempts[record.name] or 0)+1
+        end
+    end
+end
+
+function lifecycle.robot_mined(state,event)
+    local entity = event.entity
+    if not state or not entity.valid or entity.surface.index ~= state.surface_index then return end
+    for _,record in ipairs(state.records) do
+        if entity.unit_number == record.owner_unit then
+            assert(event.robot.valid and event.robot.type == "construction-robot")
+            assert((state.attempts[record.name] or 0)>0,"Missing robot pre-mining event")
+            assert(not state.mined[record.name],"Duplicate completed robot depot mining")
             state.mined[record.name] = true
+            log("TD-LIFECYCLE robot mined: " .. record.name
+                .. " attempts=" .. state.attempts[record.name])
         end
     end
 end
 
 function lifecycle.observe_robots(state)
     local surface = assert(game.get_surface(state.surface_index))
-    assert(game.tick <= state.timeout,"Robot depot lifecycle timed out: " .. state.phase)
+    if game.tick > state.timeout then
+        error("Robot depot lifecycle timed out: " .. state.phase
+            .. " attempts=" .. serpent.line(state.attempts)
+            .. " mined=" .. serpent.line(state.mined))
+    end
     if state.phase == "building" then
         for _,record in ipairs(state.records) do
             if not state.built[record.name] then return false end
