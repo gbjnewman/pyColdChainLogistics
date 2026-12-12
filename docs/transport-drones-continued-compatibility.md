@@ -1,6 +1,6 @@
 # Transport Drones (Continuous) compatibility
 
-**Status:** Refrigerated Transport Drones (Continuous) 2.1.14 depot storage is implemented in PRs #87–#89. Selectable native/cold-chain transit, source-tier preservation and native spoil-result handling are implemented in PR #92. Native refused/partial delivery, rerouting and reservation conservation are verified in PR #93. Both PRs are merged with their Core Tests and AAI Loader Tests passing. PR #94 verifies in-flight cargo save/load and startup-mode transitions. The current block tests populated refrigerated depots across ordinary reload and configuration rediscovery. Depot-inventory save/load, broader depot lifecycle coverage, performance comparison, final recipe-cost approval and release documentation remain outstanding.
+**Status:** Refrigerated Transport Drones (Continuous) 2.1.14 depot storage is implemented in PRs #87–#89. Selectable native/cold-chain transit, source-tier preservation and native spoil-result handling are implemented in PR #92. Native refused/partial delivery, rerouting and reservation conservation are verified in PR #93. Both PRs are merged with their Core Tests and AAI Loader Tests passing. PR #94 verifies in-flight cargo save/load and startup-mode transitions. PR #95 verifies populated refrigerated supply/request depots across ordinary reload and configuration rediscovery. Broader depot lifecycle coverage, performance comparison, final recipe-cost approval and release documentation remain outstanding.
 
 
 ## 1. Objective
@@ -34,7 +34,7 @@ This is optional compatibility. pyColdChainLogistics must continue to work uncha
 | D7 | Initially support exactly Transport Drones (Continuous) 2.1.14. Absent is allowed; an enabled but unverified version must fail during settings loading with a clear diagnostic. Extend support only after source review and native verification. | Engineering policy; fixture verified |
 | D8 | Recipe cooling-unit costs and exact player-facing names/order remain to be decided after prototype and balance inspection. | Open |
 | D9 | Reuse Transport Drones' internal family modules and shared name tables; do not copy their logistics implementation. | Verified by the native integration suite across all five qualities; combined Py profiles verify normal-quality cargo preservation |
-| D10 | Implement transit handling by narrowly wrapping the exact 2.1.14 cargo pickup/serialization and delivery/rehydration paths in pyColdChainLogistics. Preserve per-pickup-batch provenance and use the existing cargo lifecycle; do not poll drones or add a second scheduler. | Approved design; pickup and delivery entry points identified in PR #91; wrapper feasibility and complete cargo lifecycle still to be verified |
+| D10 | Implement transit handling by narrowly wrapping the exact 2.1.14 cargo pickup/serialization and delivery/rehydration paths in pyColdChainLogistics. Preserve per-pickup-batch provenance and use the existing cargo lifecycle; do not poll drones or add a second scheduler. | Implemented in PR #92; refusal and rerouting verified in PR #93; in-flight save/load and startup-mode changes verified in PR #94 |
 | D11 | Expose a Transport Drones-specific startup string setting, proposed identifier `pycc-transport-drones-transit-spoilage`, with `native` (default) and `cold-chain` choices, only when the supported upstream mod is enabled. Native mode must not install the transit wrappers. Depot storage refrigeration is unaffected by the choice. | Player choice approved; startup scope and backward-compatible default are engineering decisions; implementation pending |
 
 Do not silently convert an open item into a decision.
@@ -134,7 +134,7 @@ The maintainer has explicitly approved a version-locked runtime compatibility pa
 
 ## 4. pyColdChainLogistics integration points
 
-The existing depot-storage integration is implemented as a narrow adapter around the existing Transport Drones family libraries and the pyColdChain preservation scheduler. The approved transit extension will add pickup/delivery wrappers to these adapters; those wrappers are not implemented yet.
+The existing depot-storage integration is implemented as a narrow adapter around the existing Transport Drones family libraries and the pyColdChain preservation scheduler. PR #92 added the approved pickup/delivery wrappers to these adapters.
 
 | File | Responsibility |
 |---|---|
@@ -180,7 +180,7 @@ Before building the prototype matrix:
 - Initial version policy: absence is allowed; an enabled unverified version is rejected explicitly before generating prototypes or loading a save. This deliberately prevents the mod combination from loading until the upstream version is supported, rather than silently dropping existing depot prototypes. Future versions require review and native tests before expanding the allowlist. Disabling Transport Drones in a save that contains refrigerated depots is a separate migration risk and is not established as safe.
 - The test-only observer accesses actual upstream-owned companion references through the injected `get_depot` callback. No production remote observer is required by this experiment.
 
-The original feasibility probe did not cover production prototypes or preservation. Those were implemented and tested in PR #87; PR #88 expanded the native workload to all five qualities and a 55-depot burst. The combined Py profiles in PR #89 test real acetaldehyde preservation in both depot cargo families. PR #91 additionally verifies ordinary native dispatch, collection, delivery and frozen transit freshness. Refrigerated transit, save/load of already-refrigerated depots, and several broader lifecycle cases remain unverified.
+The original feasibility probe did not cover production prototypes or preservation. Those were implemented and tested in PR #87; PR #88 expanded the native workload to all five qualities and a 55-depot burst. The combined Py profiles in PR #89 test real acetaldehyde preservation in both depot cargo families. PR #91 additionally verifies ordinary native dispatch, collection, delivery and frozen transit freshness. PRs #92–#94 extend the verified transit coverage, and PR #95 verifies populated refrigerated depot reload in the standalone native profile. Broader lifecycle cases remain outstanding.
 
 ### Block 2 — Design and generate prototypes (implemented in PR #87; combined Py prototype validation in PR #89)
 
@@ -222,7 +222,7 @@ The original feasibility probe did not cover production prototypes or preservati
 7. Do not track declaration chests, drone chests, depot machines, fluids or drone cargo in the inventory scheduler. Transit cargo is handled only at its existing pickup/delivery boundaries.
 8. Do not add another scheduler, queue per tier, inventory walk, per-tick drone scan or per-tick search.
 
-**Gate result:** the production tracking and bounded discovery path is implemented. PR #88 replaced repeated whole-backlog enumeration/sorting with an O(1) FIFO queue, capped at 50 discoveries per tick. The 55-depot burst test exercises the bounded discovery path. A dedicated post-save/reload test with refrigerated depots and nonempty cargo remains open.
+**Gate result:** the production tracking and bounded discovery path is implemented. PR #88 replaced repeated whole-backlog enumeration/sorting with an O(1) FIFO queue, capped at 50 discoveries per tick. The 55-depot burst test exercises the bounded discovery path. PR #95 saves the settled 55-depot network on a native headless server, then reloads the identical save with unchanged startup settings and with cold-chain transit enabled. Both reloads verify the original depot and companion identities, ownership, network supply, cargo count/quality and freshness, followed by 7,200 ticks of continued preservation checked against the corresponding tier recovery rate (within the configured refresh gap plus two ticks). The dedicated native seam stage passed on `d508aaf19a814be2e36c2b77e89f9d546b298236` ([Core run 48984556842](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/48984556842)).
 
 ### Block 4A — Implement selectable refrigerated transit (implemented in PR #92; native routing regression in PR #93)
 
@@ -297,7 +297,7 @@ Runtime coverage:
 - The combined Py profiles also run the existing Py preservation/freeze suite. On the PR #89 code head, Factorio reported both combined tests passed; the Full Py run passed at tick 27241 and the PyHardMode run at tick 54241.
 - The Py prototype validator compares the generated mining definition with the final upstream definition after replacing only the depot item, preserving Py byproducts in `minable.results`.
 
-**Verified transit acceptance:** PR #92 covers native/cold-chain mode selection, ordinary and Mk1–Mk3 source-tier transit, quality-adjusted spoilage, ordinary spoil chains, natural decay, contextual spoil triggers and native biter-egg hatching. PR #93 covers full refusal, consecutive partial handoffs, rerouting, reservation transfer/clearance, and cargo/freshness conservation. PR #94 passed the generated in-flight server-save matrix in cold-chain → cold-chain, cold-chain → native and native → cold-chain modes. Save/load with refrigerated depot inventories, player/robot mining and replacement, tier transitions, and remaining circuit/blueprint/force/surface cases remain unverified.
+**Verified transit acceptance:** PR #92 covers native/cold-chain mode selection, ordinary and Mk1–Mk3 source-tier transit, quality-adjusted spoilage, ordinary spoil chains, natural decay, contextual spoil triggers and native biter-egg hatching. PR #93 covers full refusal, consecutive partial handoffs, rerouting, reservation transfer/clearance, and cargo/freshness conservation. PR #94 passed the generated in-flight server-save matrix in cold-chain → cold-chain, cold-chain → native and native → cold-chain modes. PR #95 additionally verifies save/load with populated refrigerated depot inventories and scheduler rediscovery after a startup-setting change in the standalone native profile. Player/robot mining and replacement, tier transitions, and remaining circuit/blueprint/force/surface cases remain outstanding.
 
 **Gate:** all relevant existing tests plus the dedicated integration suite pass; no tests are skipped or silently incomplete.
 

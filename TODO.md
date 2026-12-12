@@ -9,9 +9,8 @@ Outstanding work only. Completed work is recorded in Git history and the changel
 
 ## 4. Transport Drones (Continuous) compatibility
 
-Production support is version-locked to Transport Drones (Continuous) 2.1.14. PRs #87–#89 implement and validate refrigerated depot storage; PR #92 implements selectable native/cold-chain transit, including native spoil-result handling; PR #93 verifies refused cargo, partial deliveries, rerouting and reservation conservation; PR #94 verifies in-flight save/load and startup-mode changes. Upstream files remain untouched. See the [technical implementation plan](docs/transport-drones-continued-compatibility.md).
+Production support is version-locked to Transport Drones (Continuous) 2.1.14. PRs #87–#89 implement and validate refrigerated depot storage; PR #92 implements selectable native/cold-chain transit, including native spoil-result handling; PR #93 verifies refused cargo, partial deliveries, rerouting and reservation conservation; PR #94 verifies in-flight save/load and startup-mode changes; PR #95 verifies populated refrigerated depot reload and configuration rediscovery. Upstream files remain untouched. See the [technical implementation plan](docs/transport-drones-continued-compatibility.md).
 
-- [ ] Test save/load with refrigerated supply and request depots containing cargo, verifying companion ownership and scheduler rediscovery after reload.
 - [ ] Complete the depot lifecycle regression matrix, including actual collection/delivery, mining/replacement, tier transitions and remaining circuit/blueprint/force/surface cases.
 - [ ] Complete a dedicated performance comparison of ordinary and refrigerated Mk1–Mk3 depots at representative and stress workloads. Record discovery backlog, tracked slots, scheduler work, refresh intervals, transit-wrapper work and profiler/memory results.
 - [ ] Review and approve the cooling-unit cost and progression. Eight cooling units per depot is the current proposal, not an approved balance decision.
