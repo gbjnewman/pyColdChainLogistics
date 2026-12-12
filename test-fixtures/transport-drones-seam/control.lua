@@ -1080,6 +1080,10 @@ script.on_event(defines.events.on_robot_pre_mined, function(event)
     if storage.seam then depot_lifecycle.robot_pre_mined(storage.seam.robot_lifecycle,event) end
 end)
 
+script.on_event(defines.events.on_robot_mined_entity, function(event)
+    if storage.seam then depot_lifecycle.robot_mined(storage.seam.robot_lifecycle,event) end
+end)
+
 script.on_event(defines.events.on_tick, function()
     if not session_first_tick then session_first_tick = game.tick end
     if not supported or not storage.seam then return end
