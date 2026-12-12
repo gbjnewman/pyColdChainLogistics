@@ -392,7 +392,7 @@ end
 -- Actual construction robots, not script revival or synthetic robot events.
 function lifecycle.start_robots()
     local surface = make_surface("pycc-depot-robots")
-    road(surface,8,28,0)
+    road(surface,8,40,0)
     local force = game.forces.player
     local function place(name,x,y)
         return assert(surface.create_entity{name=name,position={x,y},force=force},
@@ -410,7 +410,7 @@ function lifecycle.start_robots()
     assert(port.get_inventory(defines.inventory.roboport_robot).insert{
         name="construction-robot",count=10} == 10)
     local state = {surface_index=surface.index,provider=provider,sink=sink,
-        phase="building",timeout=game.tick+3600,records={},built={},attempts={},mined={}}
+        phase="building",timeout=game.tick+3600,records={},built={},attempts={},mined={},products={}}
     for i,family in ipairs({"supply","request"}) do
         local variant = transport[family][2]
         local name = family == "supply" and variant.machine or variant.entity
@@ -419,8 +419,15 @@ function lifecycle.start_robots()
             name=variant.item,count=1} == 1)
         assert(surface.create_entity{name="entity-ghost",inner_name=name,position=position,
             force=force,direction=defines.direction.north,expires=false})
-        state.records[i] = {family=family,position=position,name=name,item=variant.item}
+        state.records[i] = {family=family,position=position,name=name,item=variant.item,
+            quality=family == "supply" and "rare" or "epic",tier=2}
     end
+    -- Ordinary upstream supply depot as a matched engine/adapter control.
+    assert(provider.get_inventory(defines.inventory.chest).insert{name="supply-depot",count=1} == 1)
+    assert(surface.create_entity{name="entity-ghost",inner_name="supply-depot-machine",
+        position={36,0},force=force,direction=defines.direction.north,expires=false})
+    state.records[3] = {family="supply",position={x=36,y=0},name="supply-depot-machine",
+        item="supply-depot",quality="uncommon",tier=0}
     return state
 end
 
@@ -445,16 +452,23 @@ function lifecycle.robot_pre_mined(state,event)
             -- A pre-mining event is an attempt, not a completed operation.
             -- Factorio can retry it while the robot cannot mine the entity.
             state.attempts[record.name] = (state.attempts[record.name] or 0)+1
+            local inv = record.cargo.valid and record.cargo.get_inventory(defines.inventory.chest)
+            log("TD-LIFECYCLE robot mining attempt: " .. record.name
+                .. " tick=" .. game.tick .. " cargo=" .. tostring(inv and inv.get_item_count(item)))
         end
     end
 end
 
 function lifecycle.robot_mined(state,event)
     local entity = event.entity
-    if not state or not entity.valid or entity.surface.index ~= state.surface_index then return end
+    if not state or not event.robot.valid or event.robot.surface.index ~= state.surface_index then return end
+    if not entity.valid then
+        log("TD-LIFECYCLE robot mined entity already invalid at observation")
+        return
+    end
     for _,record in ipairs(state.records) do
         if entity.unit_number == record.owner_unit then
-            assert(event.robot.valid and event.robot.type == "construction-robot")
+            assert(event.robot.type == "construction-robot")
             assert((state.attempts[record.name] or 0)>0,"Missing robot pre-mining event")
             assert(not state.mined[record.name],"Duplicate completed robot depot mining")
             state.mined[record.name] = true
@@ -464,12 +478,34 @@ function lifecycle.robot_mined(state,event)
     end
 end
 
+-- The product event is independent of entity validity after earlier mod handlers.
+function lifecycle.robot_product(state,event)
+    if not state or not event.robot.valid or event.robot.surface.index ~= state.surface_index then return end
+    local product = event.item_stack
+    for _,record in ipairs(state.records) do
+        if product.name == record.item then
+            assert(event.robot.type == "construction-robot")
+            state.products[record.name] = (state.products[record.name] or 0)+product.count
+            assert(state.products[record.name] == 1,"Duplicate mined depot product: " .. record.name)
+            log("TD-LIFECYCLE robot mining product: " .. record.name)
+        end
+    end
+end
+
 function lifecycle.observe_robots(state)
     local surface = assert(game.get_surface(state.surface_index))
     if game.tick > state.timeout then
+        for _,record in ipairs(state.records) do
+            local inv = record.cargo and record.cargo.valid and record.cargo.get_inventory(defines.inventory.chest)
+            log("TD-LIFECYCLE robot timeout: " .. record.name
+                .. " owner_valid=" .. tostring(record.owner and record.owner.valid)
+                .. " depot_valid=" .. tostring(record.depot and record.depot.valid)
+                .. " cargo=" .. tostring(inv and inv.get_item_count(item)))
+        end
         error("Robot depot lifecycle timed out: " .. state.phase
             .. " attempts=" .. serpent.line(state.attempts)
-            .. " mined=" .. serpent.line(state.mined))
+            .. " mined=" .. serpent.line(state.mined)
+            .. " products=" .. serpent.line(state.products))
     end
     if state.phase == "building" then
         for _,record in ipairs(state.records) do
@@ -478,11 +514,19 @@ function lifecycle.observe_robots(state)
         for _,record in ipairs(state.records) do
             local depot = assert(surface.find_entity(record.name,record.position))
             assert(depot.unit_number == state.built[record.name],"Robot built identity changed")
-            local cargo,p = cargo_of(surface,depot,record.family,2)
-            check_registration(depot,cargo,record.family)
+            local cargo,p
+            if record.tier == 0 then
+                cargo = assert(surface.find_entity("supply-depot-chest",record.position))
+                p = parts(cargo)
+                assert(p.entity == cargo and p.assembler == depot and p.condition.valid)
+                local info = assert(td("get_depot_info",cargo.unit_number))
+                assert(info.entity == cargo and info.connected and info.network_id)
+            else
+                cargo,p = cargo_of(surface,depot,record.family,record.tier)
+                check_registration(depot,cargo,record.family)
+            end
             local stack = cargo.get_inventory(defines.inventory.chest)[1]
-            assert(stack.set_stack{name=item,count=7,
-                quality=record.family == "supply" and "rare" or "epic"})
+            assert(stack.set_stack{name=item,count=7,quality=record.quality})
             stack.spoil_tick = game.tick+20000
             record.depot,record.cargo,record.companions = depot,cargo,p
             record.owner = record.family == "supply" and cargo or depot
@@ -495,15 +539,20 @@ function lifecycle.observe_robots(state)
         if game.tick < state.due then return false end
         for _,record in ipairs(state.records) do
             local stack = record.cargo.get_inventory(defines.inventory.chest)[1]
-            assert(stack.valid_for_read and stack.count == 7 and stack.spoil_tick > record.deadline,
-                "Robot-built depot failed to preserve cargo")
+            assert(stack.valid_for_read and stack.count == 7,"Robot-built depot cargo changed")
+            if record.tier == 0 then
+                assert(stack.spoil_tick == record.deadline,"Ordinary supply gained preservation")
+            else
+                assert(stack.spoil_tick > record.deadline,"Robot-built depot failed to preserve cargo")
+            end
             assert(record.owner.order_deconstruction(game.forces.player),
                 "Could not order robot deconstruction: " .. record.name)
         end
         state.phase,state.timeout = "mining",game.tick+3600
     elseif state.phase == "mining" then
         for _,record in ipairs(state.records) do
-            if not state.mined[record.name] or record.owner.valid then return false end
+            if record.owner.valid or not state.products[record.name] then return false end
+            assert((state.attempts[record.name] or 0)>0,"Missing genuine robot mining attempt")
         end
         if #surface.find_entities_filtered{type="construction-robot"} > 0 then return false end
         local inventory = state.sink.get_inventory(defines.inventory.chest)
@@ -517,7 +566,7 @@ function lifecycle.observe_robots(state)
             else assert(not p.declaration.valid and not p.drone.valid) end
             assert(inventory.get_item_count(record.item)+provided.get_item_count(record.item) == 1,
                 "Robot mining did not return exactly one depot item: " .. record.name)
-            local quality = record.family == "supply" and "rare" or "epic"
+            local quality = record.quality
             local total = inventory.get_item_count{name=item,quality=quality}
                 + provided.get_item_count{name=item,quality=quality}
             for _,ground in ipairs(surface.find_entities_filtered{type="item-entity"}) do
