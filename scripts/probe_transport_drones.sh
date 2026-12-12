@@ -172,17 +172,34 @@ create_inflight_save() {
     local fixture save seed
     fixture="$(make_inflight_fixture "$origin")"
     ln -sfn "$fixture" "$dir/mods/py-cold-chain-drone-seam-test"
-    save="$dir/saves/_autosave-pycc-td-inflight-$origin.zip"
+    save="$dir/saves/pycc-td-inflight-$origin.zip"
     seed="$dir/inflight-$origin-seed.zip"
+    log="$dir/drone-inflight-save-$origin.log"
     rm -f "$dir/mods/mod-settings.dat" "$save" "$seed"
     factorio --create "$seed" --map-gen-seed 12345 --mod-directory "$dir/mods" -c "$dir/config.ini" \
         2>&1 | tee "$dir/drone-inflight-create-$origin.log"
-    factorio --benchmark "$seed" --benchmark-ticks 1800 --benchmark-runs 1 \
-        --mod-directory "$dir/mods" -c "$dir/config.ini" \
-        2>&1 | tee "$dir/drone-inflight-save-$origin.log"
-    grep -Fq "TD-INFLIGHT SAVE REQUESTED: mode=$origin" "$dir/drone-inflight-save-$origin.log"
-    test -s "$save"
-    unzip -tq "$save" >/dev/null
+    factorio --start-server "$seed" --server-settings "$dir/server-settings.json" \
+        --mod-directory "$dir/mods" -c "$dir/config.ini" >"$log" 2>&1 &
+    local server_pid=$!
+    local saved=0
+    for _ in $(seq 1 120); do
+        if test -s "$save" && unzip -tq "$save" >/dev/null 2>&1; then
+            saved=1
+            break
+        fi
+        if ! kill -0 "$server_pid" 2>/dev/null; then break; fi
+        sleep 0.25
+    done
+    if [[ "$saved" != 1 ]]; then
+        kill -INT "$server_pid" 2>/dev/null || true
+        wait "$server_pid" || true
+        cat "$log"
+        echo "Server did not produce the in-flight save for $origin" >&2
+        return 1
+    fi
+    kill -INT "$server_pid"
+    wait "$server_pid" || true
+    grep -Fq "TD-INFLIGHT SAVE REQUESTED: mode=$origin" "$log"
 }
 
 verify_inflight_reload() {
@@ -204,6 +221,18 @@ verify_inflight_reload() {
 }
 
 mkdir -p "$dir/saves"
+python - "$HOME/factorio/data/server-settings.example.json" "$dir/server-settings.json" <<'PY'
+import json
+import sys
+from pathlib import Path
+source, destination = map(Path, sys.argv[1:])
+settings = json.loads(source.read_text())
+settings["visibility"] = {"public": False, "lan": False}
+settings["require_user_verification"] = False
+settings["auto_pause"] = False
+settings["autosave_interval"] = 0
+destination.write_text(json.dumps(settings))
+PY
 create_inflight_save cold-chain
 verify_inflight_reload cold-chain cold-chain
 verify_inflight_reload cold-chain native
