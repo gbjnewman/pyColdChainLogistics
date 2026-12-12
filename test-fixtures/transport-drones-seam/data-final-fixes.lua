@@ -74,6 +74,25 @@ for name, quality in pairs(data.raw.quality or {}) do
         )
 end
 
+-- Check the authored prototype fields separately from engine-resolved groups.
+for tier = 1, transport_drones.tier_count do
+    local supply,request = transport_drones.supply[tier],transport_drones.request[tier]
+    for _,pair in ipairs({
+        {type="assembling-machine",base="supply-depot-machine",variant=supply.machine},
+        {type="assembling-machine",base="request-depot-item",variant=request.entity},
+        {type="container",base="supply-depot-chest",variant=supply.chests[0]},
+        {type="container",base="request-depot-stock-chest",variant=request.stock[0]},
+    }) do
+        local base,variant = data.raw[pair.type][pair.base],data.raw[pair.type][pair.variant]
+        log("TD-LIFECYCLE authored upgrade: " .. pair.base .. "=" .. tostring(base.fast_replaceable_group)
+            .. " " .. pair.variant .. "=" .. tostring(variant.fast_replaceable_group))
+        assert(base.fast_replaceable_group == variant.fast_replaceable_group,
+            "Authored fast-replacement group differs: " .. pair.variant)
+        assert(base.next_upgrade == variant.next_upgrade,
+            "Authored next upgrade differs: " .. pair.variant)
+    end
+end
+
 -- Create only normal-quality fixture aliases. No recipes or production variants.
 local function alias(original, name)
     local found
