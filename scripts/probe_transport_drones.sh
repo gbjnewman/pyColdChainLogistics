@@ -90,6 +90,7 @@ done
 echo "TD-SEAM all-quality registration, lifecycle and burst preservation PASS"
 grep -Fq "TD-TRANSIT baseline delivery PASS:" "$dir/drone-preservation.log"
 grep -Fq "TD-TRANSIT selected mode PASS: native" "$dir/drone-preservation.log"
+grep -Fq "TD-REROUTE PASS: refused-reroute" "$dir/drone-preservation.log"
 if grep -Fq "PYCC-TD transit wrappers installed:" "$dir/drone-preservation.log"; then
     echo "Native mode unexpectedly installed transit wrappers" >&2
     exit 1
@@ -111,6 +112,9 @@ factorio --create "$dir/cold-chain.zip" --map-gen-seed 12345 --mod-directory "$d
 factorio --benchmark "$dir/cold-chain.zip" --benchmark-ticks 14000 --benchmark-runs 1 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/drone-cold-transit.log"
 grep -Fq "PYCC-TD transit wrappers installed: cold-chain" "$dir/drone-cold-transit.log"
 grep -Fq "TD-TRANSIT selected mode PASS: cold-chain" "$dir/drone-cold-transit.log"
+for case in refused-reroute partial-reroute reserved-expiry; do
+    grep -Fq "TD-REROUTE PASS: $case" "$dir/drone-cold-transit.log"
+done
 grep -Fq "TD-TRANSIT native expiry contract PASS" "$dir/drone-cold-transit.log"
 for case in ordinary mk1 mk2 mk3 rare-mk2 expiry spoil-chain consumed; do
     grep -Fq "TD-TRANSIT case PASS: $case" "$dir/drone-cold-transit.log"

@@ -38,9 +38,18 @@ if not remote.interfaces["pycc-seam-observe"] then
                         count = drone.held_count,
                         quality = drone.held_quality or "normal",
                         spoil_percent = drone.held_spoil_percent or 0,
+                        target = drone.target_depot and drone.target_depot.entity.valid
+                            and drone.target_depot.entity.unit_number or nil,
+                        reserved_key = drone.items_reserved_key,
+                        transit = drone.pycc_transit,
+                        index = drone.index,
                     }
                 end
             end
+        end,
+        reservations = function(index)
+            local depot = assert(libraries.supply_depot.get_depot(tostring(index)))
+            return depot.items_on_the_way or {}
         end,
         companions = function(index)
             local lib = assert(libraries.supply_depot, "Supply library not loaded")
