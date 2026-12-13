@@ -142,6 +142,8 @@ jobs:
           AAI_MODE: ${{ matrix.mode }}
           SPACE_AGE: ${{ matrix.space_age }}
           PY_CONFIG: ${{ matrix.py_config }}
+          AAI_RUNTIME: ${{ matrix.runtime || false }}
+          AAI_BENCHMARK: ${{ matrix.benchmark || false }}
         run: |
           set -euo pipefail
           mods="$RUNNER_TEMP/aai-mods"
