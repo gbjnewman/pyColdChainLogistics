@@ -165,8 +165,10 @@ local function configuration(record, write)
             behavior.circuit_condition_enabled=true
             local sections=host.get_logistic_sections()
             local section=sections.get_section(1) or sections.add_section()
-            section.set_slot(1,{value={type="item",name=item,quality="rare",comparator="="},min=11,max=11})
-            section.set_slot(2,{value={type="item",name="iron-plate",quality="normal",comparator="="},min=23,max=23})
+            -- Transport Drones request declarations persist minimum quantities;
+            -- max bounds are not part of its request-section tag contract.
+            section.set_slot(1,{value={type="item",name=item,quality="rare",comparator="="},min=11})
+            section.set_slot(2,{value={type="item",name="iron-plate",quality="normal",comparator="="},min=23})
         end
         local section=host.get_logistic_sections().get_section(1)
         for i=1,2 do result["request"..i]=section and section.get_slot(i) or false end
