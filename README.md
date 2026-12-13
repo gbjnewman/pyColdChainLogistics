@@ -135,7 +135,7 @@ See [AGENTS.md](AGENTS.md) for contribution constraints and [TODO.md](TODO.md) f
 
 ### Automated tests
 
-CI uses [Factorio Test](https://github.com/GlassBricks/FactorioTest) CLI 3.7.0, Node.js 22 and Factorio 2.1.25. Base, Space Age and standalone PyIndustry use the integration suite; Full Py and PyHardMode use native prototype and gameplay scenarios. Dedicated AAI tests cover six configurations. CI also checks historical save upgrades, release packaging and scheduler workloads.
+CI uses [Factorio Test](https://github.com/GlassBricks/FactorioTest) CLI 3.7.0, Node.js 22 and Factorio 2.1.25. Base, Space Age and standalone PyIndustry use the integration suite; Full Py and PyHardMode cover native and cold-chain drone transit. AAI prototype coverage spans six supported configurations, with runtime checks in representative profiles. CI checks historical save upgrades, release packaging and deterministic scheduler bounds. Performance comparisons and whole-factory UPS measurements are opt-in: dispatch **Core Tests** manually when a performance-sensitive change warrants them.
 
 To run the Space Age suite locally with Node.js installed:
 
