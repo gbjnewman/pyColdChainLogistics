@@ -55,24 +55,6 @@ with zipfile.ZipFile(archive) as z:
                                              "save_to_blueprint_tags", "pair_for(", "can_place_entity")):
                 for i in range(max(0, number-6), min(len(lines), number+18)):
                     print(f"TD-CONSTRUCTOR-SOURCE {path[len(prefix):]}:{i+1}: {lines[i]}")
-    # Print the complete pinned lifecycle implementation in CI so tests can
-    # be written against the exact supported upstream version, not guesses.
-    for path in ("script/depot_front.lua",
-                 "script/depot_mixins/companion_chests.lua",
-                 "script/depot_lifecycle/blueprint_tags.lua"):
-        lines = z.read(prefix + path).decode("utf-8-sig").splitlines()
-        for number, line in enumerate(lines, 1):
-            print(f"TD-UPSTREAM-LIFECYCLE {path}:{number}: {line}")
-    path = "script/depot_families/request_depot.lua"
-    lines = z.read(prefix + path).decode("utf-8-sig").splitlines()
-    markers = ("create_item_depot_chests", "save_to_blueprint_tags",
-               "read_tags", "function request_depot.new")
-    selected = set()
-    for number, line in enumerate(lines):
-        if any(marker in line for marker in markers):
-            selected.update(range(max(0, number-12), min(len(lines), number+32)))
-    for number in sorted(selected):
-        print(f"TD-UPSTREAM-LIFECYCLE {path}:{number+1}: {lines[number]}")
     # Record only the relevant source locations; the archive is never altered.
     import re
     for path in sorted(z.namelist()):
@@ -183,6 +165,13 @@ LUA
     rm -f "$dir/mods/mod-settings.dat"
     grep -Fq "TD-SEAM isolated player scenario profile" "$log"
     grep -Fq "TD-PLAYER scenario mode: $mode" "$log"
+    grep -Fq "TD-PLAYER upstream companion creation failure branches PASS" "$log"
+    grep -Fq "TD-PLAYER blueprint configuration roundtrip PASS" "$log"
+    for family in supply request; do
+        for tier in 0 2; do
+            grep -Fq "TD-PLAYER blueprint engine restoration PASS: $family tier=$tier" "$log"
+        done
+    done
     grep -Fq "TD-PLAYER real player lifecycle PASS" "$log"
     grep -Fq "TD-PLAYER settings paste and native tag parity PASS" "$log"
     for family in supply request; do
