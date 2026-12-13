@@ -285,16 +285,24 @@ local function blueprint_configuration_roundtrip(state,player,sources)
             end
         end
         destination.set_tiles(road_tiles,false,false,false,true)
+        local direction=tagged_entry.direction or defines.direction.north
+        local mirror=tagged_entry.mirror or false
+        local quality=tagged_entry.quality
+            or (source.depot.quality and source.depot.quality.name) or "normal"
         local can_place=destination.can_place_entity{
             name=tagged_entry.name,position=target_position,
-            direction=source.depot.direction,force=player.force,
+            direction=direction,force=player.force,
             build_check_type=defines.build_check_type.ghost_revive,
         }
+        log("TD-PLAYER blueprint entity placement: "..source.family.." tier="..source.tier
+            .." metadata="..serpent.line(tagged_entry)
+            .." source-direction="..tostring(source.depot.direction)
+            .." source-mirror="..tostring(source.depot.mirroring)
+            .." can-place="..tostring(can_place))
         local ghost=assert(destination.create_entity{
             name="entity-ghost",inner_name=tagged_entry.name,
-            position=target_position,direction=source.depot.direction,
-            force=player.force,
-            quality=source.depot.quality and source.depot.quality.name or "normal",
+            position=target_position,direction=direction,mirror=mirror,
+            force=player.force,quality=quality,
             tags={transport_depot_tags=serialized_tags},
         },"Could not create tagged depot ghost from upstream blueprint payload")
         assert(ghost.type=="entity-ghost"
