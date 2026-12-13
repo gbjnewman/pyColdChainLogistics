@@ -75,14 +75,15 @@ Performance is a design constraint, not an afterthought.
 
 Tests are part of the implementation, not optional documentation.
 
-- Inspect existing tests before changing code and identify the regressions they protect.
-- Add or update focused tests for each changed behaviour, lifecycle path, compatibility case or migration.
-- Preserve existing test coverage and assertions during refactoring; compare test inventories when splitting or moving suites.
-- Never weaken an assertion, reduce coverage, skip a failing test or alter expected results merely to obtain a passing run.
-- When a test fails, investigate the failure and fix its root cause. Do not report a workaround as a fix.
-- Use generated test worlds, fixtures and historical-save upgrade/reload tests. **Do not use the maintainer's personal Factorio save.**
-- Match verification to the risk and scope of the change. Run targeted tests during development and use existing CI for full regression coverage when applicable. Do not repeat baseline capture or comprehensive audits without a specific need. Documentation-only changes do not require new gameplay tests.
-- The supported matrix includes the applicable base Factorio, Space Age, standalone PyIndustry, Full Py, PyHardMode and AAI Loaders configurations, plus historical migration tests. Use the exact configurations currently defined by the repository and worklist.
+- Inspect existing tests before changing code and identify the real regressions they protect.
+- Add or update focused tests for changed behaviour and material regression risks. Prefer one test that covers a shared code path over separate tests for every permutation.
+- Preserve coverage of distinct behaviour and important boundaries. Consolidating duplicate configurations or removing tests that protect no distinct behaviour is allowed; do not weaken assertions or hide a real failure.
+- Do not build a Cartesian product of tiers, qualities, modes and lifecycle events by default. Test additional combinations only where the implementation or upstream contract behaves materially differently.
+- Do not turn speculative, low-probability edge cases into routine CI gates. Record worthwhile but non-blocking investigations in TODO.md and revisit them when evidence or a player report justifies the work.
+- Use generated test worlds and representative save-upgrade/reload tests. **Do not use the maintainer's personal Factorio save.**
+- Match verification to risk. Run focused tests during development and the relevant existing integration profiles for changes that affect them. Documentation-only changes do not require gameplay tests.
+- Keep routine CI focused on deterministic correctness and bounded-work invariants. Run expensive performance comparisons and stress benchmarks manually or when a performance-sensitive change warrants them; do not use machine-dependent timings as ordinary CI gates.
+- Cover materially different supported environments: base Factorio, Space Age, standalone PyIndustry, Full Py, PyHardMode and AAI Loaders. Choose representative configurations; do not repeat the same runtime suite merely because a compatible mod or setting is present.
 - Run prototype audits, result validators and release-package checks where relevant.
 - Report the exact commands/configurations run and their actual results. Distinguish passed, failed, skipped and unavailable tests.
 - If a test cannot be run locally, state why and arrange or await the appropriate CI evidence. Never imply that an unrun test passed.
