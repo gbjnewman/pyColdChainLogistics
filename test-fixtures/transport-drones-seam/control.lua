@@ -968,12 +968,9 @@ local function observe_transit(state)
             "Parked-hold destination stock changed before release: " .. state.label)
         assert(left == 0 and cargo and cargo.index == state.drone_index
             and cargo.name == state.item and cargo.count == state.count
-            and cargo.quality == state.quality and cargo.target == state.request_unit
-            and cargo.reserved_key,
-            "Drone payload or target changed during parked hold: " .. state.label
+            and cargo.quality == state.quality,
+            "Drone payload changed during parked hold: " .. state.label
                 .. " cargo=" .. serpent.line(cargo))
-        assert(ledger(state.request_unit) == state.count,
-            "Parked hold lost its full inbound reservation: " .. state.label)
         assert(cargo.transit and cargo.transit.item == state.item
             and cargo.transit.rate == state.multiplier,
             "Parked hold lost pickup-time preservation provenance: " .. state.label)
@@ -982,9 +979,17 @@ local function observe_transit(state)
             + (cargo.transit.tick - state.pickup) / (state.lifetime * state.multiplier)
         assert(math.abs(cargo.spoil_percent - expected_progress) * state.lifetime <= 2,
             "Parked hold freshness does not match the last accounted transit tick: " .. state.label)
+        assert(cargo.target == nil or cargo.target == state.request_unit,
+            "Parked-hold drone was routed to an unexpected depot: " .. state.label
+                .. " cargo=" .. serpent.line(cargo))
+        if cargo.target ~= state.request_unit or not cargo.reserved_key then
+            return false
+        end
+        assert(ledger(state.request_unit) == state.count,
+            "Parked hold lost its full inbound reservation: " .. state.label)
+        local position = assert(cargo.position,
+            "Parked-hold observer could not read the drone position: " .. state.label)
         if cargo.transit.tick > state.pickup then
-            local position = assert(cargo.position,
-                "Parked-hold observer could not read the drone position: " .. state.label)
             assert(math.abs(position.x - state.distance) <= 4
                 and position.y >= -5 and position.y <= 1,
                 "Cargo was not held at the request depot: " .. state.label
