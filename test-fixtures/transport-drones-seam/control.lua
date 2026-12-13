@@ -582,7 +582,10 @@ local function start_transit_case(case)
         world_unit=case.world_unit, surface_index=surface.index,
         reroute=case.reroute, redirects=redirects,
         source_unit=source.unit_number, destination_unit=destination.unit_number,
-        request_unit=request.unit_number, started=game.tick, deadline=deadline,
+        request_unit=request.unit_number, network_id=network,
+        source_tier=case.tier or 0, source_tier_after=case.source_tier_after,
+        source_tier_change_done=false,
+        started=game.tick, deadline=deadline,
         lifetime=lifetime, count=count, distance=distance,
         save_snapshot=case.save_snapshot,
         destination_tier=case.destination_tier,
@@ -750,6 +753,86 @@ local function verify_inflight_reload(state, cargo)
         .. " drone=" .. cargo.index .. " tick=" .. game.tick)
 end
 
+-- Replace the source depot only after the real upstream drone has picked up
+-- its payload. A depot tier is changed by mining/rebuilding, not by mutating
+-- the prototype or faking a new entity name. The in-flight batch must retain
+-- the scalar rate captured at pickup even though its original source vanishes.
+local function replace_supply_tier_after_pickup(state, source, cargo)
+    local old_tier, new_tier = state.source_tier, state.source_tier_after
+    assert(old_tier and old_tier > 0 and new_tier and new_tier > 0 and old_tier ~= new_tier,
+        "Invalid source tier transition: " .. state.label)
+    assert(source and source.valid and source.unit_number == state.source_unit,
+        "Source depot changed before the in-flight tier test: " .. state.label)
+    assert(cargo and cargo.name == state.item and cargo.count == state.count,
+        "Drone was not carrying the expected payload at source tier change: " .. state.label)
+
+    local surface = source.surface
+    local position = {x=source.position.x,y=source.position.y}
+    local companions = owned(source)
+    local machine = assert(companions.assembler and companions.assembler.valid
+        and companions.assembler, "Supply assembler missing before tier change")
+    assert(companions.entity == source and companions.condition and companions.condition.valid,
+        "Supply companion ownership invalid before tier change")
+    assert(source.get_inventory(defines.inventory.chest).is_empty(),
+        "Source depot still contains cargo after pickup")
+
+    local old_unit = source.unit_number
+    local returned = game.create_inventory(1)
+    assert(source.mine{inventory=returned,raise_destroyed=true},
+        "Could not mine source depot after pickup: " .. state.label)
+    assert(not source.valid and not machine.valid and not companions.condition.valid,
+        "Mining source depot left an owned entity behind: " .. state.label)
+    assert(not td("get_depot_info",old_unit),
+        "Mined source depot remained registered: " .. state.label)
+    assert(returned.get_item_count(transport_drones.supply[old_tier].item) == 1,
+        "Mining returned the wrong source-tier item: " .. state.label)
+
+    local replacement_variant = transport_drones.supply[new_tier]
+    local ghost = assert(surface.create_entity{
+        name="entity-ghost",inner_name=replacement_variant.machine,
+        position=position,direction=defines.direction.north,force="player",expires=false,
+    }, "Could not create replacement source ghost: " .. state.label)
+    local _, replacement = ghost.revive{raise_revive=true}
+    assert(replacement and replacement.valid,
+        "Could not revive replacement source tier: " .. state.label)
+    local replacement_chest = one(surface,position,replacement_variant.chests[0])
+    local replacement_parts = owned(replacement_chest)
+    assert(replacement_parts.assembler == replacement
+        and replacement_parts.entity == replacement_chest
+        and replacement_parts.condition and replacement_parts.condition.valid,
+        "Replacement source companion ownership is invalid: " .. state.label)
+    assert(replacement_chest.get_inventory(defines.inventory.chest).is_empty(),
+        "Replacement source unexpectedly inherited cargo: " .. state.label)
+    local network = check_depot(replacement_chest,replacement.name)
+    assert(network == state.network_id,
+        "Replacement source did not rejoin the original road network: " .. state.label)
+    returned.destroy()
+
+    state.source_unit = replacement_chest.unit_number
+    state.source_tier = new_tier
+    state.source_tier_change_done = true
+    state.source_tier_change_tick = game.tick
+
+    local still_held = remote.call("pycc-seam-observe","cargo_for_request",state.request_unit)
+    assert(still_held and still_held.name == state.item and still_held.count == state.count
+        and still_held.quality == state.quality,
+        "Changing source tier lost or altered the in-flight payload: " .. state.label)
+    if settings.startup[mode_setting].value == "cold-chain" then
+        local expected_rate = ({5,10,20})[old_tier]
+        assert(still_held.transit and still_held.transit.item == state.item
+            and still_held.transit.rate == expected_rate
+            and math.abs(still_held.transit.tick - state.pickup) <= 2,
+            "Source tier change rewrote captured transit provenance: " .. state.label
+                .. " cargo=" .. serpent.line(still_held))
+    else
+        assert(not still_held.transit,
+            "Native mode acquired cold-chain provenance during source tier change: " .. state.label)
+    end
+    log("TD-TRANSIT source tier change PASS: " .. state.label
+        .. " mk" .. old_tier .. " -> mk" .. new_tier
+        .. " captured_rate=" .. tostring(still_held.transit and still_held.transit.rate or "native"))
+end
+
 local function observe_transit(state)
     local source = remote.call("pycc-seam-observe", "companions", state.source_unit).entity
     local destination = remote.call("pycc-seam-observe", "companions", state.request_unit).stock
@@ -828,6 +911,11 @@ local function observe_transit(state)
         end
     end
 
+    if state.source_tier_after and state.pickup and not state.source_tier_change_done then
+        replace_supply_tier_after_pickup(state,source,cargo)
+        return false
+    end
+
     if state.save_snapshot and state.pickup and cargo and not state.save_requested
         and game.tick - state.pickup >= 200 then
         local transit = cargo.transit
@@ -867,6 +955,10 @@ local function observe_transit(state)
 
     if state.pickup and (total > 0 or (state.consumed and not cargo)) then
         assert(left == 0 and not cargo, "Payload still on drone after delivery: " .. state.label)
+        if state.source_tier_after then
+            assert(state.source_tier_change_done and state.source_tier == state.source_tier_after,
+                "Source tier was not changed after pickup: " .. state.label)
+        end
         local elapsed = game.tick - state.pickup
         assert(elapsed >= 20, "Transit duration too short to distinguish spoilage semantics")
         local expected_name = state.result or state.item
@@ -1082,6 +1174,10 @@ local function start_transit_tests()
         {label="ordinary-to-mk3", tier=0, destination_tier=3, multiplier=cold and 1 or 0},
         {label="mk1-to-mk3", tier=1, destination_tier=3, multiplier=cold and 5 or 0},
         {label="mk3-to-ordinary", tier=3, destination_tier=0, multiplier=cold and 20 or 0},
+        {label="source-tier-upgrade-after-pickup", tier=1, source_tier_after=3,
+            multiplier=cold and 5 or 0},
+        {label="source-tier-downgrade-after-pickup", tier=3, source_tier_after=1,
+            multiplier=cold and 20 or 0},
         {label="circuit-supply-ordinary", tier=0, multiplier=cold and 1 or 0, circuit_gate="supply"},
         {label="circuit-supply-mk2", tier=2, multiplier=cold and 10 or 0, circuit_gate="supply"},
         {label="circuit-request-ordinary", tier=0, multiplier=cold and 1 or 0, circuit_gate="request"},
