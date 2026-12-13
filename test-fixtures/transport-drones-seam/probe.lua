@@ -145,9 +145,15 @@ if not remote.interfaces["pycc-seam-observe"] then
         end,
         companion_creation_failure_probes = companion_creation_failure_probes,
         blueprint_setup = function(player_index, stack)
-            -- Lazy-load only after family_registry has finished loading this
-            -- adapter; eager require would create a family_registry cycle.
-            local blueprint_tags = require(upstream .. "script/depot_lifecycle/blueprint_tags")
+            -- Factorio only permits require during control-stage parsing.
+            -- The upstream control entrypoint has already loaded this module
+            -- by the time the scenario invokes the remote interface.
+            local blueprint_tags =
+                package.loaded[upstream .. "script/depot_lifecycle/blueprint_tags"]
+                or package.loaded["script/depot_lifecycle/blueprint_tags"]
+            assert(type(blueprint_tags)=="table"
+                and type(blueprint_tags.on_player_setup_blueprint)=="function",
+                "Upstream blueprint tag module was not loaded during control parsing")
             return blueprint_tags.on_player_setup_blueprint({
                 player_index = player_index,
                 stack = stack,
