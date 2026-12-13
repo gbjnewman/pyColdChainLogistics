@@ -1249,17 +1249,19 @@ local function start_py_transit_tests()
                 "Unexpected Py spoil result: " .. name)
         end
         local source_rate = assert(source_rates[tier], "Invalid Py transit source tier")
+        local transform_in_transit = cold and expected_result ~= nil
         cases[#cases + 1] = {
             label = "py-" .. category .. "-" .. name .. "-mk" .. tier,
             tier = tier,
             item = name,
-            result = expected_result,
+            result = transform_in_transit and expected_result or nil,
             count = 1,
             quality = "normal",
-            -- Excluded cargo has 600 ticks remaining at setup. The observed
-            -- 293–321 tick dispatch plus 380-tick route makes it transform
-            -- after pickup but before delivery, proving the native timer wins.
-            remaining = remaining or math.floor(lifetime * 0.95),
+            -- In cold-chain mode, excluded cargo has 600 ticks remaining at
+            -- setup. The observed 293–321 tick dispatch plus 380-tick route
+            -- makes it transform after pickup but before delivery. Native
+            -- mode retains upstream behaviour and checks the unexpired timer.
+            remaining = transform_in_transit and remaining or math.floor(lifetime * 0.95),
             distance = 24,
             multiplier = cold and effective_rate or 0,
             py_transit_case = true,
