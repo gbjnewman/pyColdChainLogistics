@@ -237,7 +237,8 @@ local function blueprint_configuration_roundtrip(state,player,sources)
         name="steel-chest",position={24,20},force=player.force,
     },"Could not create vanilla blueprint baseline source")
     local baseline=player.cursor_stack
-    assert(baseline and baseline.valid and baseline.clear())
+    assert(baseline and baseline.valid)
+    baseline.clear()
     assert(baseline.set_stack{name="blueprint",count=1})
     local baseline_mapping=baseline.create_blueprint{
         surface=destination,force=player.force,area={{23,19},{25,21}},
@@ -268,7 +269,8 @@ local function blueprint_configuration_roundtrip(state,player,sources)
     for i,source in ipairs(sources) do
         assert(player.teleport({source.x,5},source.depot.surface))
         local blueprint=player.cursor_stack
-        assert(blueprint and blueprint.valid and blueprint.clear())
+        assert(blueprint and blueprint.valid)
+        blueprint.clear()
         assert(blueprint.set_stack{name="blueprint",count=1})
         local area={{source.x-5,source.y-3},{source.x+5,source.y+3}}
         local mapping=blueprint.create_blueprint{surface=source.depot.surface,
