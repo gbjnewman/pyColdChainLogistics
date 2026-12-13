@@ -31,6 +31,13 @@ script.on_event(defines.events.on_pre_player_mined_item,function(e) record_event
 script.on_event(defines.events.on_player_mined_entity,function(e) record_event(e,"mine") end)
 script.on_event(defines.events.on_player_rotated_entity,function(e) record_event(e,"rotate") end)
 script.on_event(defines.events.on_player_flipped_entity,function(e) record_event(e,"flip") end)
+script.on_event(defines.events.on_entity_settings_pasted,function(e)
+    local state=storage.player_depot_test
+    if state and e.player_index==state.player_index and state.paste_target==e.destination then
+        assert(e.source==state.paste_source,"Settings paste source changed")
+        state.paste_events=(state.paste_events or 0)+1
+    end
+end)
 
 local function setup(player)
     assert(settings.startup["pycc-seam-player-scenario"].value,
@@ -38,19 +45,19 @@ local function setup(player)
     assert(#td("get_all_depots")==0,"Player scenario started with unrelated depot registrations")
     log("TD-PLAYER scenario mode: " .. settings.startup["pycc-transport-drones-transit-spoilage"].value)
     local surface = game.create_surface("pycc-real-player")
-    surface.request_to_generate_chunks({18,0},2)
+    surface.request_to_generate_chunks({48,0},3)
     surface.force_generate_chunk_requests()
-    for _,entity in pairs(surface.find_entities_filtered{area={{-12,-12},{48,12}}}) do
+    for _,entity in pairs(surface.find_entities_filtered{area={{-12,-12},{96,12}}}) do
         if entity.valid then entity.destroy() end
     end
     local tiles = {}
-    for x=-12,48 do for y=-12,12 do
+    for x=-12,96 do for y=-12,12 do
         tiles[#tiles+1] = {name=y>=-4 and y<=-2 and "transport-drone-road" or "grass-1",position={x,y}}
     end end
     surface.set_tiles(tiles,false,false,false,true)
     assert(player.character and player.character.valid,"Test scenario needs a real character")
     assert(player.teleport({0,5},surface))
-    player.force.chart(surface,{{-12,-12},{48,12}})
+    player.force.chart(surface,{{-12,-12},{96,12}})
     local state = {player_index=player.index,surface_index=surface.index,
         phase="build",records={},events={},started=game.tick}
     storage.player_depot_test = state
@@ -129,6 +136,83 @@ local function orient(state,player,record)
     assert(check_owner(record).connected)
 end
 
+-- Use the native player-associated paste event, without raising it ourselves.
+-- The blueprint serializer is the upstream method, not a fixture encoding.
+local function configuration(record, write)
+    local inv=record.cargo.get_inventory(defines.inventory.chest)
+    local host=record.family=="supply" and record.companions.condition or record.companions.declaration
+    local behavior=host.get_or_create_control_behavior()
+    if write then
+        inv.set_bar(3)
+        assert(inv.set_filter(1,{name=item,quality="rare",comparator="="}))
+        assert(inv.set_filter(2,{name="iron-plate",quality="normal",comparator="="}))
+        behavior.circuit_condition={first_signal={type="virtual",name="signal-A"},comparator=">",constant=12}
+        behavior.circuit_condition_enabled=true
+        if record.family=="request" then
+            local sections=host.get_logistic_sections()
+            local section=sections.get_section(1) or sections.add_section()
+            section.set_slot(1,{value={type="item",name=item,quality="rare",comparator="="},min=11,max=11})
+            section.set_slot(2,{value={type="item",name="iron-plate",quality="normal",comparator="="},min=23,max=23})
+        end
+    end
+    local result={bar=inv.get_bar(),condition_enabled=behavior.circuit_condition_enabled,
+        condition=behavior.circuit_condition}
+    for i=1,2 do result["filter"..i]=inv.get_filter(i) or false end
+    if record.family=="request" then
+        local section=host.get_logistic_sections().get_section(1)
+        for i=1,2 do result["request"..i]=section and section.get_slot(i) or false end
+    end
+    return result
+end
+
+local function compare_configuration(a,b,label)
+    assert(serpent.line(a,{sortkeys=true})==serpent.line(b,{sortkeys=true}),
+        label.." base="..serpent.line(a).." variant="..serpent.line(b))
+end
+
+local function paste_configuration(state,player,source,target)
+    local expected=configuration(source,true)
+    local original=configuration(target,false)
+    assert(serpent.line(expected,{sortkeys=true})~=serpent.line(original,{sortkeys=true}),
+        "Settings paste fixture did not configure distinct source and target")
+    local tags=remote.call("pycc-seam-observe","blueprint_tags",source.unit)
+    assert(type(tags)=="table" and next(tags),"Upstream returned no configured blueprint tags")
+    log("TD-PLAYER native serialized tags: "..source.family.." tier="..source.tier.." "..serpent.line(tags))
+    state.paste_source,state.paste_target=source.owner,target.owner
+    state.paste_events=0
+    target.owner.copy_settings(source.owner,player)
+    assert(state.paste_events==1,"Expected genuine player-associated settings-pasted event")
+    state.paste_source,state.paste_target=nil,nil
+    assert(check_owner(target).connected)
+    local stack=target.cargo.get_inventory(defines.inventory.chest)[1]
+    assert(stack.valid_for_read and stack.name==item and stack.count==7 and stack.quality.name=="rare"
+        and stack.spoil_tick==target.deadline,"Settings paste changed live cargo")
+    local observed=configuration(target,false)
+    log("TD-PLAYER settings paste PASS: "..source.family.." tier="..source.tier
+        .." restored="..serpent.line(observed))
+    return expected,observed,tags
+end
+
+local function check_settings_pairs(state,player)
+    local initial=#state.records
+    local results={}
+    for i=1,initial do
+        local source=state.records[i]
+        local target=build_one(state,player,source.family,source.tier,48+(i-1)*12)
+        local expected,observed,tags=paste_configuration(state,player,source,target)
+        state.records[#state.records+1]=target
+        if source.tier==0 then
+            results[source.family]={expected=expected,observed=observed,tags=tags}
+        else
+            local base=assert(results[source.family])
+            compare_configuration(base.expected,expected,"Configured source differs by tier")
+            compare_configuration(base.observed,observed,"Settings paste differs by tier")
+            compare_configuration(base.tags,tags,"Native serialized blueprint tags differ by tier")
+        end
+    end
+    log("TD-PLAYER settings paste and native tag parity PASS")
+end
+
 local function mine(state,player,record)
     state.operation,state.events={x=record.x,y=record.y},{}
     assert(player.teleport({record.x,5}))
@@ -181,6 +265,7 @@ script.on_event(defines.events.on_tick,function()
                 log("TD-PLAYER build and orientation PASS: "..family.." tier="..tier)
             end
         end
+        check_settings_pairs(state,player)
         state.due=game.tick+900
         state.phase="preserve"
         return

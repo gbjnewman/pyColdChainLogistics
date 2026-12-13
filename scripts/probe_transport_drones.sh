@@ -41,6 +41,20 @@ with zipfile.ZipFile(archive) as z:
                 lo, hi = max(0, number - 5), min(len(lines), number + 12)
                 for i in range(lo, hi):
                     print(f"TD-LIFECYCLE-SOURCE {path}:{i+1}: {lines[i]}")
+    # Inspect the actual companion constructors and blueprint event handlers
+    # before deciding whether a realistic failed creation can be induced.
+    for path in sorted(z.namelist()):
+        if not path.startswith(prefix + "script/") or not path.endswith(".lua"):
+            continue
+        lines = z.read(path).decode("utf-8-sig", errors="replace").splitlines()
+        if not any("on_player_setup_blueprint" in line or "function" in line and "pair_for(" in line
+                   for line in lines) and not any(word in path for word in ("depot_front", "companion", "family_registry")):
+            continue
+        for number, line in enumerate(lines, 1):
+            if any(word in line for word in ("create_entity", "on_player_setup_blueprint",
+                                             "save_to_blueprint_tags", "pair_for(", "can_place_entity")):
+                for i in range(max(0, number-6), min(len(lines), number+18)):
+                    print(f"TD-CONSTRUCTOR-SOURCE {path[len(prefix):]}:{i+1}: {lines[i]}")
     # Record only the relevant source locations; the archive is never altered.
     import re
     for path in sorted(z.namelist()):
@@ -152,6 +166,7 @@ LUA
     grep -Fq "TD-SEAM isolated player scenario profile" "$log"
     grep -Fq "TD-PLAYER scenario mode: $mode" "$log"
     grep -Fq "TD-PLAYER real player lifecycle PASS" "$log"
+    grep -Fq "TD-PLAYER settings paste and native tag parity PASS" "$log"
     for family in supply request; do
         for tier in 0 2; do
             grep -Fq "TD-PLAYER build and orientation PASS: $family tier=$tier" "$log"

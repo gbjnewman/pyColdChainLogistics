@@ -51,6 +51,10 @@ if not remote.interfaces["pycc-seam-observe"] then
             local depot = assert(libraries.supply_depot.get_depot(tostring(index)))
             return depot.items_on_the_way or {}
         end,
+        blueprint_tags = function(index)
+            local depot = assert(libraries.supply_depot.get_depot(tostring(index)))
+            return assert(depot:save_to_blueprint_tags())
+        end,
         companions = function(index)
             local lib = assert(libraries.supply_depot, "Supply library not loaded")
             assert(type(lib.get_depot) == "function", "Lifecycle dependency was not injected")
