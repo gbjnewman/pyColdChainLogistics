@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Native depot seam, lifecycle, all-quality preservation and burst probe.
+# Version-pinned Transport Drones integration probe.
 set -euo pipefail
 root="$(git rev-parse --show-toplevel)"
 cd "$root"
@@ -31,67 +31,6 @@ with zipfile.ZipFile(archive) as z:
                  "script/depot_families/request_depot.lua"):
         assert prefix + path in z.namelist(), path
 
-    # Record the native companion creation and player blueprint seams for
-    # the remaining lifecycle audit, without changing the pinned archive.
-    for path in ("script/depot_families/supply_depot.lua",
-                 "script/depot_families/request_depot.lua"):
-        lines = z.read(prefix + path).decode("utf-8-sig").splitlines()
-        for number, line in enumerate(lines, 1):
-            if "create_entity" in line or "blueprint" in line or "read_tags" in line:
-                lo, hi = max(0, number - 5), min(len(lines), number + 12)
-                for i in range(lo, hi):
-                    print(f"TD-LIFECYCLE-SOURCE {path}:{i+1}: {lines[i]}")
-    # Locate the authoritative serialization/restoration of request-section
-    # values, including whether max bounds are part of the upstream contract.
-    for path in sorted(z.namelist()):
-        if not path.startswith(prefix + "script/") or not path.endswith(".lua"):
-            continue
-        lines = z.read(path).decode("utf-8-sig", errors="replace").splitlines()
-        for number, line in enumerate(lines):
-            if any(token in line for token in ("save_to_blueprint_tags", "read_tags", "request_sections")):
-                for i in range(max(0, number-8), min(len(lines), number+25)):
-                    print(f"TD-BLUEPRINT-SERIALIZATION {path[len(prefix):]}:{i+1}: {lines[i]}")
-    # Inspect the actual companion constructors and blueprint event handlers
-    # before deciding whether a realistic failed creation can be induced.
-    for path in sorted(z.namelist()):
-        if not path.startswith(prefix + "script/") or not path.endswith(".lua"):
-            continue
-        lines = z.read(path).decode("utf-8-sig", errors="replace").splitlines()
-        if not any("on_player_setup_blueprint" in line or "function" in line and "pair_for(" in line
-                   for line in lines) and not any(word in path for word in ("depot_front", "companion", "family_registry")):
-            continue
-        for number, line in enumerate(lines, 1):
-            if any(word in line for word in ("create_entity", "on_player_setup_blueprint",
-                                             "save_to_blueprint_tags", "pair_for(", "can_place_entity")):
-                for i in range(max(0, number-6), min(len(lines), number+18)):
-                    print(f"TD-CONSTRUCTOR-SOURCE {path[len(prefix):]}:{i+1}: {lines[i]}")
-    # Capture the exact upstream event registrations that consume blueprint
-    # tags and revived depot ghosts. This is diagnostic only; the archive is
-    # never modified.
-    event_names = ("on_built_entity", "on_robot_built_entity",
-                   "script_raised_revive", "script_raised_built",
-                   "on_player_setup_blueprint", "on_blueprint_settings_pasted")
-    event_paths = [prefix + "control.lua"] + [
-        path for path in sorted(z.namelist())
-        if path.startswith(prefix + "script/") and path.endswith(".lua")
-    ]
-    for path in event_paths:
-        if path not in z.namelist():
-            continue
-        lines = z.read(path).decode("utf-8-sig", errors="replace").splitlines()
-        for number, line in enumerate(lines):
-            if any(event in line for event in event_names):
-                for i in range(max(0, number-5), min(len(lines), number+12)):
-                    print(f"TD-LIFECYCLE-EVENT-SOURCE {path[len(prefix):]}:{i+1}: {lines[i]}")
-    # Record only the relevant source locations; the archive is never altered.
-    import re
-    for path in sorted(z.namelist()):
-        if not path.startswith(prefix + "script/") or not path.endswith(".lua"):
-            continue
-        lines = z.read(path).decode("utf-8-sig", errors="replace").splitlines()
-        for number, line in enumerate(lines, 1):
-            if re.search(r"held_spoil_percent|function.*(?:process_pickup|hand_cargo_to|give_item|take_item)[(]", line):
-                print(f"TD-TRANSIT-SOURCE {path[len(prefix):]}:{number}: {line.strip()}")
 print(f"TD-SEAM archive PASS: {name} {version} {digest}; dependencies={info['dependencies']}")
 (directory / "config.ini").write_text(
     f"[path]\nread-data={Path.home() / 'factorio/data'}\nwrite-data={directory}\n"
