@@ -765,6 +765,104 @@ function lifecycle.start_configuration()
     return state
 end
 
+
+-- Script-created blueprints exercise the engine's own capture/revival path,
+-- not the upstream on_player_setup_blueprint handler. Compare the actual
+-- restored configuration with ordinary depots; do not assume hidden tags
+-- are serialized by this path.
+local function blueprint_configuration(record)
+    local source = record.depot.surface
+    local destination = make_surface("pycc-config-copy-" .. record.family .. "-" .. record.tier)
+    local inv = game.create_inventory(1)
+    local blueprint = inv[1]
+    assert(blueprint.set_stack{name="blueprint",count=1})
+    local position = record.position
+    blueprint.create_blueprint{surface=source,force="player",
+        area={{position.x-5,position.y-3},{position.x+5,position.y+3}}}
+    assert(blueprint.is_blueprint_setup(),"Configuration blueprint capture failed")
+    local ghosts = blueprint.build_blueprint{surface=destination,force="player",
+        position={18,0},raise_built=true,skip_fog_of_war=true}
+    local depot_position
+    for _,ghost in ipairs(ghosts) do
+        if ghost.valid and ghost.type == "entity-ghost"
+            and (ghost.ghost_name == record.depot.name or ghost.ghost_name == record.cargo.name) then
+            depot_position = ghost.position
+        end
+    end
+    assert(depot_position,"Configuration blueprint omitted the depot")
+    road(destination,depot_position.x,depot_position.x,depot_position.y)
+    for _,ghost in ipairs(ghosts) do
+        if ghost.valid and ghost.type == "entity-ghost" then
+            local _,revived = ghost.revive{raise_revive=true}
+            assert(revived and revived.valid,"Configuration blueprint revival failed")
+        end
+    end
+    inv.destroy()
+    local found = destination.find_entities_filtered{name=record.depot.name}
+    assert(#found == 1,"Configuration blueprint duplicated or omitted depot")
+    local depot = found[1]
+    local cargo,p
+    if record.family == "supply" then
+        cargo = assert(destination.find_entity(record.cargo.name,depot.position))
+        p = parts(cargo)
+        assert(p.assembler == depot and p.entity == cargo and p.condition.valid)
+    else
+        p = parts(depot)
+        cargo = p.stock
+        assert(p.entity == depot and cargo.valid and p.declaration.valid and p.drone.valid)
+    end
+    local owner = record.family == "supply" and cargo or depot
+    local info = assert(td("get_depot_info",owner.unit_number))
+    assert(info.entity == owner and info.connected and info.network_id)
+    local cargo_inv = cargo.get_inventory(defines.inventory.chest)
+    assert(cargo_inv.is_empty(),"Configuration blueprint copied live cargo")
+    local result = {bar=cargo_inv.supports_bar() and cargo_inv.get_bar() or false}
+    for slot=1,2 do
+        local filter = cargo_inv.supports_filters() and cargo_inv.get_filter(slot)
+        result["filter"..slot] = filter and {
+            name=filter.name,quality=filter.quality,comparator=filter.comparator} or false
+    end
+    if record.family == "request" then
+        local section = p.declaration.get_logistic_sections().get_section(1)
+        for slot=1,2 do
+            local filter = section and section.get_slot(slot)
+            result["request"..slot] = filter and filter.value and {
+                name=filter.value.name,quality=filter.value.quality,
+                comparator=filter.value.comparator,min=filter.min,max=filter.max} or false
+        end
+    end
+    assert(game.delete_surface(destination))
+    return result
+end
+
+local function compare_blueprint_configuration(ordinary,refrigerated)
+    local base,variant = blueprint_configuration(ordinary),blueprint_configuration(refrigerated)
+    assert(serpent.line(base,{sortkeys=true}) == serpent.line(variant,{sortkeys=true}),
+        "Script blueprint configuration differs from upstream: " .. ordinary.family
+            .. " base=" .. serpent.line(base) .. " variant=" .. serpent.line(variant))
+    -- If the ordinary engine path restored a configured field, require its
+    -- exact value; otherwise report the omission without claiming coverage.
+    if base.bar ~= false and base.bar == 3 then assert(variant.bar == 3) end
+    if base.filter1 then
+        assert(base.filter1.name == item and base.filter1.quality == "rare"
+            and base.filter1.comparator == "=","Ordinary blueprint altered configured filter 1")
+    end
+    if base.filter2 then
+        assert(base.filter2.name == "iron-plate" and base.filter2.quality == "normal"
+            and base.filter2.comparator == "=","Ordinary blueprint altered configured filter 2")
+    end
+    if base.request1 then
+        assert(base.request1.name == item and base.request1.quality == "rare"
+            and base.request1.min == 11 and base.request1.max == 11)
+    end
+    if base.request2 then
+        assert(base.request2.name == "iron-plate" and base.request2.quality == "normal"
+            and base.request2.min == 23 and base.request2.max == 23)
+    end
+    log("TD-LIFECYCLE script blueprint configuration parity PASS: " .. ordinary.family
+        .. " restored=" .. serpent.line(base))
+end
+
 -- Death can intentionally destroy inventory in the ordinary game. Compare
 -- exact survivors against upstream rather than assuming death equals mining.
 local function populated_death(record)
@@ -803,6 +901,7 @@ function lifecycle.observe_configuration(state)
         assert(variant.spoil_tick > refrigerated.deadline,"Configured refrigerated depot stopped preserving")
         log("TD-LIFECYCLE inventory configuration PASS: " .. ordinary.family
             .. " bar=" .. tostring(ordinary.bar_supported) .. " filters=" .. tostring(ordinary.filters_supported))
+        compare_blueprint_configuration(ordinary,refrigerated)
         local base_count,variant_count = populated_death(ordinary),populated_death(refrigerated)
         assert(base_count == variant_count,"Populated death cargo outcome differs from upstream: " .. ordinary.family)
         log("TD-LIFECYCLE populated death PASS: " .. ordinary.family .. " survivors=" .. base_count)
