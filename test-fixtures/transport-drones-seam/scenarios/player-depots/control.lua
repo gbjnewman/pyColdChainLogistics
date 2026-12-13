@@ -14,9 +14,10 @@ local function record_event(event,key)
     local state = storage.player_depot_test
     if not state or event.player_index ~= state.player_index then return end
     local entity = event.entity
-    if not entity or not entity.valid or entity.surface.index ~= state.surface_index then return end
     local operation = state.operation
     if not operation then return end
+    local expected_surface = operation.surface_index or state.surface_index
+    if not entity or not entity.valid or entity.surface.index ~= expected_surface then return end
     local pos = entity.position
     log("TD-PLAYER event: " .. key .. " " .. entity.name .. " at " .. serpent.line(pos)
         .. " expected=" .. serpent.line(operation))
@@ -24,6 +25,10 @@ local function record_event(event,key)
     -- Match the operation's local area, then require the actual built entity.
     if math.abs(pos.x-operation.x)>1 or math.abs(pos.y-(operation.y or 0))>1 then return end
     state.events[key] = (state.events[key] or 0)+1
+    if key=="build" and state.blueprint_building and event.tags
+        and event.tags.transport_depot_tags then
+        state.blueprint_tagged_builds=(state.blueprint_tagged_builds or 0)+1
+    end
 end
 
 script.on_event(defines.events.on_built_entity,function(e) record_event(e,"build") end)
@@ -45,21 +50,21 @@ local function setup(player)
     assert(#td("get_all_depots")==0,"Player scenario started with unrelated depot registrations")
     log("TD-PLAYER scenario mode: " .. settings.startup["pycc-transport-drones-transit-spoilage"].value)
     local surface = game.create_surface("pycc-real-player")
-    surface.request_to_generate_chunks({48,0},3)
+    surface.request_to_generate_chunks({72,0},5)
     surface.force_generate_chunk_requests()
-    for _,entity in pairs(surface.find_entities_filtered{area={{-12,-12},{96,12}}}) do
+    for _,entity in pairs(surface.find_entities_filtered{area={{-12,-12},{144,12}}}) do
         if entity.valid then entity.destroy() end
     end
     local tiles = {}
-    for x=-12,96 do for y=-12,12 do
+    for x=-12,144 do for y=-12,12 do
         tiles[#tiles+1] = {name=y>=-4 and y<=-2 and "transport-drone-road" or "grass-1",position={x,y}}
     end end
     surface.set_tiles(tiles,false,false,false,true)
     assert(player.character and player.character.valid,"Test scenario needs a real character")
     assert(player.teleport({0,5},surface))
-    player.force.chart(surface,{{-12,-12},{96,12}})
+    player.force.chart(surface,{{-12,-12},{144,12}})
     local state = {player_index=player.index,surface_index=surface.index,
-        phase="build",records={},events={},started=game.tick}
+        phase="build",records={},events={},cleanup_surfaces={},started=game.tick}
     storage.player_depot_test = state
     return state
 end
@@ -213,9 +218,178 @@ local function check_settings_pairs(state,player)
     log("TD-PLAYER settings paste and native tag parity PASS")
 end
 
+-- Exercise the pinned upstream callback with a real LuaPlayer and a real
+-- blueprint stack. The callback envelope is invoked directly because the
+-- headless scenario cannot generate the GUI's mouse-drag selection input.
+local upstream = "__Transport_Drones_Continued_Fixed__/"
+local blueprint_tags = require(upstream .. "script/depot_lifecycle/blueprint_tags")
+local depot_mixins = require(upstream .. "script/depot_mixins")
+local depot_front = require(upstream .. "script/depot_front")
+
+local function companion_creation_failure_probes()
+    local function fake_entity(name, outcomes)
+        local calls,created=0,{}
+        local surface={name="pycc-failure-injection"}
+        surface.create_entity=function(args)
+            calls=calls+1
+            local succeeds=outcomes[calls]
+            if not succeeds then return nil end
+            local entity={name=args.name,destructible=true}
+            created[#created+1]=entity
+            return entity
+        end
+        return {name=name,surface=surface,position={x=4,y=6},
+            force=game.forces.player,quality={level=0}},created,function() return calls end
+    end
+
+    local function item_case(outcomes,expect_declaration,expect_stock,label)
+        local entity,created,calls=fake_entity("request-depot-item",outcomes)
+        local declaration,stock=depot_mixins.create_item_depot_chests(entity)
+        assert(calls()==2,"Item companion helper did not attempt both creations: "..label)
+        assert((declaration~=nil)==expect_declaration and (stock~=nil)==expect_stock,
+            "Unexpected partial companion result: "..label)
+        if declaration then assert(not declaration.destructible) end
+        if stock then assert(not stock.destructible) end
+        assert(#created==(expect_declaration and 1 or 0)+(expect_stock and 1 or 0))
+    end
+
+    item_case({true,true},true,true,"both-created")
+    item_case({true,false},true,false,"stock-fails")
+    item_case({false,true},false,true,"declaration-fails")
+    item_case({false,false},false,false,"both-fail")
+
+    local missing,_,missing_calls=fake_entity("pycc-unmapped-request",{})
+    local declaration,stock=depot_mixins.create_item_depot_chests(missing)
+    assert(not declaration and not stock and missing_calls()==0,
+        "Unmapped depot unexpectedly attempted companion creation")
+
+    local drone,_,drone_calls=fake_entity("request-depot-item",{})
+    local ok,err=pcall(depot_mixins.create_drone_chest,drone)
+    assert(not ok and drone_calls()==1,
+        "Failed drone companion creation did not fail before registration")
+
+    local function front_failure(name,label)
+        local surface={find_entities_filtered=function() return {} end,
+            create_entity=function() return nil end}
+        local built={name=name,surface=surface,position={x=8,y=9},
+            direction=defines.direction.north,force=game.forces.player,
+            last_user=nil,quality={level=0}}
+        local created,reason=pcall(depot_front.pair_for,built)
+        assert(not created and tostring(reason):find("could not create",1,true),
+            "Fronted depot "..label.." failure was not explicit")
+    end
+    front_failure("supply-depot-chest","chest-first")
+    front_failure("supply-depot-machine","machine-first")
+    log("TD-PLAYER upstream companion creation failure branches PASS (injected surface failures)")
+end
+
+local function blueprint_configuration_roundtrip(state,player,sources)
+    local destination=game.create_surface("pycc-blueprint-roundtrip")
+    destination.request_to_generate_chunks({96,0},5)
+    destination.force_generate_chunk_requests()
+    local tiles={}
+    for x=48,144 do for y=-8,8 do
+        tiles[#tiles+1]={name="transport-drone-road",position={x,y}}
+    end end
+    destination.set_tiles(tiles,false,false,false,true)
+    player.force.chart(destination,{{48,-8},{144,8}})
+    state.cleanup_surfaces[#state.cleanup_surfaces+1]=destination
+
+    for i,source in ipairs(sources) do
+        assert(player.teleport({source.x,5},source.depot.surface))
+        local inventory=game.create_inventory(1)
+        local blueprint=inventory[1]
+        assert(blueprint.set_stack{name="blueprint",count=1})
+        local area={{source.x-5,source.y-3},{source.x+5,source.y+3}}
+        local mapping=blueprint.create_blueprint{surface=source.depot.surface,
+            force=source.depot.force,area=area}
+        assert(blueprint.is_blueprint_setup() and next(mapping),
+            "Engine blueprint capture failed: "..source.family.." tier="..source.tier)
+        local expected_tags=remote.call("pycc-seam-observe","blueprint_tags",source.unit)
+        assert(type(expected_tags)=="table" and next(expected_tags),
+            "Upstream depot tag serializer returned no data")
+        blueprint_tags.on_player_setup_blueprint({player_index=player.index,stack=blueprint})
+
+        local entries=assert(blueprint.get_blueprint_entities())
+        local depot_entry,tagged
+        tagged=0
+        for _,entry in pairs(entries) do
+            if entry.name==source.depot.name then depot_entry=entry end
+            local tags=blueprint.get_blueprint_entity_tag(entry.entity_number,"transport_depot_tags")
+            if tags then
+                tagged=tagged+1
+                assert(serpent.line(tags,{sortkeys=true})==serpent.line(expected_tags,{sortkeys=true}),
+                    "Blueprint callback serialized different depot settings")
+            end
+        end
+        assert(depot_entry and tagged>0,
+            "Upstream blueprint callback did not tag the selected depot")
+        log("TD-PLAYER blueprint setup callback PASS: "..source.family
+            .." tier="..source.tier.." tagged-entities="..tagged)
+
+        local origin={x=56+(i-1)*22,y=0}
+        local depot_position={x=origin.x+depot_entry.position.x,
+            y=origin.y+depot_entry.position.y}
+        local costs=blueprint.cost_to_build
+        local player_inventory=assert(player.get_main_inventory())
+        player_inventory.clear()
+        for _,cost in pairs(costs) do
+            local quality=cost.quality and cost.quality.name or "normal"
+            assert(player.insert{name=cost.name,count=cost.count,quality=quality}==cost.count,
+                "Could not provide blueprint build cost: "..cost.name)
+        end
+        assert(player.teleport({depot_position.x,depot_position.y+5},destination))
+        state.operation={x=depot_position.x,y=depot_position.y,surface_index=destination.index}
+        state.events={}
+        state.blueprint_building=true
+        state.blueprint_tagged_builds=0
+        local built=blueprint.build_blueprint{surface=destination,force=player.force,
+            position=origin,by_player=player,raise_built=true,skip_fog_of_war=true}
+        state.blueprint_building=false
+        assert(built and #built>0,"Engine blueprint build produced no entities")
+        assert((state.events.build or 0)>0 and state.blueprint_tagged_builds>0,
+            "Engine did not raise tagged player build events")
+
+        local found=destination.find_entities_filtered{name=source.depot.name,
+            area={{depot_position.x-6,depot_position.y-6},{depot_position.x+6,depot_position.y+6}}}
+        assert(#found==1 and found[1].type~="entity-ghost",
+            "Blueprint did not restore exactly one real depot")
+        local depot=found[1]
+        local cargo,p
+        if source.family=="supply" then
+            cargo=assert(destination.find_entity(source.cargo.name,depot.position))
+            p=parts(cargo)
+            assert(p.assembler==depot and p.entity==cargo and p.condition.valid)
+        else
+            p=parts(depot)
+            cargo=p.stock
+            assert(p.entity==depot and cargo.valid and p.declaration.valid and p.drone.valid)
+        end
+        local owner=source.family=="supply" and cargo or depot
+        local target={family=source.family,tier=source.tier,x=depot.position.x,y=depot.position.y,
+            item_name=source.item_name,depot=depot,cargo=cargo,owner=owner,
+            unit=owner.unit_number,companions=p}
+        assert(check_owner(target).connected)
+        local observed=configuration(target,false)
+        local expected=configuration(source,false)
+        compare_configuration(expected,observed,"Blueprint restoration changed depot settings")
+        local stack=cargo.get_inventory(defines.inventory.chest)[1]
+        assert(stack.set_stack{name=item,count=7,quality="rare"})
+        stack.spoil_tick=game.tick+20000
+        target.deadline=stack.spoil_tick
+        state.records[#state.records+1]=target
+        log("TD-PLAYER blueprint engine restoration PASS: "..source.family
+            .." tier="..source.tier.." tagged-build-events="..state.blueprint_tagged_builds)
+        inventory.destroy()
+    end
+    state.operation=nil
+    state.blueprint_building=false
+    log("TD-PLAYER blueprint configuration roundtrip PASS")
+end
+
 local function mine(state,player,record)
     state.operation,state.events={x=record.x,y=record.y},{}
-    assert(player.teleport({record.x,5}))
+    assert(player.teleport({record.x,5},record.depot.surface))
     local inv=assert(player.get_main_inventory())
     inv.clear()
     local stack=record.cargo.get_inventory(defines.inventory.chest)[1]
@@ -266,6 +440,9 @@ script.on_event(defines.events.on_tick,function()
             end
         end
         check_settings_pairs(state,player)
+        companion_creation_failure_probes()
+        local sources={state.records[1],state.records[2],state.records[3],state.records[4]}
+        blueprint_configuration_roundtrip(state,player,sources)
         state.due=game.tick+900
         state.phase="preserve"
         return
@@ -274,6 +451,10 @@ script.on_event(defines.events.on_tick,function()
     local player=assert(game.get_player(state.player_index))
     for _,record in ipairs(state.records) do mine(state,player,record) end
     assert(#td("get_all_depots")==0,"Player scenario stranded native depot registrations")
+    assert(player.teleport({0,5},game.get_surface(state.surface_index)))
+    for _,surface in ipairs(state.cleanup_surfaces) do
+        if surface.valid then assert(game.delete_surface(surface)) end
+    end
     log("TD-PLAYER real player lifecycle PASS")
     script.finish_test(true)
 end)
