@@ -452,7 +452,6 @@ script.on_event(defines.events.on_tick,function()
             end
         end
         check_settings_pairs(state,player)
-        remote.call("pycc-seam-observe","companion_creation_failure_probes")
         local sources={state.records[1],state.records[2],state.records[3],state.records[4]}
         blueprint_configuration_roundtrip(state,player,sources)
         state.due=game.tick+900

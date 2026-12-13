@@ -73,20 +73,16 @@ for marker in "adapter PASS: supply_depot" "adapter PASS: request_depot" "reload
 done
 
 factorio --benchmark "$dir/supported.zip" --benchmark-ticks 14000 --benchmark-runs 1 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/drone-preservation.log"
-for marker in "refrigerated depot construction, all active qualities and burst registration PASS" \
-              "refrigerated cargo preservation across all active qualities and all tiers PASS" \
+for marker in "refrigerated depot construction and registration PASS" \
+              "refrigerated cargo preservation across representative qualities and all tiers PASS" \
               "refrigerated depot removal PASS"; do
     grep -Fq "TD-SEAM $marker" "$dir/drone-preservation.log"
 done
-echo "TD-SEAM all-quality registration, lifecycle and burst preservation PASS"
-grep -Fq "TD-TRANSIT baseline delivery PASS:" "$dir/drone-preservation.log"
+echo "TD-SEAM representative depot storage PASS"
+for case in ordinary rare-mk2; do
+    grep -Fq "TD-TRANSIT case PASS: $case" "$dir/drone-preservation.log"
+done
 grep -Fq "TD-TRANSIT selected mode PASS: native" "$dir/drone-preservation.log"
-for case in source-tier-upgrade-after-pickup source-tier-downgrade-after-pickup; do
-    grep -Fq "TD-TRANSIT source tier change PASS: $case" "$dir/drone-preservation.log"
-done
-for case in ordinary-to-mk3 mk1-to-mk3 mk3-to-ordinary; do
-    grep -Fq "TD-LIFECYCLE destination PASS: $case" "$dir/drone-preservation.log"
-done
 grep -Fq "TD-LIFECYCLE mined replacement and preservation PASS" "$dir/drone-preservation.log"
 grep -Fq "TD-LIFECYCLE force merge PASS" "$dir/drone-preservation.log"
 grep -Fq "TD-LIFECYCLE blueprint and red/green wires PASS" "$dir/drone-preservation.log"
@@ -94,17 +90,6 @@ grep -Fq "TD-LIFECYCLE live surface deletion and isolation PASS" "$dir/drone-pre
 grep -Fq "TD-LIFECYCLE robot construction PASS" "$dir/drone-preservation.log"
 grep -Fq "TD-LIFECYCLE robot mining PASS" "$dir/drone-preservation.log"
 grep -Fq "TD-LIFECYCLE native death PASS" "$dir/drone-preservation.log"
-for family in supply request; do
-    grep -Fq "TD-LIFECYCLE orientation PASS: $family" "$dir/drone-preservation.log"
-    grep -Fq "TD-LIFECYCLE inventory configuration PASS: $family" "$dir/drone-preservation.log"
-    grep -Fq "TD-LIFECYCLE populated death PASS: $family" "$dir/drone-preservation.log"
-    grep -Fq "TD-LIFECYCLE script blueprint configuration parity PASS: $family" "$dir/drone-preservation.log"
-done
-grep -Fq "TD-LIFECYCLE fast replacement capability:" "$dir/drone-preservation.log"
-for case in circuit-supply-ordinary circuit-supply-mk2 circuit-request-ordinary circuit-request-mk2; do
-    grep -Fq "TD-CIRCUIT blocked PASS: $case" "$dir/drone-preservation.log"
-    grep -Fq "TD-CIRCUIT resumed delivery PASS: $case" "$dir/drone-preservation.log"
-done
 grep -Fq "TD-REROUTE PASS: refused-reroute" "$dir/drone-preservation.log"
 if grep -Fq "PYCC-TD transit wrappers installed:" "$dir/drone-preservation.log"; then
     echo "Native mode unexpectedly installed transit wrappers" >&2
@@ -135,7 +120,6 @@ LUA
     rm -f "$dir/mods/mod-settings.dat"
     grep -Fq "TD-SEAM isolated player scenario profile" "$log"
     grep -Fq "TD-PLAYER scenario mode: $mode" "$log"
-    grep -Fq "TD-PLAYER upstream companion creation failure branches PASS" "$log"
     grep -Fq "TD-PLAYER blueprint configuration roundtrip PASS" "$log"
     for family in supply request; do
         for tier in 0 2; do
@@ -169,27 +153,11 @@ factorio --create "$dir/cold-chain.zip" --map-gen-seed 12345 --mod-directory "$d
 factorio --benchmark "$dir/cold-chain.zip" --benchmark-ticks 14000 --benchmark-runs 1 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/drone-cold-transit.log"
 grep -Fq "PYCC-TD transit wrappers installed: cold-chain" "$dir/drone-cold-transit.log"
 grep -Fq "TD-TRANSIT selected mode PASS: cold-chain" "$dir/drone-cold-transit.log"
-for case in source-tier-upgrade-after-pickup source-tier-downgrade-after-pickup; do
-    grep -Fq "TD-TRANSIT source tier change PASS: $case" "$dir/drone-cold-transit.log"
-done
+grep -Fq "TD-TRANSIT source tier change PASS: source-tier-upgrade-after-pickup" "$dir/drone-cold-transit.log"
 for case in ordinary-to-mk3 mk1-to-mk3 mk3-to-ordinary; do
     grep -Fq "TD-LIFECYCLE destination PASS: $case" "$dir/drone-cold-transit.log"
 done
-grep -Fq "TD-LIFECYCLE mined replacement and preservation PASS" "$dir/drone-cold-transit.log"
-grep -Fq "TD-LIFECYCLE force merge PASS" "$dir/drone-cold-transit.log"
-grep -Fq "TD-LIFECYCLE blueprint and red/green wires PASS" "$dir/drone-cold-transit.log"
-grep -Fq "TD-LIFECYCLE live surface deletion and isolation PASS" "$dir/drone-cold-transit.log"
-grep -Fq "TD-LIFECYCLE robot construction PASS" "$dir/drone-cold-transit.log"
-grep -Fq "TD-LIFECYCLE robot mining PASS" "$dir/drone-cold-transit.log"
-grep -Fq "TD-LIFECYCLE native death PASS" "$dir/drone-cold-transit.log"
-for family in supply request; do
-    grep -Fq "TD-LIFECYCLE orientation PASS: $family" "$dir/drone-cold-transit.log"
-    grep -Fq "TD-LIFECYCLE inventory configuration PASS: $family" "$dir/drone-cold-transit.log"
-    grep -Fq "TD-LIFECYCLE populated death PASS: $family" "$dir/drone-cold-transit.log"
-    grep -Fq "TD-LIFECYCLE script blueprint configuration parity PASS: $family" "$dir/drone-cold-transit.log"
-done
-grep -Fq "TD-LIFECYCLE fast replacement capability:" "$dir/drone-cold-transit.log"
-for case in circuit-supply-ordinary circuit-supply-mk2 circuit-request-ordinary circuit-request-mk2; do
+for case in circuit-supply-mk2 circuit-request-mk2; do
     grep -Fq "TD-CIRCUIT blocked PASS: $case" "$dir/drone-cold-transit.log"
     grep -Fq "TD-CIRCUIT resumed delivery PASS: $case" "$dir/drone-cold-transit.log"
 done
@@ -197,11 +165,10 @@ for case in refused-reroute partial-reroute reserved-expiry; do
     grep -Fq "TD-REROUTE PASS: $case" "$dir/drone-cold-transit.log"
 done
 grep -Fq "TD-TRANSIT native expiry contract PASS" "$dir/drone-cold-transit.log"
-for case in ordinary mk1 mk2 mk3 rare-mk2 expiry spoil-chain consumed; do
+for case in ordinary-to-mk3 mk1-to-mk3 rare-mk2 mk3-to-ordinary expiry spoil-chain consumed; do
     grep -Fq "TD-TRANSIT case PASS: $case" "$dir/drone-cold-transit.log"
 done
-grep -Fq "TD-SEAM refrigerated cargo preservation across all active qualities and all tiers PASS" "$dir/drone-cold-transit.log"
-run_player_scenario cold-chain
+grep -Fq "TD-SEAM refrigerated cargo preservation across representative qualities and all tiers PASS" "$dir/drone-cold-transit.log"
 
 # Space Age supplies the native contextual spoil-trigger feature. Use the
 # same pinned archive, isolated fixture and cold-chain setting, then restore

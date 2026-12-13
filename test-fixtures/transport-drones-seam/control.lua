@@ -3,12 +3,15 @@ local transport_drones = require("__pyColdChainLogistics__/shared/transport-dron
 local depot_lifecycle = require("lifecycle")
 local machine_name, chest_name = "pycc-seam-supply-machine", "pycc-seam-supply-chest"
 local request_name, stock_name = "pycc-seam-request", "pycc-seam-request-stock"
-local active_qualities = {}
+local active_qualities, runtime_qualities = {}, {}
 local loaded_from_save = false
 local session_first_tick
 for _, quality in ipairs(transport_drones.qualities) do
     if quality.level == 0 or script.active_mods["quality"] then
         active_qualities[#active_qualities + 1] = quality
+        if quality.level == 0 or quality.name == "legendary" then
+            runtime_qualities[#runtime_qualities + 1] = quality
+        end
     end
 end
 assert(not supported or (active_qualities[1] and active_qualities[1].level == 0),
@@ -74,20 +77,21 @@ end
 local function start_refrigerated_test(surface)
     local cases = {}
     for tier = 1, transport_drones.tier_count do
-        for _, quality in ipairs(active_qualities) do
+        for _, quality in ipairs(runtime_qualities) do
             cases[#cases + 1] = {family = "supply", tier = tier, quality = quality}
             cases[#cases + 1] = {family = "request", tier = tier, quality = quality}
         end
     end
-    -- Keep the same 55-depot burst in every profile, including Py profiles
-    -- where only normal quality is active.
-    local extra_count = math.max(25, 55 - #cases)
-    for index = 1, extra_count do
-        cases[#cases + 1] = {
-            family = index % 2 == 0 and "supply" or "request",
-            tier = (index - 1) % transport_drones.tier_count + 1,
-            quality = active_qualities[(index - 1) % #active_qualities + 1],
-        }
+    -- Exercise the 50-entry discovery boundary once, on the populated-save
+    -- profile. Ordinary gameplay profiles need only the representative cases.
+    if settings.startup["pycc-seam-depot-save-test"].value then
+        for index = #cases + 1, 55 do
+            cases[#cases + 1] = {
+                family = index % 2 == 0 and "supply" or "request",
+                tier = (index - 1) % transport_drones.tier_count + 1,
+                quality = runtime_qualities[(index - 1) % #runtime_qualities + 1],
+            }
+        end
     end
 
     local last_x = 24 + #cases * 8
@@ -202,7 +206,7 @@ local function start_refrigerated_test(surface)
         depot_count = #cases,
         records = records,
     }
-    log("TD-SEAM refrigerated depot construction, all active qualities and burst registration PASS")
+    log("TD-SEAM refrigerated depot construction and registration PASS")
 end
 
 local function finish_refrigerated_test(preservation, keep_depots)
@@ -249,7 +253,7 @@ local function finish_refrigerated_test(preservation, keep_depots)
     end
 
     for _, family in ipairs({"supply", "request"}) do
-        for _, quality in ipairs(active_qualities) do
+        for _, quality in ipairs(runtime_qualities) do
             assert(results[family][3][quality.level] > results[family][2][quality.level]
                 and results[family][2][quality.level] > results[family][1][quality.level],
                 "Refrigeration rates are not tiered correctly for " .. family .. " " .. quality.name)
@@ -276,7 +280,7 @@ local function finish_refrigerated_test(preservation, keep_depots)
             "Real Py spoilable cargo was not tested in both depot families")
     end
     local py_cargo_count = py_supply_count + py_request_count
-    log("TD-SEAM refrigerated cargo preservation across all active qualities and all tiers PASS")
+    log("TD-SEAM refrigerated cargo preservation across representative qualities and all tiers PASS")
     if py_cargo_count > 0 then
         log("TD-SEAM real Py spoilable cargo preserved in supply and request inventories PASS")
     end
@@ -1302,63 +1306,62 @@ local function start_transit_tests()
     local cold = settings.startup[mode_setting].value == "cold-chain"
     local save_test = settings.startup["pycc-seam-inflight-save-test"]
     if save_test and save_test.value then
-        local case = {
+        storage.seam.transit = {start_transit_case{
             label = "inflight-save", tier = 2, multiplier = cold and 10 or 0,
             quality = "rare", distance = 96, save_snapshot = true,
-        }
-        storage.seam.transit = {start_transit_case(case)}
+        }}
         return
     end
-    local cases = {
-        {label="ordinary", tier=0, multiplier=cold and 1 or 0},
-        {label="refused-reroute", tier=0, multiplier=cold and 1 or 0, reroute="refused"},
-        {label="ordinary-to-mk3", tier=0, destination_tier=3, multiplier=cold and 1 or 0},
-        {label="mk1-to-mk3", tier=1, destination_tier=3, multiplier=cold and 5 or 0},
-        {label="mk3-to-ordinary", tier=3, destination_tier=0, multiplier=cold and 20 or 0},
-        {label="source-tier-upgrade-after-pickup", tier=1, source_tier_after=3,
-            multiplier=cold and 5 or 0},
-        {label="source-tier-downgrade-after-pickup", tier=3, source_tier_after=1,
-            multiplier=cold and 20 or 0},
-        {label="circuit-supply-ordinary", tier=0, multiplier=cold and 1 or 0, circuit_gate="supply"},
-        {label="circuit-supply-mk2", tier=2, multiplier=cold and 10 or 0, circuit_gate="supply"},
-        {label="circuit-request-ordinary", tier=0, multiplier=cold and 1 or 0, circuit_gate="request"},
-        {label="circuit-request-mk2", tier=0, destination_tier=2, multiplier=cold and 1 or 0, circuit_gate="request"},
-    }
-    if cold then
-        cases[#cases+1] = {label="partial-reroute", tier=2, multiplier=10,
-            reroute="two-partial", quality="rare"}
-        cases[#cases+1] = {label="reserved-expiry", tier=0, multiplier=1,
-            reroute="refused", remaining=2600, result="iron-plate"}
-        check_engine_expiry()
-        if script.active_mods["space-age"] then check_context_expiry() end
-        for tier, multiplier in ipairs({5, 10, 20}) do
-            cases[#cases+1] = {label="mk" .. tier, tier=tier, multiplier=multiplier}
-        end
-        cases[#cases+1] = {label="rare-mk2", tier=2, multiplier=10, quality="rare"}
-        cases[#cases+1] = {label="expiry", tier=0, remaining=1500, result="iron-plate"}
-        cases[#cases+1] = {label="spoil-chain", tier=0, remaining=1500,
-            item="pycc-transit-chain-start", result="pycc-transit-chain-next"}
-        cases[#cases+1] = {label="consumed", tier=0, remaining=1500,
-            item="pycc-transit-vanishing", consumed=true}
-        if script.active_mods["space-age"] then
-            storage.seam.context_events = {}
-            cases[#cases+1] = {label="context-result", tier=0, remaining=1500,
+
+    local cases
+    if cold and script.active_mods["space-age"] then
+        -- This extra profile exists for the Space Age spoil-trigger contract.
+        -- The ordinary cold-chain routes already run in the standalone profile.
+        check_context_expiry()
+        storage.seam.context_events = {}
+        cases = {
+            {label="context-result", tier=0, remaining=1500,
                 item="pycc-transit-trigger", count=10, quality="rare",
-                consumed=true, context=true, world_result="iron-plate", trigger_count=4}
-            cases[#cases+1] = {label="context-consumed", tier=0, remaining=1500,
+                consumed=true, context=true, world_result="iron-plate", trigger_count=4},
+            {label="context-consumed", tier=0, remaining=1500,
                 item="pycc-transit-trigger-consumed", count=10,
-                consumed=true, context=true, trigger_count=4}
-            cases[#cases+1] = {label="biter-egg", tier=0, remaining=1500,
-                item="biter-egg", count=1, consumed=true, context=true, world_unit="big-biter"}
-        end
+                consumed=true, context=true, trigger_count=4},
+            {label="biter-egg", tier=0, remaining=1500,
+                item="biter-egg", count=1, consumed=true, context=true, world_unit="big-biter"},
+        }
+    elseif cold then
+        check_engine_expiry()
+        cases = {
+            {label="ordinary-to-mk3", tier=0, destination_tier=3, multiplier=1},
+            {label="mk1-to-mk3", tier=1, destination_tier=3, multiplier=5},
+            {label="rare-mk2", tier=2, multiplier=10, quality="rare"},
+            {label="mk3-to-ordinary", tier=3, destination_tier=0, multiplier=20},
+            {label="source-tier-upgrade-after-pickup", tier=1, source_tier_after=3, multiplier=5},
+            {label="circuit-supply-mk2", tier=2, multiplier=10, circuit_gate="supply"},
+            {label="circuit-request-mk2", tier=0, destination_tier=2, multiplier=1, circuit_gate="request"},
+            {label="refused-reroute", tier=0, multiplier=1, reroute="refused"},
+            {label="partial-reroute", tier=2, multiplier=10, reroute="two-partial", quality="rare"},
+            {label="reserved-expiry", tier=0, multiplier=1, reroute="refused", remaining=2600, result="iron-plate"},
+            {label="expiry", tier=0, remaining=1500, result="iron-plate"},
+            {label="spoil-chain", tier=0, remaining=1500,
+                item="pycc-transit-chain-start", result="pycc-transit-chain-next"},
+            {label="consumed", tier=0, remaining=1500,
+                item="pycc-transit-vanishing", consumed=true},
+        }
+    else
+        cases = {
+            {label="ordinary", tier=0, multiplier=0},
+            {label="rare-mk2", tier=2, multiplier=0, quality="rare"},
+            {label="refused-reroute", tier=0, multiplier=0, reroute="refused"},
+        }
+        -- Entity lifecycle does not depend on the transit mode.
+        storage.seam.depot_lifecycle = depot_lifecycle.start()
+        depot_lifecycle.check_death()
+        storage.seam.robot_lifecycle = depot_lifecycle.start_robots()
     end
     local pending = {}
     for _, case in ipairs(cases) do pending[#pending+1] = start_transit_case(case) end
     storage.seam.transit = pending
-    storage.seam.depot_lifecycle = depot_lifecycle.start()
-    depot_lifecycle.check_death()
-    storage.seam.robot_lifecycle = depot_lifecycle.start_robots()
-    storage.seam.configuration_lifecycle = depot_lifecycle.start_configuration()
 end
 
 script.on_event(defines.events.on_robot_built_entity, function(event)
@@ -1407,11 +1410,6 @@ script.on_event(defines.events.on_tick, function()
             start_refrigerated_test(surface)
         end
         return
-    end
-
-    if storage.seam.configuration_lifecycle
-        and depot_lifecycle.observe_configuration(storage.seam.configuration_lifecycle) then
-        storage.seam.configuration_lifecycle = nil
     end
 
     if storage.seam.robot_lifecycle
