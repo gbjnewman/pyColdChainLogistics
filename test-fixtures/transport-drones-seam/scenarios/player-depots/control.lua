@@ -33,6 +33,10 @@ script.on_event(defines.events.on_player_rotated_entity,function(e) record_event
 script.on_event(defines.events.on_player_flipped_entity,function(e) record_event(e,"flip") end)
 
 local function setup(player)
+    assert(settings.startup["pycc-seam-player-scenario"].value,
+        "Player scenario requires its isolated fixture profile")
+    assert(#td("get_all_depots")==0,"Player scenario started with unrelated depot registrations")
+    log("TD-PLAYER scenario mode: " .. settings.startup["pycc-transport-drones-transit-spoilage"].value)
     local surface = game.create_surface("pycc-real-player")
     surface.request_to_generate_chunks({18,0},2)
     surface.force_generate_chunk_requests()
@@ -167,7 +171,6 @@ script.on_event(defines.events.on_tick,function()
             assert(game.tick<120,"No real player created by --test-scenario")
             return
         end
-        -- Existing fixture finishes its initial global registration check on tick 1.
         if game.tick<5 then return end
         state=setup(player)
         for i,family in ipairs({"supply","request"}) do
@@ -185,6 +188,7 @@ script.on_event(defines.events.on_tick,function()
     if game.tick<state.due then return end
     local player=assert(game.get_player(state.player_index))
     for _,record in ipairs(state.records) do mine(state,player,record) end
+    assert(#td("get_all_depots")==0,"Player scenario stranded native depot registrations")
     log("TD-PLAYER real player lifecycle PASS")
     script.finish_test(true)
 end)
