@@ -227,7 +227,7 @@ LUA
 ln -sfn "$cold_fixture" "$dir/mods/py-cold-chain-drone-seam-test"
 rm -f "$dir/mods/mod-settings.dat" "$dir/cold-chain.zip"
 factorio --create "$dir/cold-chain.zip" --map-gen-seed 12345 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/drone-cold-create.log"
-factorio --benchmark "$dir/cold-chain.zip" --benchmark-ticks 14000 --benchmark-runs 1 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/drone-cold-transit.log"
+factorio --benchmark "$dir/cold-chain.zip" --benchmark-ticks 26000 --benchmark-runs 1 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/drone-cold-transit.log"
 grep -Fq "PYCC-TD transit wrappers installed: cold-chain" "$dir/drone-cold-transit.log"
 grep -Fq "TD-TRANSIT selected mode PASS: cold-chain" "$dir/drone-cold-transit.log"
 for case in source-tier-upgrade-after-pickup source-tier-downgrade-after-pickup; do
@@ -258,6 +258,7 @@ for case in refused-reroute partial-reroute reserved-expiry; do
     grep -Fq "TD-REROUTE PASS: $case" "$dir/drone-cold-transit.log"
 done
 grep -Fq "TD-TRANSIT native expiry contract PASS" "$dir/drone-cold-transit.log"
+grep -Fq "TD-TRANSIT parked hold PASS: parked-hold" "$dir/drone-cold-transit.log"
 for case in ordinary mk1 mk2 mk3 rare-mk2 expiry spoil-chain consumed; do
     grep -Fq "TD-TRANSIT case PASS: $case" "$dir/drone-cold-transit.log"
 done
