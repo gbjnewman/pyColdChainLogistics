@@ -924,6 +924,10 @@ local function observe_transit(state)
                             .. " initial=" .. state.initial_deadline
                             .. " pickup=" .. state.deadline)
                 end
+                if state.py_transit_case and state.result then
+                    assert(state.deadline > state.pickup,
+                        "Py cargo transformed before drone pickup: " .. state.label)
+                end
             end
             log("TD-TRANSIT pickup " .. state.label .. " tick=" .. state.pickup
                 .. " deadline=" .. state.deadline .. " quality=" .. state.quality)
@@ -1039,6 +1043,13 @@ local function observe_transit(state)
                 if result_lifetime > 0 then
                     assert(math.abs(stack.spoil_tick - (state.deadline + result_lifetime)) <= 2,
                         "Spoil-result ageing lost the residual transit interval: " .. state.label)
+                end
+                if state.py_transit_case then
+                    log("TD-TRANSIT Py cargo transformation PASS: " .. state.label
+                        .. " mode=" .. state.save_origin_mode
+                        .. " result=" .. expected_name
+                        .. " pickup=" .. state.pickup .. " arrival=" .. game.tick
+                        .. " expiry_deadline=" .. state.deadline)
                 end
             else
                 local expected_shift
@@ -1226,30 +1237,29 @@ local function start_py_transit_tests()
 
     local cases = {}
     local source_rates = {[1]=5, [2]=10, [3]=20}
-    local function add_case(category, name, tier, effective_rate, expect_source_unpreserved, expected_result)
+    local function add_case(category, name, tier, effective_rate, expect_source_unpreserved, expected_result, remaining)
         local proto = assert(prototypes.item[name], "Missing Py transit item " .. name)
         local lifetime = proto.get_spoil_ticks("normal")
         assert(lifetime and lifetime > 0, "Py transit item is not spoilable: " .. name)
         if expected_result then
             assert(not proto.spoil_to_trigger_result,
-                "Natural Py transformation needs a contextual transit case: " .. name)
+                "Py transformation needs a contextual transit case: " .. name)
             local result = proto.spoil_result
             assert(result and result.name == expected_result,
-                "Unexpected natural Py transformation: " .. name)
-        elseif category == "nuclear" then
-            assert(proto.spoil_result, "Py nuclear item has no audited spoil result: " .. name)
+                "Unexpected Py spoil result: " .. name)
         end
         local source_rate = assert(source_rates[tier], "Invalid Py transit source tier")
         cases[#cases + 1] = {
             label = "py-" .. category .. "-" .. name .. "-mk" .. tier,
             tier = tier,
             item = name,
+            result = expected_result,
             count = 1,
             quality = "normal",
-            -- Keep even the shortest-lived nuclear item fresh through the
-            -- source dispatch and short, real drone route. The measured
-            -- deadline shift is taken from the actual pickup baseline.
-            remaining = math.floor(lifetime * 0.95),
+            -- Excluded cargo has 650 ticks remaining at setup. The observed
+            -- 293–321 tick dispatch plus 380-tick route makes it transform
+            -- after pickup but before delivery, proving the native timer wins.
+            remaining = remaining or math.floor(lifetime * 0.95),
             distance = 24,
             multiplier = cold and effective_rate or 0,
             py_transit_case = true,
@@ -1262,10 +1272,12 @@ local function start_py_transit_tests()
         add_case("biological", item.name, item.tier, item.rate, false)
     end
     for _, item in ipairs(natural) do
-        add_case("natural", item.name, 3, 1, true, item.result)
+        add_case("natural", item.name, 3, 1, true, item.result, 650)
     end
     for _, name in ipairs(nuclear_names) do
-        add_case("nuclear", name, 3, 1, true)
+        local result = assert(prototypes.item[name].spoil_result,
+            "Missing Py nuclear spoil result: " .. name).name
+        add_case("nuclear", name, 3, 1, true, result, 650)
     end
 
     local pending = {}
