@@ -132,8 +132,25 @@ fi
 run_player_scenario() {
     local mode="$1"
     local log="$dir/drone-player-$mode.log"
+    local fixture_link="$dir/mods/py-cold-chain-drone-seam-test"
+    local original_fixture
+    original_fixture="$(readlink -f "$fixture_link")"
+    local player_fixture="$dir/player-$mode-fixture"
+    mkdir -p "$player_fixture"
+    cp -a "$original_fixture/." "$player_fixture/"
+    cat >> "$player_fixture/settings-final-fixes.lua" <<'LUA'
+local player_scenario = assert(data.raw["bool-setting"]["pycc-seam-player-scenario"])
+assert(not player_scenario.default_value)
+player_scenario.default_value = true
+LUA
+    ln -sfn "$player_fixture" "$fixture_link"
+    rm -f "$dir/mods/mod-settings.dat"
     timeout 120s factorio --test-scenario py-cold-chain-drone-seam-test/player-depots \
         --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$log"
+    ln -sfn "$original_fixture" "$fixture_link"
+    rm -f "$dir/mods/mod-settings.dat"
+    grep -Fq "TD-SEAM isolated player scenario profile" "$log"
+    grep -Fq "TD-PLAYER scenario mode: $mode" "$log"
     grep -Fq "TD-PLAYER real player lifecycle PASS" "$log"
     for family in supply request; do
         for tier in 0 2; do
