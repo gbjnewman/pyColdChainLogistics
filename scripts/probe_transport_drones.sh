@@ -31,6 +31,16 @@ with zipfile.ZipFile(archive) as z:
                  "script/depot_families/request_depot.lua"):
         assert prefix + path in z.namelist(), path
 
+    # Record the native companion creation and player blueprint seams for
+    # the remaining lifecycle audit, without changing the pinned archive.
+    for path in ("script/depot_families/supply_depot.lua",
+                 "script/depot_families/request_depot.lua"):
+        lines = z.read(prefix + path).decode("utf-8-sig").splitlines()
+        for number, line in enumerate(lines, 1):
+            if "create_entity" in line or "blueprint" in line or "read_tags" in line:
+                lo, hi = max(0, number - 5), min(len(lines), number + 12)
+                for i in range(lo, hi):
+                    print(f"TD-LIFECYCLE-SOURCE {path}:{i+1}: {lines[i]}")
     # Record only the relevant source locations; the archive is never altered.
     import re
     for path in sorted(z.namelist()):
@@ -117,6 +127,23 @@ if grep -Fq "PYCC-TD transit wrappers installed:" "$dir/drone-preservation.log";
     exit 1
 fi
 
+# Factorio 2.1.25 provides a real player in a headless test scenario.
+# Require the scenario completion marker as well as the process exit code.
+run_player_scenario() {
+    local mode="$1"
+    local log="$dir/drone-player-$mode.log"
+    timeout 120s factorio --test-scenario py-cold-chain-drone-seam-test/player-depots \
+        --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$log"
+    grep -Fq "TD-PLAYER real player lifecycle PASS" "$log"
+    for family in supply request; do
+        for tier in 0 2; do
+            grep -Fq "TD-PLAYER build and orientation PASS: $family tier=$tier" "$log"
+            grep -Fq "TD-PLAYER mining PASS: $family tier=$tier" "$log"
+        done
+    done
+}
+run_player_scenario native
+
 # Select the opt-in mode using an isolated copy of the test fixture. The
 # production setting default and the repository's fixture stay unchanged.
 cold_fixture="$dir/cold-chain-fixture"
@@ -162,6 +189,8 @@ for case in ordinary mk1 mk2 mk3 rare-mk2 expiry spoil-chain consumed; do
     grep -Fq "TD-TRANSIT case PASS: $case" "$dir/drone-cold-transit.log"
 done
 grep -Fq "TD-SEAM refrigerated cargo preservation across all active qualities and all tiers PASS" "$dir/drone-cold-transit.log"
+run_player_scenario cold-chain
+
 # Space Age supplies the native contextual spoil-trigger feature. Use the
 # same pinned archive, isolated fixture and cold-chain setting, then restore
 # the normal standalone profile before continuing existing checks.
