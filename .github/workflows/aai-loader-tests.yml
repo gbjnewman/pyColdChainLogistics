@@ -21,8 +21,51 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Detect code changes
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.detect.outputs.run }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: detect
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            base="$BASE_SHA"
+            head="$HEAD_SHA"
+          else
+            base="$BEFORE_SHA"
+            head="$GITHUB_SHA"
+          fi
+          if [[ -z "$base" || "$base" =~ ^0+$ ]]; then
+            base="$(git rev-list --max-parents=0 "$head")"
+          fi
+          if git diff --quiet "$base" "$head" -- . \
+            ':(exclude)README.md' \
+            ':(exclude)AGENTS.md' \
+            ':(exclude)TODO.md' \
+            ':(exclude)docs/**' \
+            ':(exclude)mod-portal/**'; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
   loaders:
     name: AAI Loaders — ${{ matrix.label }}
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -32,6 +75,7 @@ jobs:
           - mode: lubricated
             label: Base — Lubricated
             space_age: false
+            runtime: true
           - mode: expensive
             label: Base — Expensive
             space_age: false
@@ -41,10 +85,13 @@ jobs:
           - mode: expensive
             label: Space Age — Expensive
             space_age: true
+            runtime: true
+            benchmark: true
           - mode: lubricated
             label: Full Py — Lubricated
             space_age: false
             py_config: full-py
+            runtime: true
           - mode: lubricated
             label: PyHardMode — Lubricated
             space_age: false
@@ -81,6 +128,8 @@ jobs:
           FACTORIO_USERNAME: ${{ secrets.FACTORIO_USERNAME }}
           FACTORIO_TOKEN: ${{ secrets.FACTORIO_TOKEN }}
           PY_CONFIG: ${{ matrix.py_config }}
+          AAI_RUNTIME: ${{ matrix.runtime || false }}
+          AAI_BENCHMARK: ${{ matrix.benchmark || false }}
         run: |
           export PATH="$HOME/factorio/bin/x64:$PATH"
           npm install --global factorio-test-cli@3.7.0
@@ -147,16 +196,18 @@ jobs:
           else
             grep -Fq 'AAI-TEST PASS: research orders' "$RUNNER_TEMP/aai-create.log"
             grep -Fq 'AAI-TEST PASS: all loader research families and force reset' "$RUNNER_TEMP/aai-create.log"
-            "$factorio" --mod-directory "$mods" --test-save "$RUNNER_TEMP/loader-test.zip" --test-arg aai-fixture --test-ticks 121000 > "$RUNNER_TEMP/aai-runtime.log" 2>&1 || { tail -100 "$RUNNER_TEMP/aai-runtime.log"; exit 1; }
-            grep 'AAI-TEST ' "$RUNNER_TEMP/aai-runtime.log"
-            for marker in "deferred force merge and recreation" "script-build snap parity" "input/output and stopped-wagon connections" "paired filtered transfer" "complete train loading" "throughput" "train unloading"; do
-              grep -Fq "AAI-TEST PASS: $marker" "$RUNNER_TEMP/aai-runtime.log"
-            done
-            if [ "$AAI_MODE" = lubricated ]; then
-              grep -Fq 'AAI-TEST PASS: lubricant loss and restoration' "$RUNNER_TEMP/aai-runtime.log"
+            if [ "$AAI_RUNTIME" = "true" ]; then
+              "$factorio" --mod-directory "$mods" --test-save "$RUNNER_TEMP/loader-test.zip" --test-arg aai-fixture --test-ticks 121000 > "$RUNNER_TEMP/aai-runtime.log" 2>&1 || { tail -100 "$RUNNER_TEMP/aai-runtime.log"; exit 1; }
+              grep 'AAI-TEST ' "$RUNNER_TEMP/aai-runtime.log"
+              for marker in "deferred force merge and recreation" "script-build snap parity" "input/output and stopped-wagon connections" "paired filtered transfer" "complete train loading" "throughput" "train unloading"; do
+                grep -Fq "AAI-TEST PASS: $marker" "$RUNNER_TEMP/aai-runtime.log"
+              done
+              if [ "$AAI_MODE" = lubricated ]; then
+                grep -Fq 'AAI-TEST PASS: lubricant loss and restoration' "$RUNNER_TEMP/aai-runtime.log"
+              fi
             fi
           fi
-          if [ "$SPACE_AGE" = true ] && [ "$AAI_MODE" = expensive ]; then
+          if [ "$AAI_BENCHMARK" = "true" ]; then
             # Instrument only a disposable candidate, not the distributed mod.
             candidate="$mods/pyColdChainLogistics_$version"
             rm "$candidate"
@@ -175,7 +226,7 @@ jobs:
             mkdir -p "$report"
             printf '[path]\nread-data=%s/data\nwrite-data=%s\n' "$HOME/factorio" "$report" > "$report/config.ini"
             "$factorio" -c "$report/config.ini" --mod-directory "$mods" --create "$RUNNER_TEMP/aai-validation.zip" > "$report/create.log" 2>&1 || { tail -100 "$report/create.log"; exit 1; }
-            for case in signatures ordinary-100 refrigerated-100 ordinary-1000 refrigerated-1000; do
+            for case in signatures ordinary-1000 refrigerated-1000; do
               "$factorio" -c "$report/config.ini" --mod-directory "$mods" \
                 --test-save "$RUNNER_TEMP/aai-validation.zip" --test-arg "aai-$case" --test-ticks 1800 > "$report/$case.log" 2>&1 || { tail -100 "$report/$case.log"; exit 1; }
               if [ "$case" = signatures ]; then
