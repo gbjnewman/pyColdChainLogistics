@@ -250,11 +250,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Pyanodons + Transport Drones
+          - name: Pyanodons
             config: full-py-transport-drones
             profile: full-py
             transport_drones: true
-          - name: PyHardMode + Transport Drones
+          - name: PyHardMode
             config: pyhardmode-transport-drones
             profile: pyhardmode
             transport_drones: true
