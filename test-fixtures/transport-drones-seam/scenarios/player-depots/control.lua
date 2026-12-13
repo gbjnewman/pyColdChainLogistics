@@ -231,6 +231,33 @@ local function blueprint_configuration_roundtrip(state,player,sources)
     player.force.chart(destination,{{48,-8},{144,8}})
     state.cleanup_surfaces[#state.cleanup_surfaces+1]=destination
 
+    -- Prove the engine blueprint build path independently with a vanilla
+    -- placeable entity before attributing a failure to depot prototypes.
+    local baseline_source=assert(destination.create_entity{
+        name="steel-chest",position={24,20},force=player.force,
+    },"Could not create vanilla blueprint baseline source")
+    local baseline_inventory=game.create_inventory(1)
+    local baseline=baseline_inventory[1]
+    assert(baseline.set_stack{name="blueprint",count=1})
+    local baseline_mapping=baseline.create_blueprint{
+        surface=destination,force=player.force,area={{23,19},{25,21}},
+    }
+    assert(baseline.is_blueprint_setup() and next(baseline_mapping),
+        "Vanilla blueprint baseline capture failed")
+    local baseline_built=baseline.build_blueprint{
+        surface=destination,force=player.force,position={40,20},
+        build_mode=defines.build_mode.forced,by_player=player,skip_fog_of_war=true,
+    }
+    log("TD-PLAYER vanilla blueprint baseline: entries="..baseline.get_blueprint_entity_count()
+        .." built="..#baseline_built)
+    assert(#baseline_built>0,"Vanilla chest blueprint build produced no ghosts")
+    for _,ghost in pairs(baseline_built) do
+        if ghost.valid then ghost.destroy() end
+    end
+    baseline_source.destroy()
+    baseline_inventory.destroy()
+    log("TD-PLAYER vanilla blueprint build PASS")
+
     for i,source in ipairs(sources) do
         assert(player.teleport({source.x,5},source.depot.surface))
         local inventory=game.create_inventory(1)
@@ -249,21 +276,20 @@ local function blueprint_configuration_roundtrip(state,player,sources)
         tagged=0
         for _,entry in pairs(entries) do
             if entry.name==source.depot.name then depot_entry=entry end
-            -- The exact payload returned by the upstream depot serializer is
-            -- placed on the real blueprint stack. GUI selection dispatch is
-            -- unavailable headlessly; the engine build/restore path is real.
-            if entry.name==source.depot.name
-                or (source.family=="supply" and entry.name==source.cargo.name) then
-                blueprint.set_blueprint_entity_tag(entry.entity_number,
-                    "transport_depot_tags",expected_tags)
-                local tags=blueprint.get_blueprint_entity_tag(entry.entity_number,"transport_depot_tags")
+        end
+        assert(depot_entry,"Blueprint did not contain its depot entity")
+        -- Invoke the pinned upstream callback with the actual player index and
+        -- LuaItemStack. The callback performs depot resolution and writes tags.
+        remote.call("pycc-seam-observe","blueprint_setup",player.index,blueprint)
+        for _,entry in pairs(entries) do
+            local tags=blueprint.get_blueprint_entity_tag(entry.entity_number,"transport_depot_tags")
+            if tags then
                 assert(serpent.line(tags,{sortkeys=true})==serpent.line(expected_tags,{sortkeys=true}),
-                    "Engine changed the upstream blueprint tag payload")
+                    "Upstream blueprint callback serialized different depot settings")
                 tagged=tagged+1
             end
         end
-        assert(depot_entry and tagged>0,
-            "Blueprint did not contain a tagged depot entity")
+        assert(tagged>0,"Upstream blueprint callback did not tag the selected depot")
         log("TD-PLAYER blueprint tag payload PASS: "..source.family
             .." tier="..source.tier.." tagged-entities="..tagged)
 
@@ -278,9 +304,24 @@ local function blueprint_configuration_roundtrip(state,player,sources)
         end
         local expected_position={x=origin.x+depot_entry.position.x,
             y=origin.y+depot_entry.position.y}
+        -- The native depot placement requires the road tiles used by the
+        -- genuine player-placement cases. Lay them before blueprint building.
+        local road_tiles={}
+        for x=math.floor(expected_position.x)-5,math.ceil(expected_position.x)+5 do
+            for dy=-4,-2 do
+                road_tiles[#road_tiles+1]={name="transport-drone-road",
+                    position={x,math.floor(expected_position.y)+dy}}
+            end
+        end
+        destination.set_tiles(road_tiles,false,false,false,true)
+        local can_place=destination.can_place_entity{
+            name=source.depot.name,position=expected_position,
+            direction=source.depot.direction,force=player.force,
+        }
         log("TD-PLAYER blueprint build attempt: "..source.family.." tier="..source.tier
             .." origin="..serpent.line(origin).." depot="..serpent.line(expected_position)
-            .." costs="..serpent.line(costs))
+            .." costs="..serpent.line(costs).." can-place="..tostring(can_place)
+            .." entities="..serpent.line(entries))
         assert(player.teleport({expected_position.x,expected_position.y+5},destination))
         state.operation={x=expected_position.x,y=expected_position.y,surface_index=destination.index}
         state.events={}
@@ -288,7 +329,10 @@ local function blueprint_configuration_roundtrip(state,player,sources)
         state.blueprint_tagged_builds=0
         local built=blueprint.build_blueprint{surface=destination,force=player.force,
             position=origin,build_mode=defines.build_mode.forced,
-            raise_built=true,skip_fog_of_war=true}
+            by_player=player,skip_fog_of_war=true}
+        log("TD-PLAYER blueprint build result: built="..#built
+            .." events="..serpent.line(state.events)
+            .." tagged-builds="..tostring(state.blueprint_tagged_builds))
         assert(built and #built>0,"Engine blueprint build produced no ghosts")
         local depot_ghost
         for _,ghost in pairs(built) do
@@ -298,14 +342,6 @@ local function blueprint_configuration_roundtrip(state,player,sources)
         assert(depot_ghost,"Blueprint build omitted the depot ghost")
         local depot_position=depot_ghost.position
         state.operation={x=depot_position.x,y=depot_position.y,surface_index=destination.index}
-        local road_tiles={}
-        for x=math.floor(depot_position.x)-5,math.ceil(depot_position.x)+5 do
-            for dy=-4,-2 do
-                road_tiles[#road_tiles+1]={name="transport-drone-road",
-                    position={x,math.floor(depot_position.y)+dy}}
-            end
-        end
-        destination.set_tiles(road_tiles,false,false,false,true)
         assert(player.teleport({depot_position.x,depot_position.y+5},destination))
         state.operation={x=depot_position.x,y=depot_position.y,surface_index=destination.index}
         state.events={}
