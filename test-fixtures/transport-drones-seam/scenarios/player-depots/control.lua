@@ -244,6 +244,13 @@ local function blueprint_configuration_roundtrip(state,player,sources)
     }
     assert(baseline.is_blueprint_setup() and next(baseline_mapping),
         "Vanilla blueprint baseline capture failed")
+    for _,cost in pairs(baseline.cost_to_build) do
+        assert(player.insert{name=cost.name,count=cost.count,
+            quality=cost.quality and cost.quality.name or "normal"}==cost.count,
+            "Could not provide vanilla blueprint baseline cost")
+    end
+    assert(player.teleport({40,25},destination),
+        "Could not place player on vanilla blueprint destination surface")
     local baseline_built=baseline.build_blueprint{
         surface=destination,force=player.force,position={40,20},
         build_mode=defines.build_mode.forced,by_player=player,skip_fog_of_war=true,
