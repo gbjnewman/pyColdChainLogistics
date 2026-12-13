@@ -285,6 +285,11 @@ local function blueprint_configuration_roundtrip(state,player,sources)
             end
         end
         destination.set_tiles(road_tiles,false,false,false,true)
+        local can_place=destination.can_place_entity{
+            name=tagged_entry.name,position=target_position,
+            direction=source.depot.direction,force=player.force,
+            build_check_type=defines.build_check_type.ghost_revive,
+        }
         local ghost=assert(destination.create_entity{
             name="entity-ghost",inner_name=tagged_entry.name,
             position=target_position,direction=source.depot.direction,
@@ -296,8 +301,12 @@ local function blueprint_configuration_roundtrip(state,player,sources)
             and serpent.line(ghost.tags.transport_depot_tags,{sortkeys=true})
                 ==serpent.line(expected_tags,{sortkeys=true}),
             "Engine did not retain the upstream blueprint tags on the ghost")
-        local _,revived=ghost.revive{raise_revive=true}
-        assert(revived and revived.valid,"Tagged blueprint ghost failed to revive")
+        local revive_ok,revived=ghost.revive{raise_revive=true}
+        log("TD-PLAYER ghost revive result: "..source.family.." tier="..source.tier
+            .." can-place="..tostring(can_place).." result="..tostring(revive_ok)
+            .." entity="..tostring(revived).." position="..serpent.line(target_position))
+        assert(revive_ok and revived and revived.valid,
+            "Tagged blueprint ghost failed to revive: "..source.family.." tier="..source.tier)
         log("TD-PLAYER tagged blueprint ghost revival PASS: "..source.family
             .." tier="..source.tier.." entity="..tagged_entry.name)
 
