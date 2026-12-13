@@ -128,8 +128,6 @@ jobs:
           FACTORIO_USERNAME: ${{ secrets.FACTORIO_USERNAME }}
           FACTORIO_TOKEN: ${{ secrets.FACTORIO_TOKEN }}
           PY_CONFIG: ${{ matrix.py_config }}
-          AAI_RUNTIME: ${{ matrix.runtime || false }}
-          AAI_BENCHMARK: ${{ matrix.benchmark || false }}
         run: |
           export PATH="$HOME/factorio/bin/x64:$PATH"
           npm install --global factorio-test-cli@3.7.0
