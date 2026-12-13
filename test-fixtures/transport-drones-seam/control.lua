@@ -585,8 +585,11 @@ local function start_transit_case(case)
         request_unit=request.unit_number, network_id=network,
         source_tier=case.tier or 0, source_tier_after=case.source_tier_after,
         source_tier_change_done=false,
-        started=game.tick, deadline=deadline,
+        started=game.tick, deadline=deadline, initial_deadline=deadline,
         lifetime=lifetime, count=count, distance=distance,
+        py_transit_case=case.py_transit_case,
+        expect_source_unpreserved=case.expect_source_unpreserved,
+        expected_source_rate=case.expected_source_rate,
         save_snapshot=case.save_snapshot,
         destination_tier=case.destination_tier,
         circuit_gate=case.circuit_gate,gate=gate,
@@ -903,6 +906,29 @@ local function observe_transit(state)
             local serialized_deadline = game.tick + (1 - cargo.spoil_percent) * state.lifetime
             assert(math.abs(serialized_deadline - state.deadline) <= 2,
                 "Upstream serialized the wrong pickup freshness: " .. state.label)
+            if state.py_transit_case then
+                local mode = settings.startup[mode_setting].value
+                if mode == "cold-chain" then
+                    assert(cargo.transit and cargo.transit.item == state.item
+                        and cargo.transit.rate == state.expected_source_rate
+                        and math.abs(cargo.transit.tick - state.pickup) <= 2,
+                        "Py cargo did not capture its actual source tier at pickup: "
+                            .. state.label .. " cargo=" .. serpent.line(cargo))
+                else
+                    assert(not cargo.transit,
+                        "Native Py cargo acquired cold-chain transit metadata: " .. state.label)
+                end
+                if state.expect_source_unpreserved then
+                    assert(math.abs(state.deadline - state.initial_deadline) <= 2,
+                        "Excluded Py cargo was preserved in its source depot: " .. state.label
+                            .. " initial=" .. state.initial_deadline
+                            .. " pickup=" .. state.deadline)
+                end
+                if state.py_transit_case and state.result then
+                    assert(state.deadline > state.pickup,
+                        "Py cargo transformed before drone pickup: " .. state.label)
+                end
+            end
             log("TD-TRANSIT pickup " .. state.label .. " tick=" .. state.pickup
                 .. " deadline=" .. state.deadline .. " quality=" .. state.quality)
             if state.reroute then
@@ -1018,6 +1044,13 @@ local function observe_transit(state)
                     assert(math.abs(stack.spoil_tick - (state.deadline + result_lifetime)) <= 2,
                         "Spoil-result ageing lost the residual transit interval: " .. state.label)
                 end
+                if state.py_transit_case then
+                    log("TD-TRANSIT Py cargo transformation PASS: " .. state.label
+                        .. " mode=" .. state.save_origin_mode
+                        .. " result=" .. expected_name
+                        .. " pickup=" .. state.pickup .. " arrival=" .. game.tick
+                        .. " expiry_deadline=" .. state.deadline)
+                end
             else
                 local expected_shift
                 if state.transition_mode == "native"
@@ -1034,11 +1067,21 @@ local function observe_transit(state)
                 end
                 local shift = stack.spoil_tick - state.deadline
                 assert(math.abs(shift - expected_shift) <= 2,
-                    "Wrong transit rate: " .. state.label .. " shift=" .. shift .. " expected=" .. expected_shift)
+                    "Wrong transit rate: " .. state.label .. " shift=" .. shift
+                        .. " expected=" .. expected_shift)
                 log("TD-TRANSIT baseline delivery PASS: case=" .. state.label .. " pickup=" .. state.pickup
                     .. " arrival=" .. game.tick .. " elapsed=" .. elapsed
                     .. " original_deadline=" .. state.deadline .. " arrival_deadline=" .. stack.spoil_tick
                     .. " deadline_shift=" .. shift .. " spoil_percent=" .. stack.spoil_percent)
+                if state.py_transit_case then
+                    local effective_rate = state.multiplier == 0 and "native"
+                        or tostring(state.multiplier)
+                    log("TD-TRANSIT Py cargo case PASS: " .. state.label
+                        .. " mode=" .. state.save_origin_mode
+                        .. " effective_rate=" .. effective_rate
+                        .. " elapsed=" .. elapsed .. " shift=" .. shift
+                        .. " expected=" .. expected_shift)
+                end
             end
         end
         log("TD-TRANSIT case PASS: " .. state.label)
@@ -1158,6 +1201,101 @@ local function check_context_expiry()
     log("TD-CONTEXT engine PASS: script effects=8, preserved result/quality, consumed item, hatched egg; events="
         .. serpent.line(storage.seam.context_events))
     storage.seam.context_events = nil
+end
+
+local function start_py_transit_tests()
+    local cold = settings.startup[mode_setting].value == "cold-chain"
+    local biological = {
+        {name="acetaldehyde", tier=1, rate=5},
+        {name="petri-dish-bacteria", tier=2, rate=10},
+        {name="agar", tier=3, rate=20},
+    }
+    local natural = {
+        {name="redhot-coke", result="coke"},
+        {name="time-crystal", result="time-crystal"},
+        {name="charged-auog", result="auog"},
+        {name="charged-dingrit", result="dingrits"},
+    }
+    local nuclear_names = {}
+    for name, proto in pairs(prototypes.item) do
+        local subgroup = proto.subgroup
+        if subgroup and subgroup.name == "py-nuclear" then
+            local lifetime = proto.get_spoil_ticks("normal")
+            if lifetime and lifetime > 0 then
+                assert(not proto.spoil_to_trigger_result,
+                    "Py nuclear transit needs a contextual spoil case: " .. name)
+                local result = proto.spoil_result
+                assert(result and prototypes.item[result.name],
+                    "Py nuclear spoil result is missing: " .. name)
+                nuclear_names[#nuclear_names + 1] = name
+            end
+        end
+    end
+    table.sort(nuclear_names)
+    assert(#nuclear_names == 21,
+        "Expected all 21 spoilable Py nuclear items in transit, found " .. #nuclear_names)
+
+    local cases = {}
+    local source_rates = {[1]=5, [2]=10, [3]=20}
+    local function add_case(category, name, tier, effective_rate, expect_source_unpreserved, expected_result, remaining)
+        local proto = assert(prototypes.item[name], "Missing Py transit item " .. name)
+        local lifetime = proto.get_spoil_ticks("normal")
+        assert(lifetime and lifetime > 0, "Py transit item is not spoilable: " .. name)
+        if expected_result then
+            assert(not proto.spoil_to_trigger_result,
+                "Py transformation needs a contextual transit case: " .. name)
+            local result = proto.spoil_result
+            assert(result and result.name == expected_result,
+                "Unexpected Py spoil result: " .. name)
+        end
+        local source_rate = assert(source_rates[tier], "Invalid Py transit source tier")
+        local transform_in_transit = cold and expected_result ~= nil
+        cases[#cases + 1] = {
+            label = "py-" .. category .. "-" .. name .. "-mk" .. tier,
+            tier = tier,
+            item = name,
+            result = transform_in_transit and expected_result or nil,
+            count = 1,
+            quality = "normal",
+            -- In cold-chain mode, excluded cargo has 600 ticks remaining at
+            -- setup. The observed 293–321 tick dispatch plus 380-tick route
+            -- makes it transform after pickup but before delivery. Native
+            -- mode retains upstream behaviour and checks the unexpired timer.
+            remaining = transform_in_transit and remaining or math.floor(lifetime * 0.95),
+            distance = 24,
+            multiplier = cold and effective_rate or 0,
+            py_transit_case = true,
+            expect_source_unpreserved = expect_source_unpreserved,
+            expected_source_rate = source_rate,
+        }
+    end
+
+    for _, item in ipairs(biological) do
+        add_case("biological", item.name, item.tier, item.rate, false)
+    end
+    for _, item in ipairs(natural) do
+        add_case("natural", item.name, 3, 1, true, item.result, 600)
+    end
+    for _, name in ipairs(nuclear_names) do
+        local result = assert(prototypes.item[name].spoil_result,
+            "Missing Py nuclear spoil result: " .. name).name
+        add_case("nuclear", name, 3, 1, true, result, 600)
+    end
+
+    local pending = {}
+    for _, case in ipairs(cases) do
+        pending[#pending + 1] = start_transit_case(case)
+    end
+    storage.seam.py_transit_summary = {
+        mode = settings.startup[mode_setting].value,
+        biological = #biological,
+        nuclear = #nuclear_names,
+        natural = #natural,
+    }
+    storage.seam.transit = pending
+    log("TD-TRANSIT Py cargo setup: mode=" .. storage.seam.py_transit_summary.mode
+        .. " biological=" .. #biological
+        .. " nuclear=" .. #nuclear_names .. " natural=" .. #natural)
 end
 
 local function start_transit_tests()
@@ -1318,9 +1456,11 @@ script.on_event(defines.events.on_tick, function()
     if preservation and game.tick >= preservation.due_tick then
         finish_refrigerated_test(preservation)
         storage.seam.preservation = nil
-        -- The existing Py fixtures retain their previous workload; this
-        -- baseline is required in the dedicated standalone drone profile.
-        if not script.active_mods["pyalternativeenergy"] then
+        -- Run real Py cargo through the upstream drone route after the
+        -- depot-storage baseline; standalone profiles retain the broader suite.
+        if script.active_mods["pyalternativeenergy"] then
+            start_py_transit_tests()
+        else
             start_transit_tests()
         end
     elseif storage.seam.transit then
@@ -1329,6 +1469,14 @@ script.on_event(defines.events.on_tick, function()
             if observe_transit(pending[i]) then table.remove(pending, i) end
         end
         if #pending == 0 then
+            local summary = storage.seam.py_transit_summary
+            if summary then
+                log("TD-TRANSIT Py cargo matrix PASS: mode=" .. summary.mode
+                    .. " biological=" .. summary.biological
+                    .. " nuclear=" .. summary.nuclear
+                    .. " natural=" .. summary.natural)
+                storage.seam.py_transit_summary = nil
+            end
             log("TD-TRANSIT selected mode PASS: " .. settings.startup[mode_setting].value)
             storage.seam.transit = nil
         end
