@@ -5,6 +5,7 @@ local upstream = "__Transport_Drones_Continued_Fixed__/"
 -- Each mod has its own Lua environment. Supply the pinned upstream globals
 -- that its internal modules normally receive from its own control entrypoint.
 shared = require(upstream .. "shared")
+util = require("__core__.lualib.util")
 local function test_log(level,format_string,...)
     local ok,message=pcall(string.format,format_string,...)
     log("TD-PLAYER upstream "..level..": "..(ok and message or tostring(format_string)))
