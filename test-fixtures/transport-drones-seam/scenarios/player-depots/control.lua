@@ -228,7 +228,9 @@ local function blueprint_configuration_roundtrip(state,player,sources)
         tiles[#tiles+1]={name="grass-1",position={x,y}}
     end end
     destination.set_tiles(tiles,false,false,false,true)
-    player.force.chart(destination,{{48,-8},{144,8}})
+    -- build_blueprint skips uncharted chunks when skip_fog_of_war=true.
+    -- Include both the vanilla baseline and depot destination regions.
+    player.force.chart(destination,{{20,-8},{144,24}})
     state.cleanup_surfaces[#state.cleanup_surfaces+1]=destination
 
     -- Prove the engine blueprint build path independently with a vanilla
