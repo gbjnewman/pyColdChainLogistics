@@ -16,7 +16,13 @@ local function record_event(event,key)
     local entity = event.entity
     if not entity or not entity.valid or entity.surface.index ~= state.surface_index then return end
     local operation = state.operation
-    if not operation or entity.position.x ~= operation.x or entity.position.y ~= 0 then return end
+    if not operation then return end
+    local pos = entity.position
+    log("TD-PLAYER event: " .. key .. " " .. entity.name .. " at " .. serpent.line(pos)
+        .. " expected=" .. serpent.line(operation))
+    -- Player placement snaps odd-sized prototypes to the tile grid.
+    -- Match the operation's local area, then require the actual built entity.
+    if math.abs(pos.x-operation.x)>1 or math.abs(pos.y-(operation.y or 0))>1 then return end
     state.events[key] = (state.events[key] or 0)+1
 end
 
@@ -59,12 +65,18 @@ local function build_one(state,player,family,tier,x)
     assert(player.cursor_stack.set_stack{name=item_name,count=1})
     assert(player.can_build_from_cursor{position={x,0},direction=defines.direction.north})
     player.build_from_cursor{position={x,0},direction=defines.direction.north}
+    local found = player.surface.find_entities_filtered{name=name,area={{x-1,-1},{x+1,1}}}
+    log("TD-PLAYER placement result: " .. name .. " count=" .. #found
+        .. " cursor=" .. tostring(player.cursor_stack.valid_for_read)
+        .. " events=" .. serpent.line(state.events))
     assert((state.events.build or 0)>0,"Missing genuine player build event: " .. name)
     assert(not player.cursor_stack.valid_for_read,"Player placement did not consume depot item")
-    local depot = assert(player.surface.find_entity(name,{x,0}))
+    assert(#found==1,"Player placement did not create exactly one depot")
+    local depot = found[1]
+    local position = depot.position
     local cargo,p
     if family=="supply" then
-        cargo = assert(player.surface.find_entity(tier==0 and "supply-depot-chest" or variant.chests[0],{x,0}))
+        cargo = assert(player.surface.find_entity(tier==0 and "supply-depot-chest" or variant.chests[0],position))
         p = parts(cargo)
         assert(p.entity==cargo and p.assembler==depot and p.condition.valid)
     else
@@ -78,7 +90,7 @@ local function build_one(state,player,family,tier,x)
     local stack = cargo.get_inventory(defines.inventory.chest)[1]
     assert(stack.set_stack{name=item,count=7,quality="rare"})
     stack.spoil_tick = game.tick+20000
-    return {family=family,tier=tier,x=x,item_name=item_name,depot=depot,cargo=cargo,
+    return {family=family,tier=tier,x=position.x,y=position.y,item_name=item_name,depot=depot,cargo=cargo,
         owner=owner,unit=owner.unit_number,companions=p,deadline=stack.spoil_tick}
 end
 
@@ -97,7 +109,7 @@ local function check_owner(record)
 end
 
 local function orient(state,player,record)
-    state.operation,state.events = {x=record.x},{}
+    state.operation,state.events = {x=record.x,y=record.y},{}
     local owner=record.owner
     local dir,mirror=owner.direction,owner.mirroring
     assert(owner.rotate{by_player=player},"Player-associated rotate failed")
@@ -114,7 +126,7 @@ local function orient(state,player,record)
 end
 
 local function mine(state,player,record)
-    state.operation,state.events={x=record.x},{}
+    state.operation,state.events={x=record.x,y=record.y},{}
     assert(player.teleport({record.x,5}))
     local inv=assert(player.get_main_inventory())
     inv.clear()
