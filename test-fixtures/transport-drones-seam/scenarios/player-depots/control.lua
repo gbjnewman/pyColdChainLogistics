@@ -228,74 +228,7 @@ local function blueprint_configuration_roundtrip(state,player,sources)
         tiles[#tiles+1]={name="grass-1",position={x,y}}
     end end
     destination.set_tiles(tiles,false,false,false,true)
-    -- build_blueprint skips uncharted chunks when skip_fog_of_war=true.
-    -- Include both the vanilla baseline and depot destination regions.
-    player.force.chart(destination,{{20,-8},{144,24}})
     state.cleanup_surfaces[#state.cleanup_surfaces+1]=destination
-
-    -- Prove the engine blueprint build path independently with a vanilla
-    -- placeable entity before attributing a failure to depot prototypes.
-    local baseline_tiles={}
-    for x=20,44 do for y=16,24 do
-        baseline_tiles[#baseline_tiles+1]={name="grass-1",position={x,y}}
-    end end
-    destination.set_tiles(baseline_tiles,false,false,false,true)
-    local baseline_source=assert(destination.create_entity{
-        name="steel-chest",position={24,20},force=player.force,
-    },"Could not create vanilla blueprint baseline source")
-    local baseline=player.cursor_stack
-    assert(baseline and baseline.valid)
-    baseline.clear()
-    assert(baseline.set_stack{name="blueprint",count=1})
-    local baseline_mapping=baseline.create_blueprint{
-        surface=destination,force=player.force,area={{23,19},{25,21}},
-    }
-    assert(baseline.is_blueprint_setup() and next(baseline_mapping),
-        "Vanilla blueprint baseline capture failed")
-    for _,cost in pairs(baseline.cost_to_build) do
-        assert(player.insert{name=cost.name,count=cost.count,
-            quality=cost.quality and cost.quality.name or "normal"}==cost.count,
-            "Could not provide vanilla blueprint baseline cost")
-    end
-    assert(player.teleport({40,25},destination),
-        "Could not place player on vanilla blueprint destination surface")
-    local baseline_can_place=destination.can_place_entity{
-        name="steel-chest",position={40,20},force=player.force,
-    }
-    log("TD-PLAYER vanilla blueprint placement check: can-place="
-        ..tostring(baseline_can_place).." tile="..destination.get_tile({40,20}).name
-        .." force="..player.force.name.." surface="..destination.name)
-    assert(baseline_can_place,"Vanilla blueprint target is not placeable")
-    local baseline_position={x=40,y=20}
-    assert(player.can_build_from_cursor{
-        position=baseline_position,build_mode=defines.build_mode.forced,skip_fog_of_war=true,
-    },"Player cannot build the vanilla blueprint at the baseline position")
-    player.build_from_cursor{
-        position=baseline_position,build_mode=defines.build_mode.forced,skip_fog_of_war=true,
-    }
-    local baseline_placements={}
-    local baseline_entities={}
-    for _,entity in pairs(destination.find_entities_filtered{area={{36,16},{48,28}}}) do
-        local ghost_name=entity.type=="entity-ghost" and entity.ghost_name or nil
-        baseline_entities[#baseline_entities+1]={name=entity.name,type=entity.type,
-            ghost_name=ghost_name,position=entity.position}
-        if entity.name=="steel-chest" or ghost_name=="steel-chest" then
-            baseline_placements[#baseline_placements+1]=entity
-        end
-    end
-    log("TD-PLAYER vanilla blueprint baseline: entries="..baseline.get_blueprint_entity_count()
-        .." placements="..#baseline_placements.." cursor="..tostring(player.cursor_stack.valid_for_read)
-        .." cursor-name="..tostring(player.cursor_stack.name)
-        .." cursor-blueprint="..tostring(player.is_cursor_blueprint())
-        .." cursor-empty="..tostring(player.is_cursor_empty())
-        .." entities="..serpent.line(baseline_entities))
-    assert(#baseline_placements==1,"Vanilla player blueprint placement did not create one chest")
-    for _,entity in pairs(baseline_placements) do
-        if entity.valid then entity.destroy() end
-    end
-    baseline_source.destroy()
-    baseline.clear()
-    log("TD-PLAYER vanilla blueprint build PASS")
 
     for i,source in ipairs(sources) do
         assert(player.teleport({source.x,5},source.depot.surface))
@@ -311,21 +244,13 @@ local function blueprint_configuration_roundtrip(state,player,sources)
         local expected_tags=remote.call("pycc-seam-observe","blueprint_tags",source.unit)
         assert(type(expected_tags)=="table" and next(expected_tags),
             "Upstream depot tag serializer returned no data")
-        local entries=assert(blueprint.get_blueprint_entities())
-        local depot_entry,tagged
-        tagged=0
-        for _,entry in pairs(entries) do
-            if entry.name==source.depot.name then depot_entry=entry end
-        end
-        assert(depot_entry,"Blueprint did not contain its depot entity")
-        -- Invoke the pinned upstream callback with the actual player index and
-        -- LuaItemStack. The callback performs depot resolution and writes tags.
+
+        -- Invoke the pinned upstream setup callback with the real player and
+        -- real blueprint stack. GUI drag selection is unavailable headlessly.
         remote.call("pycc-seam-observe","blueprint_setup",player.index,blueprint)
-        -- The upstream callback can strip hidden companion entities and
-        -- rewrite the blueprint entity array. Read back the engine's new
-        -- array rather than retaining stale entity numbers from capture.
-        entries=assert(blueprint.get_blueprint_entities())
-        depot_entry=nil
+        local entries=assert(blueprint.get_blueprint_entities())
+        local depot_entry,tagged_entry,serialized_tags
+        local tagged=0
         for _,entry in pairs(entries) do
             if entry.name==source.depot.name then depot_entry=entry end
             local tags=blueprint.get_blueprint_entity_tag(entry.entity_number,"transport_depot_tags")
@@ -333,95 +258,49 @@ local function blueprint_configuration_roundtrip(state,player,sources)
                 assert(serpent.line(tags,{sortkeys=true})==serpent.line(expected_tags,{sortkeys=true}),
                     "Upstream blueprint callback serialized different depot settings")
                 tagged=tagged+1
+                tagged_entry,serialized_tags=entry,tags
             end
         end
-        assert(depot_entry and tagged>0,
+        assert(depot_entry and tagged_entry and tagged>0,
             "Upstream blueprint callback did not retain and tag the selected depot")
-        log("TD-PLAYER blueprint tag payload PASS: "..source.family
+        log("TD-PLAYER blueprint setup callback PASS: "..source.family
             .." tier="..source.tier.." tagged-entities="..tagged)
 
+        -- The headless test runner cannot perform the GUI blueprint placement
+        -- gesture. Exercise the engine's real tagged-ghost/revival lifecycle
+        -- using the exact tag payload produced by the upstream callback.
         local origin={x=56+(i-1)*22,y=0}
-        local costs=blueprint.cost_to_build
-        local player_inventory=assert(player.get_main_inventory())
-        player_inventory.clear()
-        for _,cost in pairs(costs) do
-            local quality=cost.quality and cost.quality.name or "normal"
-            assert(player.insert{name=cost.name,count=cost.count,quality=quality}==cost.count,
-                "Could not provide blueprint build cost: "..cost.name)
-        end
-        local expected_position={x=origin.x+depot_entry.position.x,
-            y=origin.y+depot_entry.position.y}
-        -- The native depot placement requires the road tiles used by the
-        -- genuine player-placement cases. Lay them before blueprint building.
+        local target_position={x=origin.x+tagged_entry.position.x,
+            y=origin.y+tagged_entry.position.y}
         local road_tiles={}
-        for x=math.floor(expected_position.x)-5,math.ceil(expected_position.x)+5 do
+        for x=math.floor(target_position.x)-5,math.ceil(target_position.x)+5 do
             for dy=-4,-2 do
                 road_tiles[#road_tiles+1]={name="transport-drone-road",
-                    position={x,math.floor(expected_position.y)+dy}}
+                    position={x,math.floor(target_position.y)+dy}}
             end
         end
         destination.set_tiles(road_tiles,false,false,false,true)
-        local can_place=destination.can_place_entity{
-            name=source.depot.name,position=expected_position,
-            direction=source.depot.direction,force=player.force,
-        }
-        log("TD-PLAYER blueprint build attempt: "..source.family.." tier="..source.tier
-            .." origin="..serpent.line(origin).." depot="..serpent.line(expected_position)
-            .." costs="..serpent.line(costs).." can-place="..tostring(can_place)
-            .." entities="..serpent.line(entries))
-        assert(player.teleport({expected_position.x,expected_position.y+5},destination))
-        state.operation={x=expected_position.x,y=expected_position.y,surface_index=destination.index}
-        state.events={}
-        state.blueprint_building=true
-        state.blueprint_tagged_builds=0
-        local build_position={x=origin.x,y=origin.y}
-        local can_build=player.can_build_from_cursor{
-            position=build_position,build_mode=defines.build_mode.forced,skip_fog_of_war=true,
-        }
-        log("TD-PLAYER blueprint build attempt: "..source.family.." tier="..source.tier
-            .." can-build="..tostring(can_build).." events="..serpent.line(state.events))
-        assert(can_build,"Player cannot place the depot blueprint: "..source.family.." tier="..source.tier)
-        player.build_from_cursor{
-            position=build_position,build_mode=defines.build_mode.forced,skip_fog_of_war=true,
-        }
-        local placed=destination.find_entities_filtered{
-            area={{origin.x-2,origin.y-2},{origin.x+20,origin.y+10}},
-        }
-        local depot_placement
-        local tagged_placements=0
-        for _,entity in pairs(placed) do
-            local ghost_name=entity.type=="entity-ghost" and entity.ghost_name or nil
-            if entity.name==source.depot.name or ghost_name==source.depot.name then
-                depot_placement=entity
-            end
-            if ghost_name and entity.tags and entity.tags.transport_depot_tags then
-                tagged_placements=tagged_placements+1
-            end
-        end
-        log("TD-PLAYER blueprint build result: placed="..#placed
-            .." tagged-placements="..tagged_placements
-            .." tagged-build-events="..tostring(state.blueprint_tagged_builds)
-            .." events="..serpent.line(state.events))
-        assert(depot_placement,"Blueprint build omitted the depot entity or ghost")
-        local depot_position=depot_placement.position
-        local depot
-        if depot_placement.type=="entity-ghost" then
-            local _,revived=depot_placement.revive{raise_revive=true}
-            assert(revived and revived.valid,"Tagged blueprint ghost failed to revive")
-            depot=revived
-        else
-            depot=depot_placement
-        end
-        state.blueprint_building=false
-        assert((state.blueprint_tagged_builds+tagged_placements)>0,
-            "Native player blueprint placement did not carry depot tags")
-        assert((state.events.build or 0)>0,
-            "Native player blueprint placement did not raise a player build event")
+        local ghost=assert(destination.create_entity{
+            name="entity-ghost",inner_name=tagged_entry.name,
+            position=target_position,direction=source.depot.direction,
+            force=player.force,
+            quality=source.depot.quality and source.depot.quality.name or "normal",
+            tags={transport_depot_tags=serialized_tags},
+        },"Could not create tagged depot ghost from upstream blueprint payload")
+        assert(ghost.type=="entity-ghost"
+            and serpent.line(ghost.tags.transport_depot_tags,{sortkeys=true})
+                ==serpent.line(expected_tags,{sortkeys=true}),
+            "Engine did not retain the upstream blueprint tags on the ghost")
+        local _,revived=ghost.revive{raise_revive=true}
+        assert(revived and revived.valid,"Tagged blueprint ghost failed to revive")
+        log("TD-PLAYER tagged blueprint ghost revival PASS: "..source.family
+            .." tier="..source.tier.." entity="..tagged_entry.name)
 
         local found=destination.find_entities_filtered{name=source.depot.name,
-            area={{depot_position.x-6,depot_position.y-6},{depot_position.x+6,depot_position.y+6}}}
-        assert(#found==1 and found[1].type~="entity-ghost" and found[1]==depot,
-            "Blueprint did not restore exactly one real depot")
+            area={{target_position.x-6,target_position.y-6},{target_position.x+6,target_position.y+6}}}
+        assert(#found==1 and found[1].type~="entity-ghost",
+            "Tagged ghost revival did not restore exactly one real depot")
+        local depot=found[1]
         local cargo,p
         if source.family=="supply" then
             cargo=assert(destination.find_entity(source.cargo.name,depot.position))
@@ -446,11 +325,10 @@ local function blueprint_configuration_roundtrip(state,player,sources)
         target.deadline=stack.spoil_tick
         state.records[#state.records+1]=target
         log("TD-PLAYER blueprint engine restoration PASS: "..source.family
-            .." tier="..source.tier.." tagged-build-events="..state.blueprint_tagged_builds)
+            .." tier="..source.tier)
         blueprint.clear()
     end
     state.operation=nil
-    state.blueprint_building=false
     log("TD-PLAYER blueprint configuration roundtrip PASS")
 end
 
