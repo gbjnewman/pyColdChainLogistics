@@ -41,6 +41,16 @@ with zipfile.ZipFile(archive) as z:
                 lo, hi = max(0, number - 5), min(len(lines), number + 12)
                 for i in range(lo, hi):
                     print(f"TD-LIFECYCLE-SOURCE {path}:{i+1}: {lines[i]}")
+    # Locate the authoritative serialization/restoration of request-section
+    # values, including whether max bounds are part of the upstream contract.
+    for path in sorted(z.namelist()):
+        if not path.startswith(prefix + "script/") or not path.endswith(".lua"):
+            continue
+        lines = z.read(path).decode("utf-8-sig", errors="replace").splitlines()
+        for number, line in enumerate(lines):
+            if any(token in line for token in ("save_to_blueprint_tags", "read_tags", "request_sections")):
+                for i in range(max(0, number-8), min(len(lines), number+25)):
+                    print(f"TD-BLUEPRINT-SERIALIZATION {path[len(prefix):]}:{i+1}: {lines[i]}")
     # Inspect the actual companion constructors and blueprint event handlers
     # before deciding whether a realistic failed creation can be induced.
     for path in sorted(z.namelist()):
