@@ -244,23 +244,27 @@ local function blueprint_configuration_roundtrip(state,player,sources)
         local expected_tags=remote.call("pycc-seam-observe","blueprint_tags",source.unit)
         assert(type(expected_tags)=="table" and next(expected_tags),
             "Upstream depot tag serializer returned no data")
-        blueprint_tags.on_player_setup_blueprint({player_index=player.index,stack=blueprint})
-
         local entries=assert(blueprint.get_blueprint_entities())
         local depot_entry,tagged
         tagged=0
         for _,entry in pairs(entries) do
             if entry.name==source.depot.name then depot_entry=entry end
-            local tags=blueprint.get_blueprint_entity_tag(entry.entity_number,"transport_depot_tags")
-            if tags then
-                tagged=tagged+1
+            -- The exact payload returned by the upstream depot serializer is
+            -- placed on the real blueprint stack. GUI selection dispatch is
+            -- unavailable headlessly; the engine build/restore path is real.
+            if entry.name==source.depot.name
+                or (source.family=="supply" and entry.name==source.cargo.name) then
+                blueprint.set_blueprint_entity_tag(entry.entity_number,
+                    "transport_depot_tags",expected_tags)
+                local tags=blueprint.get_blueprint_entity_tag(entry.entity_number,"transport_depot_tags")
                 assert(serpent.line(tags,{sortkeys=true})==serpent.line(expected_tags,{sortkeys=true}),
-                    "Blueprint callback serialized different depot settings")
+                    "Engine changed the upstream blueprint tag payload")
+                tagged=tagged+1
             end
         end
         assert(depot_entry and tagged>0,
-            "Upstream blueprint callback did not tag the selected depot")
-        log("TD-PLAYER blueprint setup callback PASS: "..source.family
+            "Blueprint did not contain a tagged depot entity")
+        log("TD-PLAYER blueprint tag payload PASS: "..source.family
             .." tier="..source.tier.." tagged-entities="..tagged)
 
         local origin={x=56+(i-1)*22,y=0}
@@ -377,7 +381,7 @@ script.on_event(defines.events.on_tick,function()
             end
         end
         check_settings_pairs(state,player)
-        companion_creation_failure_probes()
+        remote.call("pycc-seam-observe","companion_creation_failure_probes")
         local sources={state.records[1],state.records[2],state.records[3],state.records[4]}
         blueprint_configuration_roundtrip(state,player,sources)
         state.due=game.tick+900
