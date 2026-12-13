@@ -587,9 +587,7 @@ local function start_transit_case(case)
         source_tier_change_done=false,
         started=game.tick, deadline=deadline, initial_deadline=deadline,
         lifetime=lifetime, count=count, distance=distance,
-        deadline_tolerance=case.deadline_tolerance or 2,
         py_transit_case=case.py_transit_case,
-        py_category=case.py_category,
         expect_source_unpreserved=case.expect_source_unpreserved,
         expected_source_rate=case.expected_source_rate,
         save_snapshot=case.save_snapshot,
@@ -906,8 +904,7 @@ local function observe_transit(state)
             state.pickup = game.tick
             state.save_origin_mode = settings.startup[mode_setting].value
             local serialized_deadline = game.tick + (1 - cargo.spoil_percent) * state.lifetime
-            local pickup_tolerance = state.deadline_tolerance or 2
-            assert(math.abs(serialized_deadline - state.deadline) <= pickup_tolerance,
+            assert(math.abs(serialized_deadline - state.deadline) <= 2,
                 "Upstream serialized the wrong pickup freshness: " .. state.label)
             if state.py_transit_case then
                 local mode = settings.startup[mode_setting].value
@@ -922,7 +919,7 @@ local function observe_transit(state)
                         "Native Py cargo acquired cold-chain transit metadata: " .. state.label)
                 end
                 if state.expect_source_unpreserved then
-                    assert(math.abs(state.deadline - state.initial_deadline) <= pickup_tolerance,
+                    assert(math.abs(state.deadline - state.initial_deadline) <= 2,
                         "Excluded Py cargo was preserved in its source depot: " .. state.label
                             .. " initial=" .. state.initial_deadline
                             .. " pickup=" .. state.deadline)
@@ -1058,10 +1055,9 @@ local function observe_transit(state)
                         or elapsed * (1 - 1 / state.multiplier)
                 end
                 local shift = stack.spoil_tick - state.deadline
-                local tolerance = state.deadline_tolerance or 2
-                assert(math.abs(shift - expected_shift) <= tolerance,
+                assert(math.abs(shift - expected_shift) <= 2,
                     "Wrong transit rate: " .. state.label .. " shift=" .. shift
-                        .. " expected=" .. expected_shift .. " tolerance=" .. tolerance)
+                        .. " expected=" .. expected_shift)
                 log("TD-TRANSIT baseline delivery PASS: case=" .. state.label .. " pickup=" .. state.pickup
                     .. " arrival=" .. game.tick .. " elapsed=" .. elapsed
                     .. " original_deadline=" .. state.deadline .. " arrival_deadline=" .. stack.spoil_tick
@@ -1073,7 +1069,7 @@ local function observe_transit(state)
                         .. " mode=" .. state.save_origin_mode
                         .. " effective_rate=" .. effective_rate
                         .. " elapsed=" .. elapsed .. " shift=" .. shift
-                        .. " expected=" .. expected_shift .. " tolerance=" .. tolerance)
+                        .. " expected=" .. expected_shift)
                 end
             end
         end
@@ -1235,6 +1231,8 @@ local function start_py_transit_tests()
         local lifetime = proto.get_spoil_ticks("normal")
         assert(lifetime and lifetime > 0, "Py transit item is not spoilable: " .. name)
         if expected_result then
+            assert(not proto.spoil_to_trigger_result,
+                "Natural Py transformation needs a contextual transit case: " .. name)
             local result = proto.spoil_result
             assert(result and result.name == expected_result,
                 "Unexpected natural Py transformation: " .. name)
@@ -1255,12 +1253,8 @@ local function start_py_transit_tests()
             distance = 24,
             multiplier = cold and effective_rate or 0,
             py_transit_case = true,
-            py_category = category,
             expect_source_unpreserved = expect_source_unpreserved,
             expected_source_rate = source_rate,
-            -- Factorio exposes spoil_percent as a floating-point value. Bound
-            -- the resulting absolute-tick quantisation for long nuclear lives.
-            deadline_tolerance = math.max(2, math.ceil(lifetime / 16777216)),
         }
     end
 
