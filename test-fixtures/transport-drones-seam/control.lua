@@ -1256,7 +1256,7 @@ local function start_py_transit_tests()
             result = expected_result,
             count = 1,
             quality = "normal",
-            -- Excluded cargo has 650 ticks remaining at setup. The observed
+            -- Excluded cargo has 600 ticks remaining at setup. The observed
             -- 293–321 tick dispatch plus 380-tick route makes it transform
             -- after pickup but before delivery, proving the native timer wins.
             remaining = remaining or math.floor(lifetime * 0.95),
@@ -1272,12 +1272,12 @@ local function start_py_transit_tests()
         add_case("biological", item.name, item.tier, item.rate, false)
     end
     for _, item in ipairs(natural) do
-        add_case("natural", item.name, 3, 1, true, item.result, 650)
+        add_case("natural", item.name, 3, 1, true, item.result, 600)
     end
     for _, name in ipairs(nuclear_names) do
         local result = assert(prototypes.item[name].spoil_result,
             "Missing Py nuclear spoil result: " .. name).name
-        add_case("nuclear", name, 3, 1, true, result, 650)
+        add_case("nuclear", name, 3, 1, true, result, 600)
     end
 
     local pending = {}
