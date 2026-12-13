@@ -41,6 +41,16 @@ with zipfile.ZipFile(archive) as z:
                 lo, hi = max(0, number - 5), min(len(lines), number + 12)
                 for i in range(lo, hi):
                     print(f"TD-LIFECYCLE-SOURCE {path}:{i+1}: {lines[i]}")
+    # Locate the authoritative serialization/restoration of request-section
+    # values, including whether max bounds are part of the upstream contract.
+    for path in sorted(z.namelist()):
+        if not path.startswith(prefix + "script/") or not path.endswith(".lua"):
+            continue
+        lines = z.read(path).decode("utf-8-sig", errors="replace").splitlines()
+        for number, line in enumerate(lines):
+            if any(token in line for token in ("save_to_blueprint_tags", "read_tags", "request_sections")):
+                for i in range(max(0, number-8), min(len(lines), number+25)):
+                    print(f"TD-BLUEPRINT-SERIALIZATION {path[len(prefix):]}:{i+1}: {lines[i]}")
     # Inspect the actual companion constructors and blueprint event handlers
     # before deciding whether a realistic failed creation can be induced.
     for path in sorted(z.namelist()):
@@ -55,6 +65,24 @@ with zipfile.ZipFile(archive) as z:
                                              "save_to_blueprint_tags", "pair_for(", "can_place_entity")):
                 for i in range(max(0, number-6), min(len(lines), number+18)):
                     print(f"TD-CONSTRUCTOR-SOURCE {path[len(prefix):]}:{i+1}: {lines[i]}")
+    # Capture the exact upstream event registrations that consume blueprint
+    # tags and revived depot ghosts. This is diagnostic only; the archive is
+    # never modified.
+    event_names = ("on_built_entity", "on_robot_built_entity",
+                   "script_raised_revive", "script_raised_built",
+                   "on_player_setup_blueprint", "on_blueprint_settings_pasted")
+    event_paths = [prefix + "control.lua"] + [
+        path for path in sorted(z.namelist())
+        if path.startswith(prefix + "script/") and path.endswith(".lua")
+    ]
+    for path in event_paths:
+        if path not in z.namelist():
+            continue
+        lines = z.read(path).decode("utf-8-sig", errors="replace").splitlines()
+        for number, line in enumerate(lines):
+            if any(event in line for event in event_names):
+                for i in range(max(0, number-5), min(len(lines), number+12)):
+                    print(f"TD-LIFECYCLE-EVENT-SOURCE {path[len(prefix):]}:{i+1}: {lines[i]}")
     # Record only the relevant source locations; the archive is never altered.
     import re
     for path in sorted(z.namelist()):
@@ -165,6 +193,13 @@ LUA
     rm -f "$dir/mods/mod-settings.dat"
     grep -Fq "TD-SEAM isolated player scenario profile" "$log"
     grep -Fq "TD-PLAYER scenario mode: $mode" "$log"
+    grep -Fq "TD-PLAYER upstream companion creation failure branches PASS" "$log"
+    grep -Fq "TD-PLAYER blueprint configuration roundtrip PASS" "$log"
+    for family in supply request; do
+        for tier in 0 2; do
+            grep -Fq "TD-PLAYER blueprint engine restoration PASS: $family tier=$tier" "$log"
+        done
+    done
     grep -Fq "TD-PLAYER real player lifecycle PASS" "$log"
     grep -Fq "TD-PLAYER settings paste and native tag parity PASS" "$log"
     for family in supply request; do
