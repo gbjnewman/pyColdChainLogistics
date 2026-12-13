@@ -983,16 +983,38 @@ local function observe_transit(state)
         assert(math.abs(cargo.spoil_percent - expected_progress) * state.lifetime <= 2,
             "Parked hold freshness does not match the last accounted transit tick: " .. state.label)
         if cargo.transit.tick > state.pickup then
-            state.park_started = state.park_started or game.tick
-            if game.tick - state.park_started >= state.parked_hold then
-                assert(game.tick - state.park_started >= state.parked_hold,
-                    "Parked hold was released too early: " .. state.label)
-                stock.clear()
-                assert(stock.is_empty(), "Parked-hold stock could not be cleared")
-                state.park_released = true
-                state.park_release_tick = game.tick
-                log("TD-TRANSIT parked hold released: " .. state.label
-                    .. " parked_ticks=" .. (state.park_release_tick - state.park_started))
+            local position = assert(cargo.position,
+                "Parked-hold observer could not read the drone position: " .. state.label)
+            assert(math.abs(position.x - state.distance) <= 4
+                and position.y >= -5 and position.y <= 1,
+                "Cargo was not held at the request depot: " .. state.label
+                    .. " position=" .. serpent.line(position))
+            if not state.park_candidate_position then
+                state.park_candidate_position = position
+                state.park_candidate_since = game.tick
+            elseif math.abs(position.x - state.park_candidate_position.x) > 0.25
+                or math.abs(position.y - state.park_candidate_position.y) > 0.25 then
+                state.park_candidate_position = position
+                state.park_candidate_since = game.tick
+            elseif not state.park_started and game.tick - state.park_candidate_since >= 120 then
+                state.park_started = game.tick
+                state.park_position = position
+                log("TD-TRANSIT parked hold confirmed: " .. state.label
+                    .. " position=" .. serpent.line(position))
+            end
+            if state.park_started then
+                assert(math.abs(position.x - state.park_position.x) <= 0.25
+                    and math.abs(position.y - state.park_position.y) <= 0.25,
+                    "Drone moved after entering parked hold: " .. state.label
+                        .. " position=" .. serpent.line(position))
+                if game.tick - state.park_started >= state.parked_hold then
+                    stock.clear()
+                    assert(stock.is_empty(), "Parked-hold stock could not be cleared")
+                    state.park_released = true
+                    state.park_release_tick = game.tick
+                    log("TD-TRANSIT parked hold released: " .. state.label
+                        .. " parked_ticks=" .. (state.park_release_tick - state.park_started))
+                end
             end
         end
         return false
