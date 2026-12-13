@@ -258,6 +258,30 @@ local function companion_creation_failure_probes()
     item_case({false,true},false,true,"declaration-fails")
     item_case({false,false},false,false,"both-fail")
 
+    local function cleanup_case(has_declaration,has_stock)
+        local function companion()
+            local entity={valid=true}
+            entity.destroy=function() entity.valid=false end
+            entity.get_inventory=function() return {} end
+            return entity
+        end
+        local declaration=has_declaration and companion() or nil
+        local stock=has_stock and companion() or nil
+        local depot={declaration_chest=declaration,stock_chest=stock,
+            output_inventory={},_declared_lines={},_declared_lines_from={},
+            _decl_sections={},_decl_sections_from={}}
+        depot_mixins.destroy_item_depot_chests(depot,{})
+        assert(not declaration or not declaration.valid,"Partial declaration companion was stranded")
+        assert(not stock or not stock.valid,"Partial stock companion was stranded")
+        assert(depot.declaration_chest==nil and depot.stock_chest==nil
+            and depot.output_inventory==nil and depot._declared_lines==nil
+            and depot._declared_lines_from==nil and depot._decl_sections==nil
+            and depot._decl_sections_from==nil,"Partial companion caches were not cleared")
+    end
+    cleanup_case(true,false)
+    cleanup_case(false,true)
+    cleanup_case(true,true)
+
     local missing,_,missing_calls=fake_entity("pycc-unmapped-request",{})
     local declaration,stock=depot_mixins.create_item_depot_chests(missing)
     assert(not declaration and not stock and missing_calls()==0,
