@@ -581,6 +581,7 @@ local function start_transit_case(case)
         context=case.context, world_result=case.world_result, trigger_count=case.trigger_count,
         world_unit=case.world_unit, surface_index=surface.index,
         reroute=case.reroute, redirects=redirects,
+        parked_hold=case.parked_hold,
         source_unit=source.unit_number, destination_unit=destination.unit_number,
         request_unit=request.unit_number, network_id=network,
         source_tier=case.tier or 0, source_tier_after=case.source_tier_after,
@@ -937,11 +938,63 @@ local function observe_transit(state)
                 state.home_seed = occupy_stock(stock, state.item, state.quality, state.home_leave, state.count)
                 state.first_seed = 0
             end
+            if state.parked_hold then
+                assert(cargo.transit and cargo.transit.item == state.item
+                    and cargo.transit.rate == state.multiplier
+                    and math.abs(cargo.transit.tick - state.pickup) <= 2,
+                    "Parked-hold case did not capture pickup-time transit metadata")
+                occupy_stock(stock, state.item, state.quality, 0, state.count)
+                state.park_stock_count = stock.get_item_count()
+                state.park_filler_count = stock.get_item_count{name="copper-plate"}
+                state.drone_index = cargo.index
+                assert(state.park_filler_count == state.park_stock_count
+                    and state.park_stock_count > 0,
+                    "Parked-hold fixture did not fill the request stock")
+                log("TD-TRANSIT parked hold stock filled: " .. state.label
+                    .. " items=" .. state.park_stock_count)
+            end
         end
     end
 
     if state.source_tier_after and state.pickup and not state.source_tier_change_done then
         replace_supply_tier_after_pickup(state,source,cargo)
+        return false
+    end
+
+    if state.parked_hold and not state.park_released then
+        assert(state.park_stock_count and stock.get_item_count() == state.park_stock_count
+            and stock.get_item_count{name="copper-plate"} == state.park_filler_count
+            and stock.get_item_count{name=state.item,quality=state.quality} == 0,
+            "Parked-hold destination stock changed before release: " .. state.label)
+        assert(left == 0 and cargo and cargo.index == state.drone_index
+            and cargo.name == state.item and cargo.count == state.count
+            and cargo.quality == state.quality and cargo.target == state.request_unit
+            and cargo.reserved_key,
+            "Drone payload or target changed during parked hold: " .. state.label
+                .. " cargo=" .. serpent.line(cargo))
+        assert(ledger(state.request_unit) == state.count,
+            "Parked hold lost its full inbound reservation: " .. state.label)
+        assert(cargo.transit and cargo.transit.item == state.item
+            and cargo.transit.rate == state.multiplier,
+            "Parked hold lost pickup-time preservation provenance: " .. state.label)
+        local initial_progress = 1 - (state.deadline - state.pickup) / state.lifetime
+        local expected_progress = initial_progress
+            + (cargo.transit.tick - state.pickup) / (state.lifetime * state.multiplier)
+        assert(math.abs(cargo.spoil_percent - expected_progress) * state.lifetime <= 2,
+            "Parked hold freshness does not match the last accounted transit tick: " .. state.label)
+        if cargo.transit.tick > state.pickup then
+            state.park_started = state.park_started or game.tick
+            if game.tick - state.park_started >= state.parked_hold then
+                assert(game.tick - state.park_started >= state.parked_hold,
+                    "Parked hold was released too early: " .. state.label)
+                stock.clear()
+                assert(stock.is_empty(), "Parked-hold stock could not be cleared")
+                state.park_released = true
+                state.park_release_tick = game.tick
+                log("TD-TRANSIT parked hold released: " .. state.label
+                    .. " parked_ticks=" .. (state.park_release_tick - state.park_started))
+            end
+        end
         return false
     end
 
@@ -1073,6 +1126,15 @@ local function observe_transit(state)
                     .. " arrival=" .. game.tick .. " elapsed=" .. elapsed
                     .. " original_deadline=" .. state.deadline .. " arrival_deadline=" .. stack.spoil_tick
                     .. " deadline_shift=" .. shift .. " spoil_percent=" .. stack.spoil_percent)
+                if state.parked_hold then
+                    assert(state.park_released and state.park_started
+                        and game.tick - state.park_started >= state.parked_hold,
+                        "Parked-hold delivery completed without the full hold: " .. state.label)
+                    log("TD-TRANSIT parked hold PASS: " .. state.label
+                        .. " parked_ticks=" .. (state.park_release_tick - state.park_started)
+                        .. " total_elapsed=" .. elapsed .. " rate=" .. state.multiplier
+                        .. " deadline_shift=" .. shift .. " expected=" .. expected_shift)
+                end
                 if state.py_transit_case then
                     local effective_rate = state.multiplier == 0 and "native"
                         or tostring(state.multiplier)
@@ -1103,7 +1165,10 @@ local function observe_transit(state)
         end
         return true
     end
-    if game.tick - state.started >= (state.save_snapshot and 30000 or 12000) then
+    local timeout = state.save_snapshot and 30000
+        or state.parked_hold and state.parked_hold + 12000
+        or 12000
+    if game.tick - state.started >= timeout then
         local info = td("get_depot_info", state.request_unit)
         error("Native transit case timed out: " .. state.label .. " supply=" .. left .. " stock=" .. total
             .. " pickup=" .. tostring(state.pickup) .. " depot=" .. serpent.line(info)
@@ -1327,6 +1392,8 @@ local function start_transit_tests()
     if cold then
         cases[#cases+1] = {label="partial-reroute", tier=2, multiplier=10,
             reroute="two-partial", quality="rare"}
+        cases[#cases+1] = {label="parked-hold", tier=1, multiplier=5,
+            item="pycc-test-spoilable", remaining=30000, parked_hold=18000}
         cases[#cases+1] = {label="reserved-expiry", tier=0, multiplier=1,
             reroute="refused", remaining=2600, result="iron-plate"}
         check_engine_expiry()
