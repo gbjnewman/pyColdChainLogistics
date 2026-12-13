@@ -276,11 +276,13 @@ local function blueprint_configuration_roundtrip(state,player,sources)
             assert(player.insert{name=cost.name,count=cost.count,quality=quality}==cost.count,
                 "Could not provide blueprint build cost: "..cost.name)
         end
+        local expected_position={x=origin.x+depot_entry.position.x,
+            y=origin.y+depot_entry.position.y}
         log("TD-PLAYER blueprint build attempt: "..source.family.." tier="..source.tier
-            .." origin="..serpent.line(origin).." depot="..serpent.line(depot_position)
+            .." origin="..serpent.line(origin).." depot="..serpent.line(expected_position)
             .." costs="..serpent.line(costs))
-        assert(player.teleport({depot_position.x,depot_position.y+5},destination))
-        state.operation={x=depot_position.x,y=depot_position.y,surface_index=destination.index}
+        assert(player.teleport({expected_position.x,expected_position.y+5},destination))
+        state.operation={x=expected_position.x,y=expected_position.y,surface_index=destination.index}
         state.events={}
         state.blueprint_building=true
         state.blueprint_tagged_builds=0
@@ -295,6 +297,7 @@ local function blueprint_configuration_roundtrip(state,player,sources)
         end
         assert(depot_ghost,"Blueprint build omitted the depot ghost")
         local depot_position=depot_ghost.position
+        state.operation={x=depot_position.x,y=depot_position.y,surface_index=destination.index}
         local road_tiles={}
         for x=math.floor(depot_position.x)-5,math.ceil(depot_position.x)+5 do
             for dy=-4,-2 do
