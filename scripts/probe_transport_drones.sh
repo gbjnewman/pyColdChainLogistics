@@ -104,8 +104,13 @@ for family in supply request; do
     grep -Fq "TD-LIFECYCLE orientation PASS: $family" "$dir/drone-preservation.log"
     grep -Fq "TD-LIFECYCLE inventory configuration PASS: $family" "$dir/drone-preservation.log"
     grep -Fq "TD-LIFECYCLE populated death PASS: $family" "$dir/drone-preservation.log"
+    grep -Fq "TD-LIFECYCLE script blueprint configuration parity PASS: $family" "$dir/drone-preservation.log"
 done
 grep -Fq "TD-LIFECYCLE fast replacement capability:" "$dir/drone-preservation.log"
+for case in circuit-supply-ordinary circuit-supply-mk2 circuit-request-ordinary circuit-request-mk2; do
+    grep -Fq "TD-CIRCUIT blocked PASS: $case" "$dir/drone-preservation.log"
+    grep -Fq "TD-CIRCUIT resumed delivery PASS: $case" "$dir/drone-preservation.log"
+done
 grep -Fq "TD-REROUTE PASS: refused-reroute" "$dir/drone-preservation.log"
 if grep -Fq "PYCC-TD transit wrappers installed:" "$dir/drone-preservation.log"; then
     echo "Native mode unexpectedly installed transit wrappers" >&2
@@ -142,8 +147,13 @@ for family in supply request; do
     grep -Fq "TD-LIFECYCLE orientation PASS: $family" "$dir/drone-cold-transit.log"
     grep -Fq "TD-LIFECYCLE inventory configuration PASS: $family" "$dir/drone-cold-transit.log"
     grep -Fq "TD-LIFECYCLE populated death PASS: $family" "$dir/drone-cold-transit.log"
+    grep -Fq "TD-LIFECYCLE script blueprint configuration parity PASS: $family" "$dir/drone-cold-transit.log"
 done
 grep -Fq "TD-LIFECYCLE fast replacement capability:" "$dir/drone-cold-transit.log"
+for case in circuit-supply-ordinary circuit-supply-mk2 circuit-request-ordinary circuit-request-mk2; do
+    grep -Fq "TD-CIRCUIT blocked PASS: $case" "$dir/drone-cold-transit.log"
+    grep -Fq "TD-CIRCUIT resumed delivery PASS: $case" "$dir/drone-cold-transit.log"
+done
 for case in refused-reroute partial-reroute reserved-expiry; do
     grep -Fq "TD-REROUTE PASS: $case" "$dir/drone-cold-transit.log"
 done

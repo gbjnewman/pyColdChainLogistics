@@ -542,6 +542,25 @@ local function start_transit_case(case)
             redirects[i] = alternate.unit_number
         end
     end
+    local gate
+    if case.circuit_gate then
+        local supply_gate = case.circuit_gate == "supply"
+        local owner = supply_gate and source or request
+        local condition_entity = supply_gate and owned(source).condition or declaration
+        local behavior = assert(condition_entity.get_or_create_control_behavior())
+        behavior.circuit_condition = {
+            first_signal={type="virtual",name="signal-A"},comparator=">",constant=0}
+        behavior.circuit_condition_enabled = true
+        gate = assert(surface.create_entity{name="constant-combinator",
+            position={owner.position.x,4},force="player"})
+        local red = defines.wire_connector_id.circuit_red
+        assert(owner.get_wire_connector(red,true).connect_to(gate.get_wire_connector(red,true)))
+        local combinator = assert(gate.get_or_create_control_behavior())
+        local section = combinator.get_section(1) or combinator.add_section()
+        section.set_slot(1,{value={type="virtual",name="signal-A",quality="normal",comparator="="},min=1})
+        combinator.enabled = false
+    end
+
     local fuel = assert(prototypes.recipe["fuel-depots"], "Missing native fuel recipe").products[1].name
     request.set_fluid(1, {name=fuel, amount=5000, temperature=15})
     assert(request.get_fluid(1), "Could not fill requester fuel box")
@@ -561,6 +580,7 @@ local function start_transit_case(case)
         lifetime=lifetime, count=count, distance=distance,
         save_snapshot=case.save_snapshot,
         destination_tier=case.destination_tier,
+        circuit_gate=case.circuit_gate,gate=gate,
     }
 end
 
@@ -738,6 +758,22 @@ local function observe_transit(state)
     local cargo = remote.call("pycc-seam-observe", "cargo_for_request", state.request_unit)
     verify_inflight_reload(state, cargo)
 
+    if state.circuit_gate and not state.gate_open then
+        assert(left == state.count and total == 0 and not cargo,
+            "Disabled circuit permitted cargo movement: " .. state.label)
+        if game.tick - state.started >= 300 then
+            assert(ledger(state.request_unit) == 0,
+                "Disabled circuit retained a reservation: " .. state.label)
+        end
+        state.deadline = supply[1].spoil_tick
+        if game.tick - state.started >= 900 then
+            state.gate.get_or_create_control_behavior().enabled = true
+            state.gate_open = true
+            log("TD-CIRCUIT blocked PASS: " .. state.label)
+        end
+        return false
+    end
+
     if state.arrival then
         assert(left == 0 and not cargo and ledger(state.request_unit) == 0,
             "Delivered cargo was re-reserved or picked up: " .. state.label)
@@ -905,6 +941,11 @@ local function observe_transit(state)
             end
         end
         log("TD-TRANSIT case PASS: " .. state.label)
+        if state.circuit_gate then
+            assert(state.gate_open and ledger(state.request_unit) == 0,
+                "Circuit-enabled delivery did not release reservation")
+            log("TD-CIRCUIT resumed delivery PASS: " .. state.label)
+        end
         if state.destination_tier ~= nil then
             state.arrival = game.tick
             state.arrival_deadline = stock[1].spoil_tick
@@ -1035,6 +1076,10 @@ local function start_transit_tests()
         {label="ordinary-to-mk3", tier=0, destination_tier=3, multiplier=cold and 1 or 0},
         {label="mk1-to-mk3", tier=1, destination_tier=3, multiplier=cold and 5 or 0},
         {label="mk3-to-ordinary", tier=3, destination_tier=0, multiplier=cold and 20 or 0},
+        {label="circuit-supply-ordinary", tier=0, multiplier=cold and 1 or 0, circuit_gate="supply"},
+        {label="circuit-supply-mk2", tier=2, multiplier=cold and 10 or 0, circuit_gate="supply"},
+        {label="circuit-request-ordinary", tier=0, multiplier=cold and 1 or 0, circuit_gate="request"},
+        {label="circuit-request-mk2", tier=0, destination_tier=2, multiplier=cold and 1 or 0, circuit_gate="request"},
     }
     if cold then
         cases[#cases+1] = {label="partial-reroute", tier=2, multiplier=10,
