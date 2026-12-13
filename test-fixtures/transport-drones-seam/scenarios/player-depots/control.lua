@@ -388,7 +388,8 @@ local function blueprint_configuration_roundtrip(state,player,sources)
 end
 
 local function mine(state,player,record)
-    state.operation,state.events={x=record.x,y=record.y},{}
+    state.operation,state.events={x=record.x,y=record.y,
+        surface_index=record.depot.surface.index},{}
     assert(player.teleport({record.x,5},record.depot.surface))
     local inv=assert(player.get_main_inventory())
     inv.clear()
