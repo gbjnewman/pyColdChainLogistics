@@ -147,8 +147,7 @@ end
 local function configuration(record, write)
     local host=record.family=="supply" and record.companions.condition or record.companions.declaration
     local behavior=host.get_or_create_control_behavior()
-    local result={condition_enabled=behavior.circuit_condition_enabled,
-        condition=behavior.circuit_condition}
+    local result={}
     if record.family=="supply" then
         local inv=record.cargo.get_inventory(defines.inventory.chest)
         if write then
@@ -172,6 +171,8 @@ local function configuration(record, write)
         local section=host.get_logistic_sections().get_section(1)
         for i=1,2 do result["request"..i]=section and section.get_slot(i) or false end
     end
+    result.condition_enabled=behavior.circuit_condition_enabled
+    result.condition=behavior.circuit_condition
     return result
 end
 
