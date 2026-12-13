@@ -16,6 +16,7 @@ drone_log=drone_log or setmetatable({}, {__index=function(_,level)
 end})
 local depot_mixins = require(upstream .. "script/depot_mixins")
 local depot_front = require(upstream .. "script/depot_front")
+local blueprint_tags = require(upstream .. "script/depot_lifecycle/blueprint_tags")
 
 local function companion_creation_failure_probes()
     local function fake_entity(name,outcomes)
@@ -144,6 +145,12 @@ if not remote.interfaces["pycc-seam-observe"] then
             return depot.items_on_the_way or {}
         end,
         companion_creation_failure_probes = companion_creation_failure_probes,
+        blueprint_setup = function(player_index, stack)
+            return blueprint_tags.on_player_setup_blueprint({
+                player_index = player_index,
+                stack = stack,
+            })
+        end,
         blueprint_tags = function(index)
             local depot = assert(libraries.supply_depot.get_depot(tostring(index)))
             return assert(depot:save_to_blueprint_tags())
