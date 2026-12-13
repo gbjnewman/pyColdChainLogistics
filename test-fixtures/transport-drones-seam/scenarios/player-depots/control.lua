@@ -236,8 +236,8 @@ local function blueprint_configuration_roundtrip(state,player,sources)
     local baseline_source=assert(destination.create_entity{
         name="steel-chest",position={24,20},force=player.force,
     },"Could not create vanilla blueprint baseline source")
-    local baseline_inventory=game.create_inventory(1)
-    local baseline=baseline_inventory[1]
+    local baseline=player.cursor_stack
+    assert(baseline and baseline.valid and baseline.clear())
     assert(baseline.set_stack{name="blueprint",count=1})
     local baseline_mapping=baseline.create_blueprint{
         surface=destination,force=player.force,area={{23,19},{25,21}},
@@ -262,13 +262,13 @@ local function blueprint_configuration_roundtrip(state,player,sources)
         if ghost.valid then ghost.destroy() end
     end
     baseline_source.destroy()
-    baseline_inventory.destroy()
+    baseline.clear()
     log("TD-PLAYER vanilla blueprint build PASS")
 
     for i,source in ipairs(sources) do
         assert(player.teleport({source.x,5},source.depot.surface))
-        local inventory=game.create_inventory(1)
-        local blueprint=inventory[1]
+        local blueprint=player.cursor_stack
+        assert(blueprint and blueprint.valid and blueprint.clear())
         assert(blueprint.set_stack{name="blueprint",count=1})
         local area={{source.x-5,source.y-3},{source.x+5,source.y+3}}
         local mapping=blueprint.create_blueprint{surface=source.depot.surface,
@@ -401,7 +401,7 @@ local function blueprint_configuration_roundtrip(state,player,sources)
         state.records[#state.records+1]=target
         log("TD-PLAYER blueprint engine restoration PASS: "..source.family
             .." tier="..source.tier.." tagged-build-events="..state.blueprint_tagged_builds)
-        inventory.destroy()
+        blueprint.clear()
     end
     state.operation=nil
     state.blueprint_building=false
