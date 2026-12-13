@@ -266,14 +266,21 @@ local function blueprint_configuration_roundtrip(state,player,sources)
         ..tostring(baseline_can_place).." tile="..destination.get_tile({40,20}).name
         .." force="..player.force.name.." surface="..destination.name)
     assert(baseline_can_place,"Vanilla blueprint target is not placeable")
-    local baseline_built=baseline.build_blueprint{
-        surface=destination,force=player.force,position={x=40,y=20},
-        build_mode=defines.build_mode.forced,by_player=player,skip_fog_of_war=true,
+    local baseline_position={x=40,y=20}
+    assert(player.can_build_from_cursor{
+        position=baseline_position,build_mode=defines.build_mode.forced,skip_fog_of_war=true,
+    },"Player cannot build the vanilla blueprint at the baseline position")
+    player.build_from_cursor{
+        position=baseline_position,build_mode=defines.build_mode.forced,skip_fog_of_war=true,
+    }
+    local baseline_ghosts=destination.find_entities_filtered{
+        type="entity-ghost",ghost_name="steel-chest",
+        area={{39,19},{41,21}},
     }
     log("TD-PLAYER vanilla blueprint baseline: entries="..baseline.get_blueprint_entity_count()
-        .." built="..#baseline_built)
-    assert(#baseline_built>0,"Vanilla chest blueprint build produced no ghosts")
-    for _,ghost in pairs(baseline_built) do
+        .." ghosts="..#baseline_ghosts)
+    assert(#baseline_ghosts==1,"Vanilla player blueprint placement did not create one chest ghost")
+    for _,ghost in pairs(baseline_ghosts) do
         if ghost.valid then ghost.destroy() end
     end
     baseline_source.destroy()
@@ -350,17 +357,26 @@ local function blueprint_configuration_roundtrip(state,player,sources)
         state.events={}
         state.blueprint_building=true
         state.blueprint_tagged_builds=0
-        local built=blueprint.build_blueprint{surface=destination,force=player.force,
-            position=origin,build_mode=defines.build_mode.forced,
-            by_player=player,skip_fog_of_war=true}
-        log("TD-PLAYER blueprint build result: built="..#built
+        local build_position={x=origin.x,y=origin.y}
+        local can_build=player.can_build_from_cursor{
+            position=build_position,build_mode=defines.build_mode.forced,skip_fog_of_war=true,
+        }
+        log("TD-PLAYER blueprint build attempt: "..source.family.." tier="..source.tier
+            .." can-build="..tostring(can_build).." events="..serpent.line(state.events))
+        assert(can_build,"Player cannot place the depot blueprint: "..source.family.." tier="..source.tier)
+        player.build_from_cursor{
+            position=build_position,build_mode=defines.build_mode.forced,skip_fog_of_war=true,
+        }
+        local built=destination.find_entities_filtered{
+            type="entity-ghost",
+            area={{origin.x-2,origin.y-2},{origin.x+20,origin.y+10}},
+        }
+        log("TD-PLAYER blueprint build result: ghosts="..#built
             .." events="..serpent.line(state.events)
             .." tagged-builds="..tostring(state.blueprint_tagged_builds))
-        assert(built and #built>0,"Engine blueprint build produced no ghosts")
         local depot_ghost
         for _,ghost in pairs(built) do
-            if ghost.valid and ghost.type=="entity-ghost"
-                and ghost.ghost_name==source.depot.name then depot_ghost=ghost end
+            if ghost.valid and ghost.ghost_name==source.depot.name then depot_ghost=ghost end
         end
         assert(depot_ghost,"Blueprint build omitted the depot ghost")
         local depot_position=depot_ghost.position
