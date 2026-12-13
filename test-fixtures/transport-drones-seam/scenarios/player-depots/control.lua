@@ -287,6 +287,21 @@ local function blueprint_configuration_roundtrip(state,player,sources)
             end
         end
         destination.set_tiles(road_tiles,false,false,false,true)
+        -- Generated chunks contain trees/resources even after their tiles are
+        -- replaced. Keep the synthetic blueprint destination deterministic
+        -- and free of unrelated map entities before testing ghost revival.
+        local removed_obstacles=0
+        for _,entity in pairs(destination.find_entities_filtered{
+            area={{target_position.x-6,target_position.y-6},
+                {target_position.x+6,target_position.y+6}},
+        }) do
+            if entity.valid then
+                entity.destroy()
+                removed_obstacles=removed_obstacles+1
+            end
+        end
+        log("TD-PLAYER blueprint destination cleared: "..source.family
+            .." tier="..source.tier.." removed-entities="..removed_obstacles)
         local direction=tagged_entry.direction or defines.direction.north
         local mirror=tagged_entry.mirror or false
         local quality=tagged_entry.quality
