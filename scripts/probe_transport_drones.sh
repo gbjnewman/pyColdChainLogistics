@@ -55,6 +55,24 @@ with zipfile.ZipFile(archive) as z:
                                              "save_to_blueprint_tags", "pair_for(", "can_place_entity")):
                 for i in range(max(0, number-6), min(len(lines), number+18)):
                     print(f"TD-CONSTRUCTOR-SOURCE {path[len(prefix):]}:{i+1}: {lines[i]}")
+    # Capture the exact upstream event registrations that consume blueprint
+    # tags and revived depot ghosts. This is diagnostic only; the archive is
+    # never modified.
+    event_names = ("on_built_entity", "on_robot_built_entity",
+                   "script_raised_revive", "script_raised_built",
+                   "on_player_setup_blueprint", "on_blueprint_settings_pasted")
+    event_paths = [prefix + "control.lua"] + [
+        path for path in sorted(z.namelist())
+        if path.startswith(prefix + "script/") and path.endswith(".lua")
+    ]
+    for path in event_paths:
+        if path not in z.namelist():
+            continue
+        lines = z.read(path).decode("utf-8-sig", errors="replace").splitlines()
+        for number, line in enumerate(lines):
+            if any(event in line for event in event_names):
+                for i in range(max(0, number-5), min(len(lines), number+12)):
+                    print(f"TD-LIFECYCLE-EVENT-SOURCE {path[len(prefix):]}:{i+1}: {lines[i]}")
     # Record only the relevant source locations; the archive is never altered.
     import re
     for path in sorted(z.namelist()):
