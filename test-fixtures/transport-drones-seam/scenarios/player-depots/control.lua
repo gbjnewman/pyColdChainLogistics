@@ -145,26 +145,30 @@ end
 -- Use the native player-associated paste event, without raising it ourselves.
 -- The blueprint serializer is the upstream method, not a fixture encoding.
 local function configuration(record, write)
-    local inv=record.cargo.get_inventory(defines.inventory.chest)
     local host=record.family=="supply" and record.companions.condition or record.companions.declaration
     local behavior=host.get_or_create_control_behavior()
-    if write then
-        inv.set_bar(3)
-        assert(inv.set_filter(1,{name=item,quality="rare",comparator="="}))
-        assert(inv.set_filter(2,{name="iron-plate",quality="normal",comparator="="}))
-        behavior.circuit_condition={first_signal={type="virtual",name="signal-A"},comparator=">",constant=12}
-        behavior.circuit_condition_enabled=true
-        if record.family=="request" then
+    local result={condition_enabled=behavior.circuit_condition_enabled,
+        condition=behavior.circuit_condition}
+    if record.family=="supply" then
+        local inv=record.cargo.get_inventory(defines.inventory.chest)
+        if write then
+            inv.set_bar(3)
+            assert(inv.set_filter(1,{name=item,quality="rare",comparator="="}))
+            assert(inv.set_filter(2,{name="iron-plate",quality="normal",comparator="="}))
+            behavior.circuit_condition={first_signal={type="virtual",name="signal-A"},comparator=">",constant=12}
+            behavior.circuit_condition_enabled=true
+        end
+        result.bar=inv.get_bar()
+        for i=1,2 do result["filter"..i]=inv.get_filter(i) or false end
+    else
+        if write then
+            behavior.circuit_condition={first_signal={type="virtual",name="signal-A"},comparator=">",constant=12}
+            behavior.circuit_condition_enabled=true
             local sections=host.get_logistic_sections()
             local section=sections.get_section(1) or sections.add_section()
             section.set_slot(1,{value={type="item",name=item,quality="rare",comparator="="},min=11,max=11})
             section.set_slot(2,{value={type="item",name="iron-plate",quality="normal",comparator="="},min=23,max=23})
         end
-    end
-    local result={bar=inv.get_bar(),condition_enabled=behavior.circuit_condition_enabled,
-        condition=behavior.circuit_condition}
-    for i=1,2 do result["filter"..i]=inv.get_filter(i) or false end
-    if record.family=="request" then
         local section=host.get_logistic_sections().get_section(1)
         for i=1,2 do result["request"..i]=section and section.get_slot(i) or false end
     end
