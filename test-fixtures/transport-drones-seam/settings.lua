@@ -36,6 +36,13 @@ data:extend({
     },
     {
         type = "bool-setting",
+        name = "pycc-seam-player-scenario",
+        setting_type = "startup",
+        default_value = false,
+        hidden = true,
+    },
+    {
+        type = "bool-setting",
         name = "pycc-seam-depot-save-test",
         setting_type = "startup",
         default_value = false,
