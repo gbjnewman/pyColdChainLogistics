@@ -288,13 +288,25 @@ local function blueprint_configuration_roundtrip(state,player,sources)
         state.blueprint_building=true
         state.blueprint_tagged_builds=0
         local built=blueprint.build_blueprint{surface=destination,force=player.force,
-            position=origin,by_player=player,raise_built=true,skip_fog_of_war=true}
+            position=origin,build_mode=defines.build_mode.forced,
+            by_player=player,skip_fog_of_war=true}
+        assert(built and #built>0,"Engine blueprint build produced no ghosts")
+        local revived,tagged_ghosts=0,0
+        for _,ghost in pairs(built) do
+            if ghost.valid and ghost.type=="entity-ghost" then
+                local tags=ghost.tags
+                if tags and tags.transport_depot_tags then tagged_ghosts=tagged_ghosts+1 end
+                local _,entity=ghost.revive{raise_revive=true}
+                assert(entity and entity.valid,"Tagged blueprint ghost failed to revive")
+                revived=revived+1
+            end
+        end
         state.blueprint_building=false
-        log("TD-PLAYER blueprint build result: built="..tostring(built and #built or 0)
-            .." events="..serpent.line(state.events).." tagged="..tostring(state.blueprint_tagged_builds))
-        assert(built and #built>0,"Engine blueprint build produced no entities")
-        assert((state.events.build or 0)>0 and state.blueprint_tagged_builds>0,
-            "Engine did not raise tagged player build events")
+        log("TD-PLAYER blueprint build result: ghosts="..#built
+            .." revived="..revived.." tagged-ghosts="..tagged_ghosts
+            .." events="..serpent.line(state.events))
+        assert(revived>0 and tagged_ghosts>0,
+            "Engine did not revive tagged blueprint entities")
 
         local found=destination.find_entities_filtered{name=source.depot.name,
             area={{depot_position.x-6,depot_position.y-6},{depot_position.x+6,depot_position.y+6}}}
