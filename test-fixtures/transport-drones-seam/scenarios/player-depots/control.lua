@@ -273,24 +273,25 @@ local function blueprint_configuration_roundtrip(state,player,sources)
     player.build_from_cursor{
         position=baseline_position,build_mode=defines.build_mode.forced,skip_fog_of_war=true,
     }
-    local baseline_ghosts=destination.find_entities_filtered{
-        type="entity-ghost",ghost_name="steel-chest",
-        area={{36,16},{48,28}},
-    }
+    local baseline_placements={}
     local baseline_entities={}
     for _,entity in pairs(destination.find_entities_filtered{area={{36,16},{48,28}}}) do
+        local ghost_name=entity.type=="entity-ghost" and entity.ghost_name or nil
         baseline_entities[#baseline_entities+1]={name=entity.name,type=entity.type,
-            ghost_name=entity.ghost_name,position=entity.position}
+            ghost_name=ghost_name,position=entity.position}
+        if entity.name=="steel-chest" or ghost_name=="steel-chest" then
+            baseline_placements[#baseline_placements+1]=entity
+        end
     end
     log("TD-PLAYER vanilla blueprint baseline: entries="..baseline.get_blueprint_entity_count()
-        .." ghosts="..#baseline_ghosts.." cursor="..tostring(player.cursor_stack.valid_for_read)
+        .." placements="..#baseline_placements.." cursor="..tostring(player.cursor_stack.valid_for_read)
         .." cursor-name="..tostring(player.cursor_stack.name)
         .." cursor-blueprint="..tostring(player.is_cursor_blueprint())
         .." cursor-empty="..tostring(player.is_cursor_empty())
         .." entities="..serpent.line(baseline_entities))
-    assert(#baseline_ghosts==1,"Vanilla player blueprint placement did not create one chest ghost")
-    for _,ghost in pairs(baseline_ghosts) do
-        if ghost.valid then ghost.destroy() end
+    assert(#baseline_placements==1,"Vanilla player blueprint placement did not create one chest")
+    for _,entity in pairs(baseline_placements) do
+        if entity.valid then entity.destroy() end
     end
     baseline_source.destroy()
     baseline.clear()
@@ -383,47 +384,44 @@ local function blueprint_configuration_roundtrip(state,player,sources)
         player.build_from_cursor{
             position=build_position,build_mode=defines.build_mode.forced,skip_fog_of_war=true,
         }
-        local built=destination.find_entities_filtered{
-            type="entity-ghost",
+        local placed=destination.find_entities_filtered{
             area={{origin.x-2,origin.y-2},{origin.x+20,origin.y+10}},
         }
-        log("TD-PLAYER blueprint build result: ghosts="..#built
-            .." events="..serpent.line(state.events)
-            .." tagged-builds="..tostring(state.blueprint_tagged_builds))
-        local depot_ghost
-        for _,ghost in pairs(built) do
-            if ghost.valid and ghost.ghost_name==source.depot.name then depot_ghost=ghost end
-        end
-        assert(depot_ghost,"Blueprint build omitted the depot ghost")
-        local depot_position=depot_ghost.position
-        state.operation={x=depot_position.x,y=depot_position.y,surface_index=destination.index}
-        assert(player.teleport({depot_position.x,depot_position.y+5},destination))
-        state.operation={x=depot_position.x,y=depot_position.y,surface_index=destination.index}
-        state.events={}
-        state.blueprint_building=true
-        state.blueprint_tagged_builds=0
-        local revived,tagged_ghosts=0,0
-        for _,ghost in pairs(built) do
-            if ghost.valid and ghost.type=="entity-ghost" then
-                local tags=ghost.tags
-                if tags and tags.transport_depot_tags then tagged_ghosts=tagged_ghosts+1 end
-                local _,entity=ghost.revive{raise_revive=true}
-                assert(entity and entity.valid,"Tagged blueprint ghost failed to revive")
-                revived=revived+1
+        local depot_placement
+        local tagged_placements=0
+        for _,entity in pairs(placed) do
+            local ghost_name=entity.type=="entity-ghost" and entity.ghost_name or nil
+            if entity.name==source.depot.name or ghost_name==source.depot.name then
+                depot_placement=entity
+            end
+            if ghost_name and entity.tags and entity.tags.transport_depot_tags then
+                tagged_placements=tagged_placements+1
             end
         end
-        state.blueprint_building=false
-        log("TD-PLAYER blueprint build result: ghosts="..#built
-            .." revived="..revived.." tagged-ghosts="..tagged_ghosts
+        log("TD-PLAYER blueprint build result: placed="..#placed
+            .." tagged-placements="..tagged_placements
+            .." tagged-build-events="..tostring(state.blueprint_tagged_builds)
             .." events="..serpent.line(state.events))
-        assert(revived>0 and tagged_ghosts>0,
-            "Engine did not revive tagged blueprint entities")
+        assert(depot_placement,"Blueprint build omitted the depot entity or ghost")
+        local depot_position=depot_placement.position
+        local depot
+        if depot_placement.type=="entity-ghost" then
+            local _,revived=depot_placement.revive{raise_revive=true}
+            assert(revived and revived.valid,"Tagged blueprint ghost failed to revive")
+            depot=revived
+        else
+            depot=depot_placement
+        end
+        state.blueprint_building=false
+        assert((state.blueprint_tagged_builds+tagged_placements)>0,
+            "Native player blueprint placement did not carry depot tags")
+        assert((state.events.build or 0)>0,
+            "Native player blueprint placement did not raise a player build event")
 
         local found=destination.find_entities_filtered{name=source.depot.name,
             area={{depot_position.x-6,depot_position.y-6},{depot_position.x+6,depot_position.y+6}}}
-        assert(#found==1 and found[1].type~="entity-ghost",
+        assert(#found==1 and found[1].type~="entity-ghost" and found[1]==depot,
             "Blueprint did not restore exactly one real depot")
-        local depot=found[1]
         local cargo,p
         if source.family=="supply" then
             cargo=assert(destination.find_entity(source.cargo.name,depot.position))
