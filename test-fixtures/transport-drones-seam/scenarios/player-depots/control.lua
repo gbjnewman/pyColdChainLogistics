@@ -1,6 +1,17 @@
 -- Real LuaPlayer path, run by Factorio --test-scenario, not raised events.
 local transport = require("__pyColdChainLogistics__/shared/transport-drones")
 local item = "pycc-test-spoilable"
+local upstream = "__Transport_Drones_Continued_Fixed__/"
+-- Each mod has its own Lua environment. Supply the pinned upstream globals
+-- that its internal modules normally receive from its own control entrypoint.
+shared = require(upstream .. "shared")
+local function test_log(level,format_string,...)
+    local ok,message=pcall(string.format,format_string,...)
+    log("TD-PLAYER upstream "..level..": "..(ok and message or tostring(format_string)))
+end
+drone_log=setmetatable({}, {__index=function(_,level)
+    return function(format_string,...) test_log(level,format_string,...) end
+end})
 
 local function td(method,...)
     return remote.call("transport_drones",method,...)
@@ -221,7 +232,6 @@ end
 -- Exercise the pinned upstream callback with a real LuaPlayer and a real
 -- blueprint stack. The callback envelope is invoked directly because the
 -- headless scenario cannot generate the GUI's mouse-drag selection input.
-local upstream = "__Transport_Drones_Continued_Fixed__/"
 local blueprint_tags = require(upstream .. "script/depot_lifecycle/blueprint_tags")
 local depot_mixins = require(upstream .. "script/depot_mixins")
 local depot_front = require(upstream .. "script/depot_front")
