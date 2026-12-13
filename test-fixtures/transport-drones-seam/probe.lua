@@ -16,7 +16,6 @@ drone_log=drone_log or setmetatable({}, {__index=function(_,level)
 end})
 local depot_mixins = require(upstream .. "script/depot_mixins")
 local depot_front = require(upstream .. "script/depot_front")
-local blueprint_tags = require(upstream .. "script/depot_lifecycle/blueprint_tags")
 
 local function companion_creation_failure_probes()
     local function fake_entity(name,outcomes)
@@ -146,6 +145,9 @@ if not remote.interfaces["pycc-seam-observe"] then
         end,
         companion_creation_failure_probes = companion_creation_failure_probes,
         blueprint_setup = function(player_index, stack)
+            -- Lazy-load only after family_registry has finished loading this
+            -- adapter; eager require would create a family_registry cycle.
+            local blueprint_tags = require(upstream .. "script/depot_lifecycle/blueprint_tags")
             return blueprint_tags.on_player_setup_blueprint({
                 player_index = player_index,
                 stack = stack,
