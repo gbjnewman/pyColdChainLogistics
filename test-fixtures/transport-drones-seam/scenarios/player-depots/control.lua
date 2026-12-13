@@ -275,10 +275,19 @@ local function blueprint_configuration_roundtrip(state,player,sources)
     }
     local baseline_ghosts=destination.find_entities_filtered{
         type="entity-ghost",ghost_name="steel-chest",
-        area={{39,19},{43,23}},
+        area={{36,16},{48,28}},
     }
+    local baseline_entities={}
+    for _,entity in pairs(destination.find_entities_filtered{area={{36,16},{48,28}}}) do
+        baseline_entities[#baseline_entities+1]={name=entity.name,type=entity.type,
+            ghost_name=entity.ghost_name,position=entity.position}
+    end
     log("TD-PLAYER vanilla blueprint baseline: entries="..baseline.get_blueprint_entity_count()
-        .." ghosts="..#baseline_ghosts)
+        .." ghosts="..#baseline_ghosts.." cursor="..tostring(player.cursor_stack.valid_for_read)
+        .." cursor-name="..tostring(player.cursor_stack.name)
+        .." cursor-blueprint="..tostring(player.is_cursor_blueprint())
+        .." cursor-empty="..tostring(player.is_cursor_empty())
+        .." entities="..serpent.line(baseline_entities))
     assert(#baseline_ghosts==1,"Vanilla player blueprint placement did not create one chest ghost")
     for _,ghost in pairs(baseline_ghosts) do
         if ghost.valid then ghost.destroy() end
