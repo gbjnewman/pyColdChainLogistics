@@ -767,10 +767,13 @@ local function replace_supply_tier_after_pickup(state, source, cargo)
         "Drone was not carrying the expected payload at source tier change: " .. state.label)
 
     local surface = source.surface
-    local position = {x=source.position.x,y=source.position.y}
     local companions = owned(source)
     local machine = assert(companions.assembler and companions.assembler.valid
         and companions.assembler, "Supply assembler missing before tier change")
+    local old_variant = transport_drones.supply[old_tier]
+    assert(machine.name == old_variant.machine and source.name == old_variant.chests[0],
+        "Observed source depot does not match its recorded tier: " .. state.label)
+    local position = {x=machine.position.x,y=machine.position.y}
     assert(companions.entity == source and companions.condition and companions.condition.valid,
         "Supply companion ownership invalid before tier change")
     assert(source.get_inventory(defines.inventory.chest).is_empty(),
@@ -793,7 +796,7 @@ local function replace_supply_tier_after_pickup(state, source, cargo)
         position=position,direction=defines.direction.north,force="player",expires=false,
     }, "Could not create replacement source ghost: " .. state.label)
     local _, replacement = ghost.revive{raise_revive=true}
-    assert(replacement and replacement.valid,
+    assert(replacement and replacement.valid and replacement.name == replacement_variant.machine,
         "Could not revive replacement source tier: " .. state.label)
     local replacement_chest = one(surface,position,replacement_variant.chests[0])
     local replacement_parts = owned(replacement_chest)
