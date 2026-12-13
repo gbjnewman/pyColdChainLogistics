@@ -275,7 +275,7 @@ local function blueprint_configuration_roundtrip(state,player,sources)
     }
     local baseline_ghosts=destination.find_entities_filtered{
         type="entity-ghost",ghost_name="steel-chest",
-        area={{39,19},{41,21}},
+        area={{39,19},{43,23}},
     }
     log("TD-PLAYER vanilla blueprint baseline: entries="..baseline.get_blueprint_entity_count()
         .." ghosts="..#baseline_ghosts)
