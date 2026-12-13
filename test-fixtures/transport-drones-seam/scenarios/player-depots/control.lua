@@ -296,11 +296,38 @@ local function blueprint_configuration_roundtrip(state,player,sources)
             direction=direction,force=player.force,
             build_check_type=defines.build_check_type.ghost_revive,
         }
+        local can_manual=destination.can_place_entity{
+            name=tagged_entry.name,position=target_position,
+            direction=direction,force=player.force,
+            build_check_type=defines.build_check_type.manual,
+        }
+        local can_script=destination.can_place_entity{
+            name=tagged_entry.name,position=target_position,
+            direction=direction,force=player.force,
+            build_check_type=defines.build_check_type.script,
+        }
+        local original_can_place=source.depot.surface.can_place_entity{
+            name=source.depot.name,position=source.depot.position,
+            direction=source.depot.direction,force=source.depot.force,
+        }
+        local nearby={}
+        for _,entity in pairs(destination.find_entities_filtered{
+            area={{target_position.x-3,target_position.y-3},{target_position.x+3,target_position.y+3}},
+        }) do
+            nearby[#nearby+1]={name=entity.name,type=entity.type,position=entity.position}
+        end
+        local tile_names={}
+        for y=math.floor(target_position.y)-4,math.floor(target_position.y)+2 do
+            tile_names[#tile_names+1]=destination.get_tile({math.floor(target_position.x),y}).name
+        end
         log("TD-PLAYER blueprint entity placement: "..source.family.." tier="..source.tier
             .." metadata="..serpent.line(tagged_entry)
             .." source-direction="..tostring(source.depot.direction)
             .." source-mirror="..tostring(source.depot.mirroring)
-            .." can-place="..tostring(can_place))
+            .." can-place="..tostring(can_place)
+            .." manual="..tostring(can_manual).." script="..tostring(can_script)
+            .." original="..tostring(original_can_place)
+            .." tiles="..serpent.line(tile_names).." nearby="..serpent.line(nearby))
         local ghost=assert(destination.create_entity{
             name="entity-ghost",inner_name=tagged_entry.name,
             position=target_position,direction=direction,mirror=mirror,
