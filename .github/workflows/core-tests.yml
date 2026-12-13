@@ -321,7 +321,30 @@ jobs:
             for marker in "refrigerated depot construction, all active qualities and burst registration PASS" "refrigerated cargo preservation across all active qualities and all tiers PASS" "real Py spoilable cargo preserved in supply and request inventories PASS" "refrigerated depot removal PASS"; do
               grep -Fq "TD-SEAM $marker" "$dir/decay-test.log"
             done
+            grep -Fq "TD-TRANSIT Py cargo matrix PASS: mode=native biological=3 nuclear=21 natural=4" "$dir/decay-test.log"
           fi
+      - name: Test Py cargo during cold-chain drone transit
+        if: ${{ matrix.transport_drones == true }}
+        env:
+          PY_CONFIG: ${{ matrix.config }}
+        run: |
+          set -euo pipefail
+          dir="$PWD/factorio-test-$PY_CONFIG-data-dir"
+          fixture="$dir/py-transit-cold-chain-fixture"
+          mkdir -p "$fixture"
+          cp -a "$PWD/test-fixtures/transport-drones-seam/." "$fixture/"
+          cat > "$fixture/settings-final-fixes.lua" <<'LUA'
+          local mode = assert(data.raw["string-setting"]["pycc-transport-drones-transit-spoilage"])
+          assert(mode.default_value == "native", "Unexpected production transit default")
+          mode.default_value = "cold-chain"
+          LUA
+          ln -sfn "$fixture" "$dir/mods/py-cold-chain-drone-seam-test"
+          rm -f "$dir/mods/mod-settings.dat" "$dir/py-transit-cold-chain.zip"
+          factorio --create "$dir/py-transit-cold-chain.zip" --map-gen-seed 12345 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/py-transit-cold-chain-create.log"
+          factorio --benchmark "$dir/py-transit-cold-chain.zip" --benchmark-ticks 16000 --benchmark-runs 1 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/py-transit-cold-chain.log"
+          grep -Fq "PYCC-TD transit wrappers installed: cold-chain" "$dir/py-transit-cold-chain.log"
+          grep -Fq "TD-TRANSIT Py cargo matrix PASS: mode=cold-chain biological=3 nuclear=21 natural=4" "$dir/py-transit-cold-chain.log"
+          ln -sfn "$PWD/test-fixtures/transport-drones-seam" "$dir/mods/py-cold-chain-drone-seam-test"
       - name: Test save migrations
         if: ${{ matrix.transport_drones != true }}
         env:
