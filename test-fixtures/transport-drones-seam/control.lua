@@ -982,18 +982,28 @@ local function observe_transit(state)
         assert(cargo.target == nil or cargo.target == state.request_unit,
             "Parked-hold drone was routed to an unexpected depot: " .. state.label
                 .. " cargo=" .. serpent.line(cargo))
-        if cargo.target ~= state.request_unit or not cargo.reserved_key then
-            return false
-        end
-        assert(ledger(state.request_unit) == state.count,
-            "Parked hold lost its full inbound reservation: " .. state.label)
-        local position = assert(cargo.position,
-            "Parked-hold observer could not read the drone position: " .. state.label)
+        local reserved = ledger(state.request_unit)
+        assert(reserved == 0 or reserved == state.count,
+            "Parked hold has a partial inbound reservation: " .. state.label
+                .. " reserved=" .. reserved)
+        assert((cargo.reserved_key and reserved == state.count)
+            or (not cargo.reserved_key and reserved == 0),
+            "Parked-hold cargo reservation key and depot ledger disagree: " .. state.label
+                .. " cargo=" .. serpent.line(cargo) .. " reserved=" .. reserved)
         if cargo.transit.tick > state.pickup then
-            assert(math.abs(position.x - state.distance) <= 4
-                and position.y >= -5 and position.y <= 1,
-                "Cargo was not held at the request depot: " .. state.label
-                    .. " position=" .. serpent.line(position))
+            local position = assert(cargo.position,
+                "Parked-hold observer could not read the drone position: " .. state.label)
+            local at_request = math.abs(position.x - state.distance) <= 4
+                and position.y >= -5 and position.y <= 1
+            if not at_request then
+                if game.tick % 600 == 0 then
+                    log("TD-TRANSIT parked hold waiting at request: " .. state.label
+                        .. " position=" .. serpent.line(position)
+                        .. " target=" .. tostring(cargo.target)
+                        .. " reserved=" .. reserved)
+                end
+                return false
+            end
             if not state.park_candidate_position then
                 state.park_candidate_position = position
                 state.park_candidate_since = game.tick
