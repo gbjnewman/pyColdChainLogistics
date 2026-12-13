@@ -311,7 +311,13 @@ local function blueprint_configuration_roundtrip(state,player,sources)
         -- Invoke the pinned upstream callback with the actual player index and
         -- LuaItemStack. The callback performs depot resolution and writes tags.
         remote.call("pycc-seam-observe","blueprint_setup",player.index,blueprint)
+        -- The upstream callback can strip hidden companion entities and
+        -- rewrite the blueprint entity array. Read back the engine's new
+        -- array rather than retaining stale entity numbers from capture.
+        entries=assert(blueprint.get_blueprint_entities())
+        depot_entry=nil
         for _,entry in pairs(entries) do
+            if entry.name==source.depot.name then depot_entry=entry end
             local tags=blueprint.get_blueprint_entity_tag(entry.entity_number,"transport_depot_tags")
             if tags then
                 assert(serpent.line(tags,{sortkeys=true})==serpent.line(expected_tags,{sortkeys=true}),
@@ -319,7 +325,8 @@ local function blueprint_configuration_roundtrip(state,player,sources)
                 tagged=tagged+1
             end
         end
-        assert(tagged>0,"Upstream blueprint callback did not tag the selected depot")
+        assert(depot_entry and tagged>0,
+            "Upstream blueprint callback did not retain and tag the selected depot")
         log("TD-PLAYER blueprint tag payload PASS: "..source.family
             .." tier="..source.tier.." tagged-entities="..tagged)
 
