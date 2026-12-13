@@ -132,6 +132,8 @@ if not remote.interfaces["pycc-seam-observe"] then
                         spoil_percent = drone.held_spoil_percent or 0,
                         target = drone.target_depot and drone.target_depot.entity.valid
                             and drone.target_depot.entity.unit_number or nil,
+                        position = drone.entity and drone.entity.valid
+                            and {x=drone.entity.position.x,y=drone.entity.position.y} or nil,
                         reserved_key = drone.items_reserved_key,
                         transit = drone.pycc_transit,
                         index = drone.index,
