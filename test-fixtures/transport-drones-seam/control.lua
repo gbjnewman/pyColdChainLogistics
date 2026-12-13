@@ -415,6 +415,12 @@ script.on_init(function()
     end
     log("TD-SEAM init PASS: " .. (supported and "supported" or "inactive"))
     if not supported then return end
+    -- The player scenario owns its generated world and registrations.
+    -- The ordinary benchmark fixture remains unchanged in its own profile.
+    if settings.startup["pycc-seam-player-scenario"].value then
+        log("TD-SEAM isolated player scenario profile")
+        return
+    end
     local surface = game.create_surface("pycc-seam-world")
     surface.request_to_generate_chunks({0,0}, 2)
     surface.force_generate_chunk_requests()
