@@ -288,7 +288,7 @@ local function blueprint_configuration_roundtrip(state,player,sources)
         state.blueprint_tagged_builds=0
         local built=blueprint.build_blueprint{surface=destination,force=player.force,
             position=origin,build_mode=defines.build_mode.forced,
-            by_player=player,skip_fog_of_war=true}
+            raise_built=true,skip_fog_of_war=true}
         assert(built and #built>0,"Engine blueprint build produced no ghosts")
         local depot_ghost
         for _,ghost in pairs(built) do
