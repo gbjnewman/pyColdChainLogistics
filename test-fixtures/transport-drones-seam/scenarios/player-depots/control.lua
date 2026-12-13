@@ -225,7 +225,8 @@ local function blueprint_configuration_roundtrip(state,player,sources)
     destination.force_generate_chunk_requests()
     local tiles={}
     for x=48,144 do for y=-8,8 do
-        tiles[#tiles+1]={name="transport-drone-road",position={x,y}}
+        local name=(y>=-4 and y<=-2) and "transport-drone-road" or "grass-1"
+        tiles[#tiles+1]={name=name,position={x,y}}
     end end
     destination.set_tiles(tiles,false,false,false,true)
     player.force.chart(destination,{{48,-8},{144,8}})
@@ -278,6 +279,9 @@ local function blueprint_configuration_roundtrip(state,player,sources)
             assert(player.insert{name=cost.name,count=cost.count,quality=quality}==cost.count,
                 "Could not provide blueprint build cost: "..cost.name)
         end
+        log("TD-PLAYER blueprint build attempt: "..source.family.." tier="..source.tier
+            .." origin="..serpent.line(origin).." depot="..serpent.line(depot_position)
+            .." costs="..serpent.line(costs))
         assert(player.teleport({depot_position.x,depot_position.y+5},destination))
         state.operation={x=depot_position.x,y=depot_position.y,surface_index=destination.index}
         state.events={}
@@ -286,6 +290,8 @@ local function blueprint_configuration_roundtrip(state,player,sources)
         local built=blueprint.build_blueprint{surface=destination,force=player.force,
             position=origin,by_player=player,raise_built=true,skip_fog_of_war=true}
         state.blueprint_building=false
+        log("TD-PLAYER blueprint build result: built="..tostring(built and #built or 0)
+            .." events="..serpent.line(state.events).." tagged="..tostring(state.blueprint_tagged_builds))
         assert(built and #built>0,"Engine blueprint build produced no entities")
         assert((state.events.build or 0)>0 and state.blueprint_tagged_builds>0,
             "Engine did not raise tagged player build events")
