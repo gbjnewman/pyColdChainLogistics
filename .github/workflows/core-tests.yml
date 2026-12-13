@@ -322,7 +322,7 @@ jobs:
               grep -Fq "TD-SEAM $marker" "$dir/decay-test.log"
             done
             grep -Fq "TD-TRANSIT Py cargo matrix PASS: mode=native biological=3 nuclear=21 natural=4" "$dir/decay-test.log"
-            test "$(grep -cF "TD-TRANSIT Py cargo transformation PASS:" "$dir/decay-test.log")" -eq 25
+            test "$(grep -cF "TD-TRANSIT Py cargo case PASS:" "$dir/decay-test.log")" -eq 28
           fi
       - name: Test Py cargo during cold-chain drone transit
         if: ${{ matrix.transport_drones == true }}
@@ -346,6 +346,7 @@ jobs:
           grep -Fq "PYCC-TD transit wrappers installed: cold-chain" "$dir/py-transit-cold-chain.log"
           grep -Fq "TD-TRANSIT Py cargo matrix PASS: mode=cold-chain biological=3 nuclear=21 natural=4" "$dir/py-transit-cold-chain.log"
           test "$(grep -cF "TD-TRANSIT Py cargo transformation PASS:" "$dir/py-transit-cold-chain.log")" -eq 25
+          test "$(grep -cF "TD-TRANSIT Py cargo case PASS:" "$dir/py-transit-cold-chain.log")" -eq 3
           ln -sfn "$PWD/test-fixtures/transport-drones-seam" "$dir/mods/py-cold-chain-drone-seam-test"
       - name: Test save migrations
         if: ${{ matrix.transport_drones != true }}
