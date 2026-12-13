@@ -961,7 +961,7 @@ local function observe_transit(state)
         return false
     end
 
-    if state.parked_hold and not state.park_released then
+    if state.parked_hold and state.pickup and not state.park_released then
         assert(state.park_stock_count and stock.get_item_count() == state.park_stock_count
             and stock.get_item_count{name="copper-plate"} == state.park_filler_count
             and stock.get_item_count{name=state.item,quality=state.quality} == 0,
