@@ -235,6 +235,11 @@ local function blueprint_configuration_roundtrip(state,player,sources)
 
     -- Prove the engine blueprint build path independently with a vanilla
     -- placeable entity before attributing a failure to depot prototypes.
+    local baseline_tiles={}
+    for x=20,44 do for y=16,24 do
+        baseline_tiles[#baseline_tiles+1]={name="grass-1",position={x,y}}
+    end end
+    destination.set_tiles(baseline_tiles,false,false,false,true)
     local baseline_source=assert(destination.create_entity{
         name="steel-chest",position={24,20},force=player.force,
     },"Could not create vanilla blueprint baseline source")
@@ -254,8 +259,15 @@ local function blueprint_configuration_roundtrip(state,player,sources)
     end
     assert(player.teleport({40,25},destination),
         "Could not place player on vanilla blueprint destination surface")
+    local baseline_can_place=destination.can_place_entity{
+        name="steel-chest",position={40,20},force=player.force,
+    }
+    log("TD-PLAYER vanilla blueprint placement check: can-place="
+        ..tostring(baseline_can_place).." tile="..destination.get_tile({40,20}).name
+        .." force="..player.force.name.." surface="..destination.name)
+    assert(baseline_can_place,"Vanilla blueprint target is not placeable")
     local baseline_built=baseline.build_blueprint{
-        surface=destination,force=player.force,position={40,20},
+        surface=destination,force=player.force,position={x=40,y=20},
         build_mode=defines.build_mode.forced,by_player=player,skip_fog_of_war=true,
     }
     log("TD-PLAYER vanilla blueprint baseline: entries="..baseline.get_blueprint_entity_count()
