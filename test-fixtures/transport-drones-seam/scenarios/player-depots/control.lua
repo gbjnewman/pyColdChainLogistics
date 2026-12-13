@@ -225,8 +225,7 @@ local function blueprint_configuration_roundtrip(state,player,sources)
     destination.force_generate_chunk_requests()
     local tiles={}
     for x=48,144 do for y=-8,8 do
-        local name=(y>=-4 and y<=-2) and "transport-drone-road" or "grass-1"
-        tiles[#tiles+1]={name=name,position={x,y}}
+        tiles[#tiles+1]={name="grass-1",position={x,y}}
     end end
     destination.set_tiles(tiles,false,false,false,true)
     player.force.chart(destination,{{48,-8},{144,8}})
@@ -269,8 +268,6 @@ local function blueprint_configuration_roundtrip(state,player,sources)
             .." tier="..source.tier.." tagged-entities="..tagged)
 
         local origin={x=56+(i-1)*22,y=0}
-        local depot_position={x=origin.x+depot_entry.position.x,
-            y=origin.y+depot_entry.position.y}
         local costs=blueprint.cost_to_build
         local player_inventory=assert(player.get_main_inventory())
         player_inventory.clear()
@@ -291,6 +288,26 @@ local function blueprint_configuration_roundtrip(state,player,sources)
             position=origin,build_mode=defines.build_mode.forced,
             by_player=player,skip_fog_of_war=true}
         assert(built and #built>0,"Engine blueprint build produced no ghosts")
+        local depot_ghost
+        for _,ghost in pairs(built) do
+            if ghost.valid and ghost.type=="entity-ghost"
+                and ghost.ghost_name==source.depot.name then depot_ghost=ghost end
+        end
+        assert(depot_ghost,"Blueprint build omitted the depot ghost")
+        local depot_position=depot_ghost.position
+        local road_tiles={}
+        for x=math.floor(depot_position.x)-5,math.ceil(depot_position.x)+5 do
+            for dy=-4,-2 do
+                road_tiles[#road_tiles+1]={name="transport-drone-road",
+                    position={x,math.floor(depot_position.y)+dy}}
+            end
+        end
+        destination.set_tiles(road_tiles,false,false,false,true)
+        assert(player.teleport({depot_position.x,depot_position.y+5},destination))
+        state.operation={x=depot_position.x,y=depot_position.y,surface_index=destination.index}
+        state.events={}
+        state.blueprint_building=true
+        state.blueprint_tagged_builds=0
         local revived,tagged_ghosts=0,0
         for _,ghost in pairs(built) do
             if ghost.valid and ghost.type=="entity-ghost" then
