@@ -162,7 +162,16 @@ Results, logs and benchmark reports are available from the workflow runs. Use ge
 
 ## Releases
 
-Publish manually:
+A deliberate version bump is the publication trigger. Prepare `info.json` and the matching player-facing `changelog.txt` in an approved release pull request. Once merged, the Release workflow runs after either Core Tests or AAI Loader Tests completes. It publishes only when both workflows have passed for the same main-branch push and all nine required checks pass for that exact commit. Ordinary merges without a version change do not publish anything.
+
+The workflow builds the validated ZIP, uploads it to the Factorio Mod Portal, then creates the GitHub release and `v<version>` tag at the tested commit. GitHub receives the same ZIP and `release-source.txt` alongside the changelog-derived release notes. No version or changelog is generated automatically.
+
+One-time setup: create a Factorio API key with **ModPortal: Upload Mods** permission at [factorio.com/profile](https://factorio.com/profile), and store it as the repository Actions secret `FACTORIO_MOD_PORTAL_UPLOAD_API_KEY`. The built-in GitHub token handles GitHub releases. The existing Edit Mods key remains separate.
+
+If the release workflow fails, inspect the failed step and rerun it on the same commit. If the portal already contains the identical ZIP, upload is skipped and GitHub publication can continue; a conflicting ZIP or tag is an error, not something to overwrite. Review/remove an incomplete GitHub release draft before retrying. Do not start a new version while a release is unresolved. The workflow does not publish retroactively when its own implementation is merged without a version bump.
+
+#### Manual fallback
+
 
 1. Update `info.json` and the matching entry in `changelog.txt`.
 2. Merge after the required tests pass. Check the CI results for the resulting commit on `main` too; passing checks on the pull request head do not prove a different merge commit.
@@ -176,7 +185,7 @@ Publish manually:
 
 4. Only after the command succeeds, upload `build/release/pyColdChainLogistics_<version>.zip` to the [Factorio Mod Portal](https://mods.factorio.com/mod/pyColdChainLogistics/downloads). Keep `release-source.txt` with the publication record and use its exact commit when tagging the GitHub release.
 
-The command uses Python's standard library and Git. It requires an explicit ref matching the checked-out commit, rejects tracked/staged/non-ignored untracked changes, and checks all nine required GitHub Actions results for that exact SHA through the public GitHub API. It packages committed Git blobs rather than working-tree files, including on Windows with line-ending conversion. It records the source commit and ZIP SHA-256 in `build/release/release-source.txt` and generates release notes for a manual GitHub release. It does not publish anything.
+The command uses Python's standard library and Git. It requires an explicit ref matching the checked-out commit, rejects tracked/staged/non-ignored untracked changes, and checks all nine required GitHub Actions results for that exact SHA through the public GitHub API. It packages committed Git blobs rather than working-tree files, including on Windows with line-ending conversion. It records the source commit and ZIP SHA-256 in `build/release/release-source.txt` and generates release notes for a manual GitHub release. The `prepare` command does not publish anything.
 
 If the API is unavailable or any required check is not successful, preparation fails. Do not upload an older archive left in the output directory after a failed command. If required check names change, update the release verifier and the branch ruleset together.
 
