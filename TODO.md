@@ -20,4 +20,6 @@ Production support is version-locked to Transport Drones (Continuous) 2.1.14 and
 - [ ] Confirm whether upstream 2.1.14 can combine cargo from multiple suppliers in one trip. Add separate source provenance only if the actual dispatch path supports mixed-source batches.
 - [ ] Run the existing performance comparisons manually when a scheduler or depot performance change warrants them. They are measurements, not routine release gates.
 
+## 5. Building artwork and iconography
 
+- [ ] Create a consistent in-world icon/marking treatment for every placeable building prototype and variant introduced by pyColdChainLogistics. Audit the full set across supported configurations, then add marks to the placed building artwork using the corresponding item/menu icon language as the visual reference. Adapt each mark's size and position to the building's footprint, sprite composition and orientation; keep it legible at normal gameplay zoom and integrated with the artwork without obscuring important details. Distinguish refrigeration from deep freezing (reserve the snowflake for freezing, incorporating Artichorse's icon request), and include tier identification where it materially improves recognition. Check related item/menu and technology icons for consistency. This is an art/readability task only; Artichorse's separate gameplay proposal is not included.
