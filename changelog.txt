@@ -1,4 +1,18 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.4.0
+Date: 2026-12-14
+  Features:
+    - Added optional Transport Drones (Continuous) 2.1.14 compatibility: refrigerated supply and request depots at Mk1, Mk2 and Mk3 with 5x, 10x and 20x preservation. Depots inherit ordinary capacities and quality scaling and require ordinary depot access plus the corresponding refrigeration technology.
+    - Added a startup setting for drone transit spoilage. Native mode retains upstream frozen freshness; optional Cold chain mode ages cargo according to its originating supply depot tier at pickup. The destination depot's refrigeration applies after delivery.
+    - Cold-chain transit handles spoil results and natural transformations, including Space Age contextual spoil effects.
+  Changes:
+    - Red-hot coke, time crystals, charged auogs and charged dingrits retain their natural transformation timers under PyAlternativeEnergy. The existing Py nuclear subgroup exclusion is retained.
+    - Raised the minimum supported Factorio version to 2.1.25. The Transport Drones integration rejects versions other than 2.1.14 when installed.
+  Bugfixes:
+    - Corrected preservation baselines when inventory stacks or inserter-held items are replaced with a different quality.
+    - Prevented duplicate warehouse power proxies after repeated build notifications or area cloning.
+    - Corrected Space Age freezing-bay inventory mapping after hub or layout changes and bounded preservation visits to bay inventory ranges.
+---------------------------------------------------------------------------------------------------
 Version: 1.3.1
 Date: 2026-12-05
   Changes:

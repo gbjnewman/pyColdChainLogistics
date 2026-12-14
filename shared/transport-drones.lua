@@ -5,7 +5,7 @@ local transport_drones = {
 
     -- Proposed balance: 80 normal-quality cargo slots versus 48 in a steel chest.
     -- Four cooling units for a steel chest scales to 6.67; rounded to eight.
-    -- This remains a proposal pending review of the completed recipes.
+    -- Proposed initial release balance; revisit only if gameplay evidence warrants a change.
     cooling_units_per_depot = 8,
 
     qualities = {

@@ -34,7 +34,7 @@ This is optional compatibility. pyColdChainLogistics must continue to work uncha
 | D5 | Do not edit, fork, vendor or redistribute Transport Drones source files or archive. A narrow runtime compatibility wrapper inside pyColdChainLogistics may call and wrap private internals of the explicitly supported version. | Agreed |
 | D6 | The player selects native or cold-chain transit spoilage. Native mode retains upstream's unchanged spoilage percentage during transport. In cold-chain mode, ordinary supply uses normal spoilage; refrigerated Mk1/Mk2/Mk3 supply applies 5x/10x/20x preservation from pickup until delivery. The destination request depot's tier applies only after cargo enters its stock inventory. | Implemented in PR #92; routing and startup-mode transitions verified in PRs #93–#94 |
 | D7 | Initially support exactly Transport Drones (Continuous) 2.1.14. Absent is allowed; an enabled but unverified version must fail during settings loading with a clear diagnostic. Extend support only after source review and native verification. | Engineering policy; fixture verified |
-| D8 | Recipe cooling-unit costs and exact player-facing names/order remain to be decided after prototype and balance inspection. | Open |
+| D8 | Retain eight tier-specific cooling units per depot for the initial release, consistent with cargo wagon and shed costs. | Release proposal |
 | D9 | Reuse Transport Drones' internal family modules and shared name tables; do not copy their logistics implementation. | Verified by the native integration suite across all five qualities; combined Py profiles verify normal-quality cargo preservation |
 | D10 | Implement transit handling by narrowly wrapping the exact 2.1.14 cargo pickup/serialization and delivery/rehydration paths in pyColdChainLogistics. Preserve per-pickup-batch provenance and use the existing cargo lifecycle; do not poll drones or add a second scheduler. | Implemented in PR #92; refusal and rerouting verified in PR #93; in-flight save/load and startup-mode changes verified in PR #94 |
 | D11 | Expose a Transport Drones-specific startup string setting, identifier `pycc-transport-drones-transit-spoilage`, with `native` (default) and `cold-chain` choices, only when the supported upstream mod is enabled. Native mode must not install the transit wrappers. Depot storage refrigeration is unaffected by the choice. | Implemented in PR #92; startup-mode transitions verified in PR #94 |
@@ -243,7 +243,7 @@ Implement this against the checksum-verified Transport Drones (Continuous) 2.1.1
 
 **Gate:** actual 2.1.14 dispatch and delivery prove unchanged native transit in the default mode, and normal transit spoilage for ordinary supply plus 5x/10x/20x transit preservation for refrigerated supply in cold-chain mode. Test both startup settings, absent dependency, mode changes with in-flight cargo, and unchanged depot storage behaviour. Mixed-source batches, quality, expiry, save/load in flight and all existing depot lifecycle tests pass. The implementation remains optional when Transport Drones is absent and rejects every unverified version.
 
-### Block 5 — Recipes, progression, balance and presentation (implemented; cost decision remains open)
+### Block 5 — Recipes, progression, balance and presentation (implemented; initial release balance proposed)
 
 1. Reuse the existing Refrigeration Mk1/Mk2/Mk3 technologies and cooling-unit system.
 2. Mk1 upgrades the ordinary depot; Mk2 upgrades Mk1; Mk3 upgrades Mk2. Do not consume a second ordinary depot for later tiers.
@@ -254,7 +254,7 @@ Implement this against the checksum-verified Transport Drones (Continuous) 2.1.1
 7. Add concise English names/descriptions and reconcile all shipped locale files.
 8. Ensure Factoriopedia, recipe, technology and entity descriptions accurately explain both transit modes and that in cold-chain mode the originating refrigerated supply depot controls transit preservation; the destination request tier controls storage after delivery.
 
-**Gate result:** prototype and research-gate checks pass in the supported native, Full Py and PyHardMode configurations. The current eight-cooling-unit cost is explicitly a proposal based on normal-quality cargo capacity, not an approved final balance decision. Final cost/order review remains open.
+**Gate result:** prototype and research-gate checks pass in the supported native, Full Py and PyHardMode configurations. Retain the tested eight-unit cost per tier for the initial release: the original 80-slot versus 48-slot steel-chest comparison scales four units to approximately 6.7, rounded to eight, matching cargo wagons and Py sheds. Costs stay fixed across quality and mod-pack capacity changes, like other refrigeration equipment. This is a balance recommendation for maintainer approval with the release, not a measured playthrough optimum.
 
 ### Block 6 — Automated integration and regression tests
 
@@ -304,7 +304,7 @@ Runtime coverage:
 
 **Gate:** all relevant existing tests plus the dedicated integration suite pass; no tests are skipped or silently incomplete.
 
-### Block 7 — Performance validation (remaining)
+### Block 7 — Optional performance investigation (deferred; not a release blocker)
 
 1. Measure baseline Transport Drones depots without pyColdChain and with ordinary (non-refrigerated) depots.
 2. Measure refrigerated supply and request depots at all three tiers.
@@ -318,9 +318,9 @@ Runtime coverage:
 
 **Gate:** bounded work and no material regression relative to the equivalent existing scheduler workload.
 
-### Block 8 — Documentation, release and handoff (remaining)
+### Block 8 — Documentation, release and handoff (candidate 1.4.0)
 
-1. Update README compatibility information, changelog, in-game text and Mod Portal description.
+1. Version 1.4.0 candidate updates README, changelog, in-game setting descriptions and Mod Portal listing files. The live listing and publication remain pending maintainer approval.
 2. Document the exact Transport Drones versions tested and any unsupported-version behaviour.
 3. Document both transit modes, the native default, and that in cold-chain mode the originating refrigerated supply depot determines transit preservation while the destination request depot's tier applies after delivery.
 4. Verify the release ZIP contains the compatibility modules and no test fixtures or upstream Transport Drones source.
