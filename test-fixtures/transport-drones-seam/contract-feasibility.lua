@@ -9,7 +9,7 @@ end
 
 local function describe(bytes, status)
     if not bytes then return status end
-    -- Diagnostic checksum only; equality assertions below compare full bytes.
+    -- Diagnostic checksum only; equality observations below compare full bytes.
     local a, b = 1, 0
     for i = 1, #bytes do
         a = (a + bytes:byte(i)) % 65521
@@ -70,11 +70,27 @@ return function(stage, upstream)
         .. " getupvalue=" .. tostring(type(debug) == "table" and type(debug.getupvalue) == "function"))
     -- Same chunk name and different source-line placement: test whether the
     -- optional strip argument actually removes source/line sensitivity.
-    local f1 = assert(load("return function(x) return x + 1 end", "=pycc-contract-line"))()
-    local f2 = assert(load("\nreturn function(x) return x + 1 end", "=pycc-contract-line"))()
-    log("TD-CONTRACT lines stage=" .. stage
-        .. " raw_equal=" .. same(dump(f1, false), (dump(f2, false)))
-        .. " stripped_equal=" .. same(dump(f1, true), (dump(f2, true))))
+    local function compiled(source)
+        if type(load) ~= "function" then return nil end
+        local ok, chunk = pcall(load, source, "=pycc-contract-line")
+        if not ok or type(chunk) ~= "function" then return nil end
+        return chunk()
+    end
+    local f1 = compiled("return function(x) return x + 1 end")
+    local f2 = compiled("\nreturn function(x) return x + 1 end")
+    local f3 = compiled("return function(x) return x + 2 end")
+    if f1 and f2 and f3 then
+        assert(f1(10) == 11 and f2(10) == 11 and f3(10) == 12)
+        local raw1, raw2, raw3 = dump(f1, false), dump(f2, false), dump(f3, false)
+        local strip1, strip2, strip3 = dump(f1, true), dump(f2, true), dump(f3, true)
+        log("TD-CONTRACT lines stage=" .. stage
+            .. " raw_equal=" .. same(raw1, raw2)
+            .. " stripped_equal=" .. same(strip1, strip2)
+            .. " changed_body_equal=" .. same(raw1, raw3)
+            .. " stripped_changed_body_equal=" .. same(strip1, strip3))
+    else
+        log("TD-CONTRACT lines stage=" .. stage .. " source_load=unavailable")
+    end
     if upstream then
         -- The fixture registry may run before or after the production adapter.
         -- Source metadata identifies what was observed; never presume originals.
