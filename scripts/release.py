@@ -5,6 +5,7 @@ import argparse
 from datetime import date
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -175,15 +176,82 @@ def prepare(root=ROOT, output=OUTPUT, expected_version=None, *, ref):
     return _build_archive(root, output, expected_version, commit)
 
 
+
+def portal_json(response, stage):
+    try:
+        payload = response.json()
+    except ValueError as error:
+        raise ValueError(f"{stage}: HTTP {response.status_code}, invalid JSON") from error
+    if not isinstance(payload, dict):
+        raise ValueError(f"{stage}: invalid response")
+    if not response.ok or "error" in payload:
+        raise ValueError(f"{stage}: HTTP {response.status_code}: "
+                         f"{payload.get('error', '')} {payload.get('message', '')}".strip())
+    return payload
+
+
+def publish_archive(archive, version, api_key, http):
+    """Upload once, or recover publication if the portal already has these bytes."""
+    portal = "https://mods.factorio.com"
+    name = "pyColdChainLogistics"
+    releases = portal_json(http.get(f"{portal}/api/mods/{name}", timeout=30),
+                           "Read Mod Portal releases")["releases"]
+    checksum = hashlib.sha1(archive.read_bytes(), usedforsecurity=False).hexdigest()
+    for existing in releases:
+        if existing["version"] == version:
+            if existing["sha1"] != checksum:
+                raise ValueError(f"Mod Portal version {version} exists with different ZIP bytes; "
+                                 "refusing to overwrite it or tag this source")
+            print(f"Mod Portal already has the identical {version} ZIP")
+            return
+    if any(tuple(map(int, entry["version"].split("."))) > tuple(map(int, version.split(".")))
+           for entry in releases):
+        raise ValueError(f"A newer Mod Portal version exists; refusing to publish {version}")
+    if not api_key:
+        raise ValueError("Set FACTORIO_MOD_PORTAL_UPLOAD_API_KEY with Upload Mods permission")
+    upload = portal_json(http.post(
+        f"{portal}/api/v2/mods/releases/init_upload",
+        headers={"Authorization": f"Bearer {api_key}"}, data={"mod": name}, timeout=30),
+        "Initialise Mod Portal upload")["upload_url"]
+    if not upload.startswith("https://"):
+        raise ValueError("Mod Portal returned a non-HTTPS upload URL")
+    with archive.open("rb") as file:
+        result = portal_json(http.post(upload, files={"file": file}, timeout=120),
+                             "Upload Mod Portal ZIP")
+    if result.get("success") is not True:
+        raise ValueError("Mod Portal did not confirm upload success")
+    print(f"Published {archive.name} to the Mod Portal")
+
+
+def publish(ref, version):
+    # The manual builder remains standard-library only.
+    import requests
+
+    archive = prepare(expected_version=version, ref=ref)
+    version = archive.stem.rsplit("_", 1)[1]
+    try:
+        publish_archive(archive, version, os.environ.get("FACTORIO_MOD_PORTAL_UPLOAD_API_KEY"),
+                        requests)
+    except requests.RequestException as error:
+        # Request errors can include a signed upload URL; never log that URL.
+        raise ValueError(f"Mod Portal request failed: {type(error).__name__}") from None
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     package = sub.add_parser("prepare", help="Build and validate a local ZIP; never publishes")
     package.add_argument("--ref", required=True, help="Explicit release commit or ref matching HEAD")
     package.add_argument("--version", help="Require this exact version in info.json")
+    upload = sub.add_parser("publish", help="Build, validate and upload to the Mod Portal")
+    upload.add_argument("--ref", required=True, help="Explicit release commit or ref matching HEAD")
+    upload.add_argument("--version", required=True, help="Require this exact version in info.json")
     args = parser.parse_args()
     try:
-        prepare(expected_version=args.version, ref=args.ref)
+        if args.command == "publish":
+            publish(args.ref, args.version)
+        else:
+            prepare(expected_version=args.version, ref=args.ref)
     except (ValueError, KeyError, OSError, zipfile.BadZipFile, subprocess.CalledProcessError) as error:
         parser.exit(1, f"Release failed: {error}\n")
 
