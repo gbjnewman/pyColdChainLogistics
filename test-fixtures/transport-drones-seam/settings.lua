@@ -2,8 +2,10 @@
 -- are generated or a populated save can be loaded with missing depot names.
 local version = mods["Transport_Drones_Continued_Fixed"]
 if not version then return end
-assert(version == "2.1.14",
-    "TD-SEAM unsupported Transport Drones version: " .. version .. "; expected 2.1.14")
+local transport_drones = require("__pyColdChainLogistics__/shared/transport-drones")
+assert(transport_drones.supported_versions[version],
+    "TD-SEAM unsupported Transport Drones version: " .. version
+        .. "; expected one of " .. transport_drones.supported_versions_text)
 
 data:extend({
     {
