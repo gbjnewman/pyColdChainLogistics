@@ -20,7 +20,4 @@ Production support is version-locked to Transport Drones (Continuous) 2.1.14 and
 - [ ] Confirm whether upstream 2.1.14 can combine cargo from multiple suppliers in one trip. Add separate source provenance only if the actual dispatch path supports mixed-source batches.
 - [ ] Run the existing performance comparisons manually when a scheduler or depot performance change warrants them. They are measurements, not routine release gates.
 
-## 5. Post-release housekeeping
-
-- [ ] Publish the prepared 1.4.0 Mod Portal summary and description using the **Update Mod Portal Information** workflow. The 1.4.0 ZIP and GitHub release are already published; this separate step updates the live listing.
 
