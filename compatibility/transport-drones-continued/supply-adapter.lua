@@ -4,8 +4,8 @@ local maps = require(upstream .. "shared")
 local library = require(upstream .. "script/depot_families/supply_depot")
 
 assert(maps.chest_front_name and maps.chest_front_owner and maps.chest_front_level,
-    "Transport Drones 2.1.14 supply depot maps are incomplete")
-assert(maps.companion_family, "Transport Drones 2.1.14 companion map is missing")
+    "Transport Drones supply depot maps are incomplete")
+assert(maps.companion_family, "Transport Drones companion map is missing")
 
 for tier = 1, transport_drones.tier_count do
     local supply = transport_drones.supply[tier]
