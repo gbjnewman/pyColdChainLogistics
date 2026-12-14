@@ -1,5 +1,6 @@
-if mods["Transport_Drones_Continued_Fixed"] ~= "2.1.14" then return end
 local transport_drones = require("__pyColdChainLogistics__/shared/transport-drones")
+local version = mods[transport_drones.mod_name]
+if not transport_drones.supported_versions[version] then return end
 
 
 for _, name in ipairs({"pycc-test-spoilable", "pycc-transit-chain-start", "pycc-transit-chain-next", "pycc-transit-vanishing"}) do
