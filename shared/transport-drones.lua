@@ -1,6 +1,10 @@
 local transport_drones = {
     mod_name = "Transport_Drones_Continued_Fixed",
-    version = "2.1.14",
+    supported_versions = {
+        ["2.1.14"] = true,
+        ["2.1.15"] = true,
+    },
+    supported_versions_text = "2.1.14, 2.1.15",
     tier_count = 3,
 
     -- Proposed balance: 80 normal-quality cargo slots versus 48 in a steel chest.

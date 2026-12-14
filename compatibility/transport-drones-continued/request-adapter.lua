@@ -4,9 +4,9 @@ local maps = require(upstream .. "shared")
 local library = require(upstream .. "script/depot_families/request_depot")
 
 local original = assert(maps.item_depot_chests["request-depot-item"],
-    "Transport Drones 2.1.14 request depot mapping is missing")
+    "Transport Drones request depot mapping is missing")
 assert(maps.companion_family and maps.requester_depot_names,
-    "Transport Drones 2.1.14 request depot maps are incomplete")
+    "Transport Drones request depot maps are incomplete")
 
 for tier = 1, transport_drones.tier_count do
     local request = transport_drones.request[tier]

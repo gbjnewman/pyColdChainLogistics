@@ -1,4 +1,4 @@
--- The upstream family registry loads this adapter; use the exact 2.1.14 map shapes.
+-- The upstream family registry loads this adapter; use the supported 2.1.14/2.1.15 map shapes.
 local upstream = "__Transport_Drones_Continued_Fixed__/"
 local maps = require(upstream .. "shared")
 local libraries = {}

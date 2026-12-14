@@ -2,8 +2,11 @@ local transport_drones = require("shared.transport-drones")
 local thermal = require("shared.thermal")
 local graphics = require("prototypes.thermal-graphics")
 
-assert(mods[transport_drones.mod_name] == transport_drones.version,
-    "Unsupported Transport Drones version while creating refrigerated depot items")
+local transport_drones_version = mods[transport_drones.mod_name]
+assert(transport_drones.supported_versions[transport_drones_version],
+    "Unsupported Transport Drones version while creating refrigerated depot items: "
+        .. tostring(transport_drones_version)
+        .. "; supported versions are " .. transport_drones.supported_versions_text)
 
 -- Transport Drones creates its request-recipe prototypes in data-final-fixes.
 -- Create these visible item prototypes in data-updates so that upstream sees

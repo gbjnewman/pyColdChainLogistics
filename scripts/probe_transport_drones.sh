@@ -18,18 +18,56 @@ from pathlib import Path
 
 directory = Path(sys.argv[1])
 name = "Transport_Drones_Continued_Fixed"
-version = "2.1.14"
+version = "2.1.15"
 archive = directory / "mods" / f"{name}_{version}.zip"
 digest = hashlib.sha256(archive.read_bytes()).hexdigest()
-assert digest == "6b5dd5771e6228b4c793d2d70b80a86b753443623490dc949e9d09255c9a4ebd", digest
+assert digest == "33e4f6d678abad23a93668cb9291e3a04e7b4d71f36a4de643d893d28b510801", digest
 with zipfile.ZipFile(archive) as z:
     prefix = f"{name}_{version}/"
     info = json.loads(z.read(prefix + "info.json"))
     assert info["name"] == name and info["version"] == version
-    for path in ("shared.lua", "script/depot_lifecycle/family_registry.lua",
-                 "script/depot_families/supply_depot.lua",
-                 "script/depot_families/request_depot.lua"):
-        assert prefix + path in z.namelist(), path
+    checks = {
+        "shared.lua": (
+            "data.chest_front_name", "data.chest_front_owner",
+            "data.chest_front_level", "data.item_depot_chests",
+            "data.companion_family",
+        ),
+        "script/depot_lifecycle/family_registry.lua": (
+            'local match = "transport_drones_add_"',
+            "add_depot_lib(lib_name, require(path))",
+        ),
+        "script/depot_families/supply_depot.lua": (
+            "function supply_depot.new(entity, tags)",
+            "function supply_depot:give_item(requested_name, requested_count, requested_quality)",
+        ),
+        "script/depot_families/request_depot.lua": (
+            "function request_depot.new(entity, tags)",
+            "function request_depot:take_item(name, count, temperature, spoil_percent, quality)",
+        ),
+        "script/depot_front.lua": (
+            "function depot_front.pair_for(built)",
+        ),
+        "script/depot_mixins/companion_chests.lua": (
+            "function depot_mixins.create_item_depot_chests(entity)",
+        ),
+        "script/transport_drone.lua": (
+            "transport_drone.on_configuration_changed = function()",
+            "transport_drone.get_all_drones = function()",
+        ),
+        "script/transport_drone/arrival.lua": (
+            "function transport_drone:process_pickup()",
+            "self.supply_depot:give_item(self.requested_item, to_take, self.requested_quality)",
+        ),
+        "script/transport_drone/refused_cargo.lua": (
+            "function transport_drone:hand_cargo_to(depot, reserved)",
+        ),
+    }
+    for path, markers in checks.items():
+        source_path = prefix + path
+        assert source_path in z.namelist(), path
+        source = z.read(source_path).decode("utf-8")
+        for marker in markers:
+            assert marker in source, f"{path}: missing {marker!r}"
 
 print(f"TD-SEAM archive PASS: {name} {version} {digest}; dependencies={info['dependencies']}")
 (directory / "config.ini").write_text(
@@ -350,7 +388,7 @@ for mod in mods["mods"]:
 )
 PY
 
-expected="pyColdChainLogistics: unsupported Transport Drones (Continuous) version 2.1.13; supported version is 2.1.14"
+expected="pyColdChainLogistics: unsupported Transport Drones (Continuous) version 2.1.13; supported versions are 2.1.14, 2.1.15"
 if factorio --create "$unsupported/rejected.zip" --map-gen-seed 12345 --mod-directory "$unsupported/mods" -c "$unsupported/config.ini" 2>&1 | tee "$unsupported/drone-reject-create.log"; then
     echo "Unsupported version unexpectedly allowed game creation" >&2
     exit 1

@@ -144,10 +144,10 @@ data:extend({
 local transport_drones = require("shared.transport-drones")
 local transport_drones_version = mods[transport_drones.mod_name]
 if transport_drones_version then
-    assert(transport_drones_version == transport_drones.version,
+    assert(transport_drones.supported_versions[transport_drones_version],
         "pyColdChainLogistics: unsupported Transport Drones (Continuous) version "
             .. tostring(transport_drones_version)
-            .. "; supported version is " .. transport_drones.version)
+            .. "; supported versions are " .. transport_drones.supported_versions_text)
 
     local registrations = {
         {

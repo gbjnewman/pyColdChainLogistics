@@ -65,14 +65,14 @@ Times are game seconds, assuming full power when cooling. Native heating require
 
 ### Transport Drones (Continuous)
 
-Optional compatibility with **Transport Drones (Continuous) 2.1.14 exactly**. Adds refrigerated supply and request depots in Mk1–Mk3, slowing item spoilage in storage by factors of 5, 10 and 20. Each tier costs eight matching cooling units plus the ordinary depot (Mk1) or the previous refrigerated tier (Mk2/Mk3). Both the ordinary recipe and refrigeration research must be unlocked. Capacities and quality scaling are inherited from upstream. Upgrade by crafting the next tier; automatic placed-depot tier replacement is not provided.
+Optional compatibility with **Transport Drones (Continuous) 2.1.14 and 2.1.15**. Adds refrigerated supply and request depots in Mk1–Mk3, slowing item spoilage in storage by factors of 5, 10 and 20. Each tier costs eight matching cooling units plus the ordinary depot (Mk1) or the previous refrigerated tier (Mk2/Mk3). Both the ordinary recipe and refrigeration research must be unlocked. Capacities and quality scaling are inherited from upstream. Upgrade by crafting the next tier; automatic placed-depot tier replacement is not provided.
 
 The startup setting **Transport Drones (Continuous): transit spoilage** offers two modes:
 
 - **Native (default):** cargo keeps upstream's unchanged in-flight freshness. Refrigerated depot storage still works.
 - **Cold chain:** ordinary supply cargo ages normally in transit; eligible cargo collected from a refrigerated supply depot ages at that depot's 5×/10×/20× preservation rate. The pickup tier determines the rate until delivery, after which the destination's own storage rate applies. Py nuclear and natural-transformation exclusions age normally in this mode.
 
-Only item cargo is refrigerated, not fuel, fluid cargo or depot configuration inventories. Unsupported versions of Transport Drones are rejected at startup to protect the integration; use 2.1.14 when playing with this mod. The mod works without Transport Drones installed.
+Only item cargo is refrigerated, not fuel, fluid cargo or depot configuration inventories. Unsupported versions of Transport Drones are rejected at startup to protect the integration; use 2.1.14 or 2.1.15 when playing with this mod. The mod works without Transport Drones installed.
 
 ### Existing saves
 
@@ -149,7 +149,7 @@ See [AGENTS.md](AGENTS.md) for contribution constraints and [TODO.md](TODO.md) f
 
 All nine required CI jobs run on every pull request and push to `main`, including documentation-only changes, to satisfy branch protection with genuine test results.
 
-CI uses [Factorio Test](https://github.com/GlassBricks/FactorioTest) CLI 3.7.0, Node.js 22 and Factorio 2.1.25. Base, Space Age and standalone PyIndustry use the integration suite; Full Py and PyHardMode cover native and cold-chain drone transit. AAI prototype coverage spans six supported configurations, with runtime checks in representative profiles. CI checks historical save upgrades, release packaging and deterministic scheduler bounds. Performance comparisons and whole-factory UPS measurements are opt-in: dispatch **Core Tests** manually when a performance-sensitive change warrants them.
+CI uses [Factorio Test](https://github.com/GlassBricks/FactorioTest) CLI 3.7.0, Node.js 22 and Factorio 2.1.25. Base, Space Age and standalone PyIndustry use the integration suite; Full Py and PyHardMode cover native and cold-chain drone transit. The standalone and Full Py Transport Drones profiles test upstream 2.1.15; PyHardMode retains 2.1.14 so both supported upstream versions are exercised. AAI prototype coverage spans six supported configurations, with runtime checks in representative profiles. CI checks historical save upgrades, release packaging and deterministic scheduler bounds. Performance comparisons and whole-factory UPS measurements are opt-in: dispatch **Core Tests** manually when a performance-sensitive change warrants them.
 
 To run the Space Age suite locally with Node.js installed:
 

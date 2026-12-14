@@ -2,13 +2,16 @@ local transport_drones = require("shared.transport-drones")
 local thermal = require("shared.thermal")
 local graphics = require("prototypes.thermal-graphics")
 
-assert(mods[transport_drones.mod_name] == transport_drones.version,
-    "pyColdChainLogistics: unsupported Transport Drones (Continuous) version")
+local transport_drones_version = mods[transport_drones.mod_name]
+assert(transport_drones.supported_versions[transport_drones_version],
+    "pyColdChainLogistics: unsupported Transport Drones (Continuous) version "
+        .. tostring(transport_drones_version)
+        .. "; supported versions are " .. transport_drones.supported_versions_text)
 
 local function source_prototype(type_name, name)
     local group = assert(data.raw[type_name], "Missing prototype type " .. type_name)
     return assert(group[name],
-        "Transport Drones 2.1.14 is missing " .. type_name .. "/" .. name)
+        "Transport Drones " .. transport_drones_version .. " is missing " .. type_name .. "/" .. name)
 end
 
 local function assert_name_available(type_name, name)

@@ -1,4 +1,4 @@
--- Optional runtime patch in Transport Drones' Lua state, verified against 2.1.14.
+-- Optional runtime patch in Transport Drones' Lua state, verified against 2.1.14 and 2.1.15.
 -- Store only scalar cargo metadata on the upstream drone record. No tick handler,
 -- duplicate inventory, second scheduler or separate registry of in-flight cargo.
 local transport = require("__pyColdChainLogistics__/shared/transport-drones")
@@ -162,7 +162,7 @@ function transit.install(mode)
         and type(drone.hand_cargo_to) == "function"
         and type(drone.on_configuration_changed) == "function"
         and type(drone.get_all_drones) == "function",
-        "Transport Drones 2.1.14 transit seam is incomplete")
+        "Transport Drones transit seam is incomplete")
     installed = true
 
     if mode == "cold-chain" then

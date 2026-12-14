@@ -37,9 +37,10 @@ describe("Compatibility", function()
                 "The freezing warehouse did not inherit the standalone PyIndustry warehouse capacity")
         end
 
-        if script.active_mods[transport_drones.mod_name] then
-            assert(script.active_mods[transport_drones.mod_name] == transport_drones.version,
-                "The unsupported Transport Drones version loaded")
+        local transport_drones_version = script.active_mods[transport_drones.mod_name]
+        if transport_drones_version then
+            assert(transport_drones.supported_versions[transport_drones_version],
+                "The unsupported Transport Drones version loaded: " .. transport_drones_version)
 
             for tier = 1, transport_drones.tier_count do
                 local supply = transport_drones.supply[tier]
