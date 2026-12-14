@@ -168,7 +168,7 @@ The workflow builds the validated ZIP, uploads it to the Factorio Mod Portal, th
 
 One-time setup: create a Factorio API key with **ModPortal: Upload Mods** permission at [factorio.com/profile](https://factorio.com/profile), and store it as the repository Actions secret `FACTORIO_MOD_PORTAL_UPLOAD_API_KEY`. The built-in GitHub token handles GitHub releases. The existing Edit Mods key remains separate.
 
-If the release workflow fails, inspect the failed step and rerun it on the same commit. If the portal already contains the identical ZIP, upload is skipped and GitHub publication can continue; a conflicting ZIP or tag is an error, not something to overwrite. Review/remove an incomplete GitHub release draft before retrying. Do not start a new version while a release is unresolved. The workflow does not publish retroactively when its own implementation is merged without a version bump.
+If the release workflow fails, inspect the failed step and rerun it on the same commit. If the portal already contains the identical ZIP, upload is skipped and GitHub publication can continue; a conflicting ZIP or tag is an error, not something to overwrite. Review/remove an incomplete GitHub release draft before retrying. Do not start a new version while a release is unresolved. For an already-prepared version (including 1.4.0, which was merged before automation existed), merge the automation PR and let main's CI finish, then open **Actions → Release → Run workflow**, select `main`, and enter the exact version from `info.json`. This explicitly authorises publication of the tested main commit without another version bump. The same nine checks are enforced. Ordinary merges still do not publish automatically.
 
 #### Manual fallback
 
