@@ -1,4 +1,9 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.4.1
+Date: 2026-12-14
+  Changes:
+    - Expanded optional Transport Drones (Continuous) compatibility to include version 2.1.15 while retaining support for 2.1.14.
+---------------------------------------------------------------------------------------------------
 Version: 1.4.0
 Date: 2026-12-14
   Features:
