@@ -11,7 +11,7 @@ Refrigeration and preservation logistics for spoilable items in Factorio, from s
 
 ## Features
 
-- Refrigerated inserters, steel and logistic chests, cargo wagons, PyIndustry storage and optional AAI loaders.
+- Refrigerated inserters, steel and logistic chests, cargo wagons, PyIndustry storage, optional AAI loaders and Transport Drones supply/request depots.
 - Three passive refrigeration tiers with no additional electrical supply.
 - Powered deep-freezing warehouses that cool and warm gradually.
 - Freezing cargo bays and, where supported, unloading bays for Space Age platforms.
@@ -56,12 +56,23 @@ Times are game seconds, assuming full power when cooling. Native heating require
 
 ## Compatibility
 
-- **Factorio 2.1.25 or later (2.1 series):** the minimum matches the engine version used by the full CI matrix. Earlier 2.1 releases are not supported by the next mod release.
+- **Factorio 2.1.25 or later (2.1 series):** the minimum matches the engine version used by the full CI matrix. Earlier 2.1 releases are not supported by version 1.4.0.
 - **Space Age:** optional. Freezing bays preserve their allocated bonus slots, not the hub's native inventory or ordinary bay slots.
 - **PyIndustry:** works independently of the full Py pack; warehouse capacity is inherited from the ordinary Py warehouse.
 - **Full Pyanodons / PyHardMode:** Py-specific research progression and inherited equipment capacities. Enable PyAE's `py-enable-decay` startup setting for optional Py spoilage. Legacy chest and wagon capacity overrides use PyAlienLife and PyPostProcessing.
 - **AAI Loaders 0.3.0+:** Mk1–Mk3 variants for each available speed in lubricated and expensive modes. Lubricant requirements are unchanged; graphics-only mode adds no variants.
 - **Factorio-Tiberium:** optional fuel-cell substitution in the legacy refrigerator recipe outside full Py progression. CI verifies Tiberium 2.1.17 with flib 0.17.2 in a dedicated Base configuration; other Tiberium mod-pack combinations are not verified.
+
+### Transport Drones (Continuous)
+
+Optional compatibility with **Transport Drones (Continuous) 2.1.14 exactly**. Adds refrigerated supply and request depots in Mk1–Mk3, slowing item spoilage in storage by factors of 5, 10 and 20. Each tier costs eight matching cooling units plus the ordinary depot (Mk1) or the previous refrigerated tier (Mk2/Mk3). Both the ordinary recipe and refrigeration research must be unlocked. Capacities and quality scaling are inherited from upstream. Upgrade by crafting the next tier; automatic placed-depot tier replacement is not provided.
+
+The startup setting **Transport Drones (Continuous): transit spoilage** offers two modes:
+
+- **Native (default):** cargo keeps upstream's unchanged in-flight freshness. Refrigerated depot storage still works.
+- **Cold chain:** ordinary supply cargo ages normally in transit; eligible cargo collected from a refrigerated supply depot ages at that depot's 5×/10×/20× preservation rate. The pickup tier determines the rate until delivery, after which the destination's own storage rate applies. Py nuclear and natural-transformation exclusions age normally in this mode.
+
+Only item cargo is refrigerated, not fuel, fluid cargo or depot configuration inventories. Unsupported versions of Transport Drones are rejected at startup to protect the integration; use 2.1.14 when playing with this mod. The mod works without Transport Drones installed.
 
 ### Existing saves
 
@@ -73,7 +84,7 @@ The published 0.4.0 Py Cold Chain Logistics release and Cold Chain Rework 1.0.x 
 
 ### Preservation limitations
 
-- Items in the Pyanodons `py-nuclear` subgroup decay normally, regardless of refrigeration or freezing. With PyAlternativeEnergy, red-hot coke, time crystals, charged auogs and charged dingrits also retain their natural transformation timers. Refrigeration does not accelerate cooling; it simply leaves these timers alone. Other spoilable Py items, including acetaldehyde, remain eligible.
+- Items in the Pyanodons `py-nuclear` subgroup decay normally, regardless of refrigeration or freezing. With PyAlternativeEnergy, red-hot coke, time crystals, charged auogs and charged dingrits also retain their natural transformation timers. Refrigeration does not accelerate cooling; it simply leaves these timers alone. Other spoilable Py items, including acetaldehyde, remain eligible. Transport Drones native transit retains upstream freshness behaviour; cold-chain transit applies these exclusions.
 - AAI loaders preserve observed resident stacks on their own lines, not connected belts. Inserters only recover spoilage when the same stack remains held across multiple scheduler checks. Quick transfers may finish before a second check and receive little or no benefit; blocked hands are more likely to benefit. See [inserter preservation measurements](docs/inserter-preservation.md).
 - Space Age uses a shared hub inventory. Bay ranges are assigned in ascending entity unit-number order; this is a mod convention, not native bay-to-slot ownership.
 - Polling cannot guarantee preservation of items that spoil before their first observation. The optional large-factory optimisation may further delay detection of count-neutral replacements.
@@ -98,6 +109,7 @@ Legacy equipment and Space Age storage use configurable rates (0 stops spoilage,
 | Longest Refresh Gap | 300 ticks | Target upper interval for preservation passes; actual timing depends on workload and item spoilage. |
 | Reaction Window | 30 ticks | Target interval for count checks that detect unannounced arrivals; may be shortened for fast-spoiling items. |
 | Large Factory Optimisation | Off | Skip some full scans when item counts are unchanged. |
+| Transport Drones (Continuous): transit spoilage | Native | Optional startup setting: native frozen freshness or cold-chain ageing based on the supply depot at pickup. |
 
 Leave Large Factory Optimisation off unless the processing savings justify the risk of delayed item detection.
 

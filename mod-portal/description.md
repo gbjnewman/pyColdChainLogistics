@@ -5,7 +5,7 @@ Refrigeration and cold-chain logistics for spoilable items in Factorio 2.1. Pres
 ## Features
 
 - **Refrigeration Mk1, Mk2 and Mk3** — equipment slows spoilage by 5×, 10× and 20× respectively, without a separate refrigeration power supply.
-- **Equipment-based progression** — research a refrigeration tier once. Every supported inserter, chest, logistic chest, cargo wagon, Py storage building or optional AAI loader becomes eligible for that tier when its ordinary recipe is unlocked; either research order works. Each upgraded machine uses its preceding tier and tier-appropriate cooling units.
+- **Equipment-based progression** — research a refrigeration tier once. Every supported inserter, chest, logistic chest, cargo wagon, Py storage building, optional AAI loader or Transport Drones supply/request depot becomes eligible for that tier when its ordinary recipe is unlocked; either research order works. Each upgraded machine uses its preceding tier and tier-appropriate cooling units.
 - **Powered deep freezing** — a separate late-game technology unlocks deep-freezing warehouses. Their cold builds up gradually while supplied with electricity; spoilage stops at −100°C and resumes gradually as they warm during an outage.
 - **Space Age cargo handling** — freezing cargo bays and, where supported, freezing unloading bays preserve only their allocated bonus slots in a platform hub. New construction follows the Freezing research chain.
 - **Preservation scheduler** — inventory and held-stack work is distributed across ticks; powered freezers share a single thermal state across all their inventory chunks.
@@ -37,14 +37,25 @@ Space Age freezing bays preserve only their allocated quality-adjusted ranges. C
 
 With AAI Loaders 0.3.0 or later in lubricated or expensive mode, ordinary loaders have Mk1–Mk3 refrigerated variants. Lubricated variants still require AAI's lubricant supply. Graphics-only mode adds no variants. Preservation is applied to confirmed resident stacks on the loader's own transport lines; ordinary connected belts are unaffected. Items that pass through between scheduler observations may receive less than the nominal preservation rate.
 
+### Transport Drones (Continuous)
+
+Optional compatibility with **Transport Drones (Continuous) 2.1.14 exactly**. Adds refrigerated supply and request depots in Mk1–Mk3, slowing item spoilage in storage by factors of 5, 10 and 20. Each tier costs eight matching cooling units plus the ordinary depot (Mk1) or the previous refrigerated tier (Mk2/Mk3). Both the ordinary recipe and refrigeration research must be unlocked. Capacities and quality scaling are inherited from upstream. Upgrade by crafting the next tier; automatic placed-depot tier replacement is not provided.
+
+The startup setting **Transport Drones (Continuous): transit spoilage** offers two modes:
+
+- **Native (default):** cargo keeps upstream's unchanged in-flight freshness. Refrigerated depot storage still works.
+- **Cold chain:** ordinary supply cargo ages normally in transit; eligible cargo collected from a refrigerated supply depot ages at that depot's 5×/10×/20× preservation rate. The pickup tier determines the rate until delivery, after which the destination's own storage rate applies. Py nuclear and natural-transformation exclusions age normally in this mode.
+
+Only item cargo is refrigerated, not fuel, fluid cargo or depot configuration inventories. Unsupported versions of Transport Drones are rejected at startup to protect the integration; use 2.1.14 when playing with this mod. The mod works without Transport Drones installed.
+
 ## Settings and compatibility
 
 Legacy equipment and Space Age storage retain their independent configurable preservation rates (0 stops spoilage; 1 is normal; 2–100 slows by the selected factor). New Mk rates and deep-freezer temperature-based preservation are independent of those settings. Other settings control legacy capacities, power, processing budgets, refresh intervals and optional large-factory optimisation.
 
-- **Factorio 2.1.25 or later (2.1 series)** — minimum supported game version for the next release.
+- **Factorio 2.1.25 or later (2.1 series)** — minimum supported game version for version 1.4.0.
 - **Space Age** — optional. Adds the freezing cargo bay and, when the required prototype is available, the freezing unloading bay.
 - **Pyanodons and PyHardMode** — when the relevant Pyanodons compatibility mods are installed, refrigerator capacities are inherited from the corresponding vanilla chest prototypes. With PyIndustry installed, the freezing warehouse inherits the Py warehouse capacity. Capacities are read from the final prototypes, so changes made by PyHardMode to those prototypes are inherited.
-- **Full Pyanodons / PyHardMode:** refrigeration research follows Py1, logistic science and Py2, with deep freezing at Py3; each equipment variant also requires its ordinary recipe. Enable PyAE's `py-enable-decay` startup setting if you want Py spoilage. Nuclear materials, red-hot coke, time crystals, charged auogs and charged dingrits retain their natural decay or transformation rate.
+- **Full Pyanodons / PyHardMode:** refrigeration research follows Py1, logistic science and Py2, with deep freezing at Py3; each equipment variant also requires its ordinary recipe. Enable PyAE's `py-enable-decay` startup setting if you want Py spoilage. Items in the Py nuclear subgroup, red-hot coke, time crystals, charged auogs and charged dingrits retain their natural decay or transformation rates in storage and cold-chain transit. Native Transport Drones transit retains upstream behaviour.
 - **Factorio-Tiberium** — optional. Outside the full Py progression, when its fuel-cell prototype is available, the refrigerator recipe uses the Tiberium fuel cell instead of the uranium fuel cell. The recipe and new-game initialisation are tested with Tiberium 2.1.17 and flib 0.17.2 in Base Factorio.
 
 The automated upgrade suite targets the Factorio 2.1 releases from 1.0.1 onward. Original preservation-inserter and Cold Chain Rework identifier mappings are also tested with synthetic historical saves, but complete Factorio 2.0 saves and arbitrary mod-pack switches are not verified. Back up saves before changing between related mods or making a major mod change.
