@@ -3,6 +3,7 @@ local upstream = "__Transport_Drones_Continued_Fixed__/"
 local maps = require(upstream .. "shared")
 local libraries = {}
 local native_drone = require(upstream .. "script/transport_drone")
+require("__py-cold-chain-drone-seam-test__/contract-feasibility")("upstream-control", native_drone)
 -- This adapter executes in the integration mod's control environment. Supply
 -- the globals the upstream modules normally receive from their own entrypoint.
 shared = maps
