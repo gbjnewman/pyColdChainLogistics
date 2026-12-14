@@ -134,6 +134,7 @@ Do not move or rename files solely to make the tree look symmetrical. Update eve
 - Use clear, factual commit and pull-request descriptions.
 - Push the task branch and open a pull request against `main` when authorised to prepare the work for review.
 - Do not merge pull requests, publish releases, upload to the Mod Portal, change repository settings or alter secrets without explicit user approval.
+- Version bumps and player-facing changelog entries are prepared only when the maintainer requests a release. Merging the approved version-bump PR authorises the release workflow to publish that exact tested commit; ordinary development PRs must not change the version. Do not automatically generate or increment release metadata.
 - Never force-push, reset, clean or discard user work to make a branch or working tree appear tidy. Explain the issue and obtain approval before any destructive action.
 - Do not claim a pull request is ready until its exact head commit has the required successful checks and the diff has been reviewed.
 

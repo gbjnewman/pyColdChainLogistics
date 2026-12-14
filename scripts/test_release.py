@@ -1,10 +1,12 @@
 """Test local release packaging, metadata and thermal translations."""
 
+import hashlib
 import json
 from pathlib import Path
 import re
 import tempfile
 import unittest
+from unittest.mock import Mock
 import zipfile
 
 import release
@@ -93,6 +95,64 @@ class ReleaseTests(unittest.TestCase):
                 if relative.startswith("locale/") and relative.endswith("/base.cfg"):
                     with self.subTest(locale=relative):
                         self.assertEqual(cold_strings(relative), english)
+
+
+
+class PublishTests(unittest.TestCase):
+    def setUp(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.archive = Path(work.name) / "pyColdChainLogistics_1.4.0.zip"
+        self.archive.write_bytes(b"test archive")
+        self.http = Mock()
+        self.http.get.return_value = self.response({"releases": []})
+
+    @staticmethod
+    def response(payload, status=200):
+        return Mock(ok=status < 400, status_code=status, json=Mock(return_value=payload))
+
+    def test_upload_new_version(self):
+        self.http.post.side_effect = [
+            self.response({"upload_url": "https://example.invalid/upload"}),
+            self.response({"success": True}),
+        ]
+        release.publish_archive(self.archive, "1.4.0", "test-key", self.http)
+        init, finish = self.http.post.call_args_list
+        self.assertEqual(init.args[0], "https://mods.factorio.com/api/v2/mods/releases/init_upload")
+        self.assertEqual(init.kwargs["headers"], {"Authorization": "Bearer test-key"})
+        self.assertEqual(init.kwargs["data"], {"mod": "pyColdChainLogistics"})
+        self.assertEqual(finish.args[0], "https://example.invalid/upload")
+        self.assertNotIn("headers", finish.kwargs)
+        self.assertEqual(finish.kwargs["files"]["file"].name, str(self.archive))
+
+    def test_recover_identical_upload_without_reupload(self):
+        checksum = hashlib.sha1(self.archive.read_bytes(), usedforsecurity=False).hexdigest()
+        self.http.get.return_value = self.response({
+            "releases": [{"version": "1.4.0", "sha1": checksum}],
+        })
+        release.publish_archive(self.archive, "1.4.0", None, self.http)
+        self.http.post.assert_not_called()
+
+    def test_reject_conflicting_or_older_version(self):
+        for version, checksum, message in [
+            ("1.4.0", "different", "different ZIP bytes"),
+            ("1.4.1", "different", "newer Mod Portal version"),
+        ]:
+            with self.subTest(version=version):
+                self.http.get.return_value = self.response({
+                    "releases": [{"version": version, "sha1": checksum}],
+                })
+                with self.assertRaisesRegex(ValueError, message):
+                    release.publish_archive(self.archive, "1.4.0", "test-key", self.http)
+                self.http.post.assert_not_called()
+
+    def test_failed_upload_is_not_success(self):
+        self.http.post.side_effect = [
+            self.response({"upload_url": "https://example.invalid/upload"}),
+            self.response({"error": "InvalidModUpload", "message": "Invalid ZIP"}, 400),
+        ]
+        with self.assertRaisesRegex(ValueError, "InvalidModUpload"):
+            release.publish_archive(self.archive, "1.4.0", "test-key", self.http)
 
 
 if __name__ == "__main__":

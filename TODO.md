@@ -24,5 +24,5 @@ Production support is version-locked to Transport Drones (Continuous) 2.1.14. Re
 
 - [ ] Review the 1.4.0 release candidate documentation, then update the live Mod Portal listing after the corresponding release is published.
 - [ ] Check the candidate ZIP for correct metadata, changelog, locale keys/placeholders and required assets/modules. Exclude standalone fixtures and developer-only files; retain runtime-required test modules. Establish that the package corresponds to the tested source.
-- [ ] Run the relevant existing CI checks and publish manually when approved. Follow the README release process.
+- [ ] Complete the approved 1.4.0 publication using the manual release process if not already published. Future approved version bumps use the automated README release process.
 
