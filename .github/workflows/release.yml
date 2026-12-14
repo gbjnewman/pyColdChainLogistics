@@ -5,6 +5,12 @@ on:
     workflows: [Core Tests, AAI Loader Tests]
     branches: [main]
     types: [completed]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version already prepared on main (e.g. 1.4.0)'
+        required: true
+        type: string
 
 permissions:
   actions: read
@@ -17,18 +23,20 @@ concurrency:
 jobs:
   publish:
     if: >-
-      ${{ github.event.workflow_run.event == 'push' &&
-          github.event.workflow_run.conclusion == 'success' &&
-          github.event.workflow_run.head_repository.full_name == github.repository }}
+      ${{ (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+          (github.event.workflow_run.event == 'push' &&
+           github.event.workflow_run.conclusion == 'success' &&
+           github.event.workflow_run.head_repository.full_name == github.repository) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+      RELEASE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      REQUESTED_VERSION: ${{ inputs.version || '' }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -38,10 +46,17 @@ jobs:
           set -euo pipefail
           git merge-base --is-ancestor "$RELEASE_SHA" origin/main
           version=$(jq -er '.version | select(test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))' info.json)
-          previous=$(git show HEAD^1:info.json | jq -er .version)
-          if [[ "$version" == "$previous" ]]; then
-            echo "Version unchanged; no release."
-            exit 0
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            if [[ "$version" != "$REQUESTED_VERSION" ]]; then
+              echo "Requested version does not match info.json." >&2
+              exit 1
+            fi
+          else
+            previous=$(git show HEAD^1:info.json | jq -er .version)
+            if [[ "$version" == "$previous" ]]; then
+              echo "Version unchanged; no release."
+              exit 0
+            fi
           fi
           if [[ "$(git rev-parse HEAD)" != "$RELEASE_SHA" ]]; then
             echo "Checkout does not match the tested source." >&2
@@ -49,7 +64,8 @@ jobs:
           fi
           ready=$(gh run list --commit "$RELEASE_SHA" --event push --limit 100 --json workflowName,conclusion | jq '[.[] | select(.conclusion == "success") | .workflowName] | (index("Core Tests") != null and index("AAI Loader Tests") != null)')
           if [[ "$ready" != true ]]; then
-            echo "Both CI workflows must succeed; no release from this completion."
+            echo "Both CI workflows must succeed for $RELEASE_SHA."
+            if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then exit 1; fi
             exit 0
           fi
           if git show-ref --verify --quiet "refs/tags/v$version"; then
