@@ -147,6 +147,8 @@ See [AGENTS.md](AGENTS.md) for contribution constraints and [TODO.md](TODO.md) f
 
 ### Automated tests
 
+All nine required CI jobs run on every pull request and push to `main`, including documentation-only changes, to satisfy branch protection with genuine test results.
+
 CI uses [Factorio Test](https://github.com/GlassBricks/FactorioTest) CLI 3.7.0, Node.js 22 and Factorio 2.1.25. Base, Space Age and standalone PyIndustry use the integration suite; Full Py and PyHardMode cover native and cold-chain drone transit. AAI prototype coverage spans six supported configurations, with runtime checks in representative profiles. CI checks historical save upgrades, release packaging and deterministic scheduler bounds. Performance comparisons and whole-factory UPS measurements are opt-in: dispatch **Core Tests** manually when a performance-sensitive change warrants them.
 
 To run the Space Age suite locally with Node.js installed:
@@ -168,7 +170,7 @@ The workflow builds the validated ZIP, uploads it to the Factorio Mod Portal, th
 
 One-time setup: create a Factorio API key with **ModPortal: Upload Mods** permission at [factorio.com/profile](https://factorio.com/profile), and store it as the repository Actions secret `FACTORIO_MOD_PORTAL_UPLOAD_API_KEY`. The built-in GitHub token handles GitHub releases. The existing Edit Mods key remains separate.
 
-If the release workflow fails, inspect the failed step and rerun it on the same commit. If the portal already contains the identical ZIP, upload is skipped and GitHub publication can continue; a conflicting ZIP or tag is an error, not something to overwrite. Review/remove an incomplete GitHub release draft before retrying. Do not start a new version while a release is unresolved. For an already-prepared version (including 1.4.0, which was merged before automation existed), merge the automation PR and let main's CI finish, then open **Actions → Release → Run workflow**, select `main`, and enter the exact version from `info.json`. This explicitly authorises publication of the tested main commit without another version bump. The same nine checks are enforced. Ordinary merges still do not publish automatically.
+If the release workflow fails, inspect the failed step and rerun it on the same commit. If the portal already contains the identical ZIP, upload is skipped and GitHub publication can continue; a conflicting ZIP or tag is an error, not something to overwrite. Review/remove an incomplete GitHub release draft before retrying. Do not start another version while a release is unresolved. Normal publication is automatic after an approved version bump is merged and both CI workflows pass for that exact main commit. The manual **Run workflow** input is reserved for an explicitly approved version already on `main` or recovery; it must match `info.json`. Ordinary merges without a version change do not publish.
 
 #### Manual fallback
 
@@ -191,7 +193,7 @@ If the API is unavailable or any required check is not successful, preparation f
 
 ### Mod Portal listing
 
-Edit `mod-portal/metadata.json` and `mod-portal/description.md`. The **Update Mod Portal Information** workflow previews changes by default; select **Publish** only to update the live listing after the corresponding mod release is live.
+Edit `mod-portal/metadata.json` and `mod-portal/description.md`. The release workflow uploads the mod ZIP and changelog; it does not update the listing summary or description. After a release is live, run [**Update Mod Portal Information**](https://github.com/gbjnewman/pyColdChainLogistics/actions/workflows/update-mod-portal-info.yml). Preview is the default; select **Publish** only after reviewing the preview.
 
 Publishing requires a Factorio API key with **ModPortal: Edit Mods** permission stored as the repository Actions secret `FACTORIO_MOD_PORTAL_EDIT_API_KEY`. No release-upload permission is needed. Never commit credentials.
 
