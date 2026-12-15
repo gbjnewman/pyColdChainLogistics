@@ -1,53 +1,88 @@
-# Building artwork iconography
+# Cold-chain visual identity and in-world badge standard
 
-**Status:** Initial building implementation merged; follow-up equipment audit remains  
-**Scope:** pyColdChainLogistics placeable buildings and their generated variants  
+**Status:** Approved visual direction; rollout not yet implemented  
+**Scope:** Every player-facing cold-chain placeable entity and its associated item/menu representation  
 **Last updated:** 15 December 2026
 
 ## Purpose
 
-Give the mod's placeable buildings clear, size-appropriate in-world markings that connect their appearance to the existing item/menu icon language. These are small decals or identification plates on the building artwork, not full menu icons pasted over the sprite.
+Give players an immediate, consistent visual way to recognise cold-chain buildings and equipment in menus and in the world. Badges identify the cold-chain family and its tier or freezing capability. Apply them across the mod's player-facing equipment, not only the original storage-building subset.
 
-This is a visual/readability change only. It must not change gameplay, recipes, research progression, prototype identifiers, save data or runtime behaviour.
+This is a visual/readability change. It must not change gameplay, recipes, research progression, prototype identifiers, save data, preservation behaviour or runtime scheduling.
 
-## Visual rules
+## Approved badge artwork
 
-- Reuse the existing `thermal-mk1.png`, `thermal-mk2.png`, `thermal-mk3.png` and `thermal-mk4.png` badges.
-- Mk1–Mk3 identify refrigeration tiers. They do not use a snowflake.
-- Mk4's existing `F + snowflake` badge identifies freezing/deep freezing. Reserve the snowflake for that capability.
-- Place marks on the primary building body, normally near an upper corner. Scale and position from the entity footprint: compact on 1x1 containers, progressively larger on warehouses and cargo bays.
-- Preserve the source artwork, tint, shadows, lights, animation and direction handling. Add a separate overlay layer rather than editing or recolouring the source image.
-- For layered Space Age cargo-bay graphics, mark the main `object` layer only. Do not mark shadows, connection tiles or cargo hatches.
-- Do not add recurring runtime work. Marks are data-stage sprite layers.
+The new uploaded artwork is the approved badge family and replaces the previous small badge designs as the visual standard:
 
-## Initial implementation (merged in PR #121)
+| Badge asset | Meaning |
+| --- | --- |
+| `thermal-mk1.png` | Refrigeration tier 1 |
+| `thermal-mk2.png` | Refrigeration tier 2 |
+| `thermal-mk3.png` | Refrigeration tier 3 |
+| `thermal-freezer.png` | Freezing / deep-freezing equipment |
 
-The first implementation block covers the main storage-building families and freezing logistics structures:
+The four supplied files are 512 × 512 RGBA PNGs with transparent backgrounds. They were uploaded under `graphics/icons/new-icons/` on branch `art/archive-industrial-tier-badge-concepts`, commit `d815ea24c30b07adae802ff101b0780a7c0a6785`.
 
-- Mk1–Mk3 variants of vanilla steel/logistic chests and PyIndustry storage buildings.
-- The PyIndustry deep-freezing warehouse and the non-Py fallback freezer.
-- Refrigerated Transport Drones supply/request depot buildings (Mk1–Mk3).
-- The legacy powered freezing warehouse.
-- Space Age freezing cargo bay and unloading bay, including their platform artwork.
-- The visible platform-freezing technology and the corresponding freezing item/menu icons.
+The snowflake is an intentional shared motif across the new badge family. **It is not reserved exclusively for the freezer badge.** The MK1, MK2 and MK3 badges retain their snowflake artwork; the tier label and distinct badge construction communicate the tier. The freezer badge communicates the separate freezing/deep-freezing role.
 
-The existing internal Transport Drones quality chests and the hidden warehouse power proxy are helper entities, not independently placeable player buildings, so they do not receive separate marks.
+Do not revert to the previous tiny badges or redesign the supplied artwork back into the old visual language. Preserve the uploaded master assets. Any technical scaling or derived output must retain the approved artwork and its visual identity.
 
-**Implementation record:** PR #121 merged on 15 December 2026 as `4745ae24f26d5be00566a4dcef108aaf440625c6`. All nine required CI jobs passed on PR head `a0f357fdfd86ac55772851b0cbd8297d1be7542e`. The prototype audit confirms that the expected menu and in-world badge layers are present in generated prototypes. It does not establish in-game placement or legibility; retain the normal-zoom visual inspection as a separate manual check.
+The new files are not yet integrated into the production graphics helper. Until the integration block is merged, the existing production references remain in use. Do not delete the old assets until the repository has no remaining references to them.
 
-## Follow-up audit
+## Badge assignment
 
-These are the remaining art tasks. Other placeable equipment uses different artwork structures and should be handled separately rather than forcing a generic badge onto unsuitable sprites:
+Assign badges from the actual cold-chain prototype role and tier:
 
-- AAI loaders.
-- Inserters.
-- Cargo wagons and other rolling stock.
+- MK1, MK2 and MK3 identify their corresponding refrigeration tiers.
+- FREEZER identifies equipment whose role is freezing or deep-freezing.
+- Do not infer a tier solely from a default preservation rate.
+- Include untiered legacy refrigeration equipment in the full audit, but do not silently mislabel it as MK1. If none of the supplied badges truthfully represents an untiered prototype, record that mapping gap for an explicit design decision rather than assigning a misleading tier.
+- If a prototype genuinely combines capabilities or does not fit these mappings, record the case during the audit instead of inventing a mapping.
+
+## Coverage
+
+The rollout covers every player-facing cold-chain placeable entity and its associated item/menu icon across supported configurations. Audit and mark, where present:
+
+- Vanilla steel and logistic chest cold-chain variants.
+- PyIndustry storage buildings and their generated cold-chain variants.
+- Deep-freezing warehouses and other freezer structures.
+- Refrigerated Transport Drones supply/request depots.
+- Space Age freezing cargo bays, unloading bays and platform-facing artwork.
+- AAI Loaders cold-chain variants or equipment explicitly adapted by this mod.
+- Cold-chain-specific inserter variants or inserter equipment that the mod makes part of its cold-chain offering.
+- Cargo wagons and other rolling stock with cold-chain variants or functionality.
 - The legacy refrigerator and its logistic variants.
+- Any additional player-facing cold-chain buildings or equipment found by the prototype audit.
 
-Do not label un-tiered legacy refrigeration equipment as Mk1 merely because its default preservation rate matches Mk1. Its rate is configurable and the legacy item is not a thermal-tier prototype. Do not apply the snowflake to refrigeration-only equipment.
+Do not badge unrelated vanilla equipment merely because it can interact with a cold-chain building. Hidden helpers, internal quality chests and power proxies are not independently player-facing entities and do not need their own marks.
 
-## Verification
+The item/menu icon and the in-world representation should use the same badge assignment wherever both surfaces exist. The in-world mark is important: a player should be able to recognise the cold-chain role of the placed equipment without opening its menu.
 
-The existing prototype audit should verify both menu badges and in-world sprite overlays for representative base, PyIndustry, Transport Drones and Space Age configurations. A passing prototype check confirms the badge layer is present in the generated prototype data; visual placement and legibility still require an in-game inspection at normal zoom.
+## In-world artwork rules
 
-No gameplay or save-compatibility tests are needed for a sprite-only change, but the repository's required CI matrix must pass on the exact pull-request commit.
+- Put the badge on the primary visible body or another clear, player-visible part of the equipment.
+- Adapt size, position and treatment to the actual sprite, footprint and equipment type. A building decal, inserter mark and rolling-stock plate need not use identical placement.
+- Keep the badge recognisable at normal gameplay zoom and avoid obscuring important source-art details.
+- Preserve the original artwork, animation, direction/rotation handling, visual variations, quality tint, shadows, lights, connection tiles and cargo hatches.
+- Use a separate overlay or another Factorio-supported visual layer. Do not replace upstream artwork simply to make room for a badge.
+- For sprites without a directly exposed body layer, use an appropriate supported visualisation mechanism while preserving existing visualisations.
+- Keep this work in the data stage. Do not add recurring runtime scans, tick handlers or other runtime cost.
+- Respect optional integrations and derive the final badge target from the prototypes actually loaded in each supported configuration.
+
+## Implementation and verification
+
+The work is split into reviewable blocks:
+
+1. **Visual standard (this document):** record the approved assets, meanings, mapping rules and full coverage.
+2. **Shared integration:** make the uploaded assets available to the production graphics helper and replace old badge references consistently for menu icons and in-world marks.
+3. **Full entity audit and application:** cover all player-facing cold-chain buildings and equipment listed above, including equipment-specific sprite structures.
+4. **Visual verification:** inspect representative menu icons and in-world marks at actual UI size and normal gameplay zoom; verify placement on materially different sprite families.
+5. **Closeout:** reconcile this document and `TODO.md` against the implementation.
+
+Prototype checks can confirm that the correct badge layer is present in generated prototypes; they cannot prove that it is positioned well or legible in-game. Manual visual inspection remains necessary. Run the existing required CI matrix on the exact PR commit. Keep testing proportionate to this visual-only change: no gameplay or save-migration test expansion is needed unless implementation evidence identifies a behavioural risk.
+
+## Existing implementation status
+
+PR #121 (`4745ae24f26d5be00566a4dcef108aaf440625c6`) introduced the first storage/freezing in-world marks using the previous badge artwork. Its prototype checks established that expected layers were present, but did not establish in-game placement or legibility.
+
+That implementation is a starting point for the wider rollout, not the final visual standard. The new uploaded badge family supersedes its old badge artwork. The full equipment audit remains outstanding.
