@@ -449,8 +449,10 @@ def check(data, full_py, industry, space_age, transport_drones=False):
     if not industry:
         name = "freezing-warehouse"
         assert items[name]["place_result"] == name
-        check_icons(items["preservation-warehouse"], items[name]["icons"], 4)
-        check_icons(items["preservation-warehouse"], data["container"][name]["icons"], 4)
+        assert items[name]["icons"] == items["preservation-warehouse"]["icons"], (
+            "Fallback freezer item icon must preserve the legacy freezer's F + snowflake badge")
+        assert data["container"][name]["icons"] == items["preservation-warehouse"]["icons"], (
+            "Fallback freezer entity icon must preserve the legacy freezer's F + snowflake badge")
         if items["preservation-warehouse"].get("dark_background_icons"):
             check_icons({"icons": items["preservation-warehouse"]["dark_background_icons"]},
                         items[name]["dark_background_icons"], 4)
