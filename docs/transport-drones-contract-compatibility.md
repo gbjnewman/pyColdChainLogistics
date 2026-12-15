@@ -1,6 +1,6 @@
 # Transport Drones compatibility layer and contract validation
 
-**Status:** Planned, not implemented. The C1 feasibility investigation is partially complete; its native probe found that Lua function fingerprints cannot certify transitive compatibility. Production support remains locked to Continuous 2.1.14 and 2.1.15. This is a successor plan to the released integration described in [transport-drones-continued-compatibility.md](transport-drones-continued-compatibility.md). Structural checks may improve diagnostics, but they do not supersede the version allowlist. Complete one block per review; no upstream modification, new gameplay or release is authorised by this worklist.
+**Status:** Planned, not implemented. The C1 feasibility investigation is partially complete; its native probe found that Lua function fingerprints cannot certify transitive compatibility. Production support remains locked to Continuous 2.1.14 and 2.1.15. This plan covers future validation and adapter hardening for the released integration documented in the [README's Transport Drones (Continuous) section](../README.md#transport-drones-continuous). Structural checks may improve diagnostics, but they do not supersede the version allowlist. Complete one block per review; no upstream modification, new gameplay or release is authorised by this worklist.
 
 ## Objective
 
