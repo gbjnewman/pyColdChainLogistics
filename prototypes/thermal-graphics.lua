@@ -183,6 +183,52 @@ local function add_cargo_bay_mark(picture, tier, bounds)
     return marked
 end
 
+local function add_stateless_mark(entity, tier, bounds)
+    local path = badge_path(tier)
+    if has_badge(entity.stateless_visualisation, path)
+        or has_badge(entity.stateless_visualisation_variations, path) then
+        return true
+    end
+
+    local scale, shift = badge_geometry(bounds)
+    local visualisation = {
+        animation = badge_sprite(tier, scale, shift, true),
+        count = 1,
+        probability = 1,
+        render_layer = "object",
+        can_lay_on_the_ground = false,
+    }
+    local existing = entity.stateless_visualisation
+    if existing then
+        if existing.animation or existing.light or existing.nested_visualisations then
+            entity.stateless_visualisation = {existing, visualisation}
+        else
+            table.insert(existing, visualisation)
+        end
+    elseif entity.stateless_visualisation_variations
+        and #entity.stateless_visualisation_variations > 0 then
+        for index, variation in ipairs(entity.stateless_visualisation_variations) do
+            local badge = table.deepcopy(visualisation)
+            if variation.animation or variation.light or variation.nested_visualisations then
+                entity.stateless_visualisation_variations[index] = {variation, badge}
+            else
+                table.insert(variation, badge)
+            end
+        end
+    else
+        entity.stateless_visualisation = visualisation
+    end
+    entity.draw_stateless_visualisations_in_ghost = true
+    return true
+end
+
+-- Use an entity-anchored overlay when its primary artwork is directional,
+-- animated, or otherwise unsuitable for a direct sprite-layer insertion.
+function graphics.add_stateless_tier_mark(entity, tier)
+    if type(entity) ~= "table" then return false end
+    return add_stateless_mark(entity, tier, entity.selection_box or entity.collision_box)
+end
+
 function graphics.add_building_tier_mark(entity, tier)
     local bounds = entity.selection_box or entity.collision_box
 
@@ -210,41 +256,7 @@ function graphics.add_building_tier_mark(entity, tier)
     -- Some vanilla logistic-container prototypes expose no mod-accessible
     -- body sprite. Add a static, data-stage visualisation instead of replacing
     -- the engine's built-in chest artwork with a different picture.
-    local path = badge_path(tier)
-    if has_badge(entity.stateless_visualisation, path)
-        or has_badge(entity.stateless_visualisation_variations, path) then
-        return true
-    end
-
-    local scale, shift = badge_geometry(bounds)
-    local visualisation = {
-        animation = badge_sprite(tier, scale, shift, true),
-        count = 1,
-        probability = 1,
-        render_layer = "object",
-        can_lay_on_the_ground = false,
-    }
-    local existing = entity.stateless_visualisation
-    if existing then
-        if existing.animation or existing.light or existing.nested_visualisations then
-            entity.stateless_visualisation = {existing, visualisation}
-        else
-            table.insert(existing, visualisation)
-        end
-    elseif entity.stateless_visualisation_variations then
-        for index, variation in ipairs(entity.stateless_visualisation_variations) do
-            local badge = table.deepcopy(visualisation)
-            if variation.animation or variation.light or variation.nested_visualisations then
-                entity.stateless_visualisation_variations[index] = {variation, badge}
-            else
-                table.insert(variation, badge)
-            end
-        end
-    else
-        entity.stateless_visualisation = visualisation
-    end
-    entity.draw_stateless_visualisations_in_ghost = true
-    return true
+    return add_stateless_mark(entity, tier, bounds)
 end
 
 return graphics
