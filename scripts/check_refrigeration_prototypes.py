@@ -178,7 +178,11 @@ def check_transport_drones(data, items):
             item = items[item_name]
             entity = machines[entity_name]
             assert item["place_result"] == entity_name, (family, tier, item.get("place_result"))
-            check_world_mark(entity.get("graphics_set"), tier, entity_name)
+            check_world_mark({
+                "graphics_set": entity.get("graphics_set"),
+                "stateless_visualisation": entity.get("stateless_visualisation"),
+                "stateless_visualisation_variations": entity.get("stateless_visualisation_variations"),
+            }, tier, entity_name)
             assert entity["minable"] == remap_mining_result(
                 source_entity["minable"], base_item, item_name), (family, tier, entity["minable"])
             assert item["stack_size"] == source_item["stack_size"], (family, tier)
@@ -261,7 +265,11 @@ def check(data, full_py, industry, space_age, transport_drones=False):
         check_icons(items[ordinary], items[variant]["icons"], tier)
         check_icons(items[ordinary], entity["icons"], tier)
         if kind in ("container", "logistic-container"):
-            check_world_mark(entity.get("picture") or entity.get("pictures"), tier, variant)
+            check_world_mark(
+                entity.get("picture") or entity.get("pictures")
+                or entity.get("stateless_visualisation")
+                or entity.get("stateless_visualisation_variations"),
+                tier, variant)
         if items[ordinary].get("dark_background_icons"):
             check_icons({"icons": items[ordinary]["dark_background_icons"]},
                         items[variant]["dark_background_icons"], tier)
