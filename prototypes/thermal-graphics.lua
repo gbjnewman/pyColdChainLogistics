@@ -24,13 +24,29 @@ local function tinted_color(original, tint)
     }
 end
 
+local BADGE_SIZE = 512
+local BADGE_REFERENCE_SIZE = 64
+local BADGE_ROOT = "__pyColdChainLogistics__/graphics/icons/new-icons/"
+
+local badge_files = {
+    [1] = "thermal-mk1.png",
+    [2] = "thermal-mk2.png",
+    [3] = "thermal-mk3.png",
+    [4] = "thermal-freezer.png",
+}
+
+local function badge_path(tier)
+    local filename = assert(badge_files[tier],
+        "Unknown cold-chain badge tier: " .. tostring(tier))
+    return BADGE_ROOT .. filename
+end
+
 function graphics.icons(source, tier)
     local result = source.icons and table.deepcopy(source.icons)
         or {{icon = source.icon, icon_size = source.icon_size or 64}}
-    local badge = "__pyColdChainLogistics__/graphics/icons/thermal-mk" .. tier .. ".png"
+    local badge = badge_path(tier)
     -- A freezing prototype can be used as the source for the non-Py fallback
-    -- freezer. Preserve its existing tier treatment rather than tinting and
-    -- appending the same badge a second time.
+    -- freezer. Preserve its existing badge rather than appending it twice.
     if result[#result] and result[#result].icon == badge then return result end
     for _, layer in ipairs(result) do
         layer.icon_size = layer.icon_size or source.icon_size or 64
@@ -38,7 +54,7 @@ function graphics.icons(source, tier)
     end
     result[#result + 1] = {
         icon = badge,
-        icon_size = 64,
+        icon_size = BADGE_SIZE,
     }
     return result
 end
@@ -47,8 +63,9 @@ end
 function graphics.tint_graphics(sprite, tint)
     if type(sprite) ~= "table" then return end
     if sprite.filename or sprite.filenames or sprite.stripes then
-        local tier_badge = sprite.filename
-            and sprite.filename:match("/thermal%-mk%d+%.png$") ~= nil
+        local tier_badge = sprite.filename and (
+            sprite.filename:match("/thermal%-mk%d+%.png$") ~= nil
+            or sprite.filename:match("/thermal%-freezer%.png$") ~= nil)
         if not tier_badge and not sprite.draw_as_shadow and not sprite.draw_as_light then
             sprite.tint = tint
         end
@@ -78,11 +95,13 @@ end
 
 local function badge_sprite(tier, scale, shift, animation)
     local badge = {
-        filename = "__pyColdChainLogistics__/graphics/icons/thermal-mk" .. tier .. ".png",
-        width = 64,
-        height = 64,
+        filename = badge_path(tier),
+        width = BADGE_SIZE,
+        height = BADGE_SIZE,
         priority = "high",
-        scale = scale,
+        -- Keep the established world-space footprint while using the full
+        -- 512px source artwork rather than cropping it to the old 64px size.
+        scale = scale * BADGE_REFERENCE_SIZE / BADGE_SIZE,
         shift = shift,
         rotate_shift = true,
     }
@@ -105,7 +124,7 @@ end
 local function add_badge(sprite, tier, scale, shift)
     if type(sprite) ~= "table" then return false end
 
-    local path = "__pyColdChainLogistics__/graphics/icons/thermal-mk" .. tier .. ".png"
+    local path = badge_path(tier)
     if has_badge(sprite, path) then return true end
 
     local animation = sprite.frame_count ~= nil or sprite.line_length ~= nil
@@ -191,9 +210,9 @@ function graphics.add_building_tier_mark(entity, tier)
     -- Some vanilla logistic-container prototypes expose no mod-accessible
     -- body sprite. Add a static, data-stage visualisation instead of replacing
     -- the engine's built-in chest artwork with a different picture.
-    local badge_path = "__pyColdChainLogistics__/graphics/icons/thermal-mk" .. tier .. ".png"
-    if has_badge(entity.stateless_visualisation, badge_path)
-        or has_badge(entity.stateless_visualisation_variations, badge_path) then
+    local path = badge_path(tier)
+    if has_badge(entity.stateless_visualisation, path)
+        or has_badge(entity.stateless_visualisation_variations, path) then
         return true
     end
 
