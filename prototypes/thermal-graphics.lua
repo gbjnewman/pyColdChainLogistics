@@ -27,12 +27,17 @@ end
 function graphics.icons(source, tier)
     local result = source.icons and table.deepcopy(source.icons)
         or {{icon = source.icon, icon_size = source.icon_size or 64}}
+    local badge = "__pyColdChainLogistics__/graphics/icons/thermal-mk" .. tier .. ".png"
+    -- A freezing prototype can be used as the source for the non-Py fallback
+    -- freezer. Preserve its existing tier treatment rather than tinting and
+    -- appending the same badge a second time.
+    if result[#result] and result[#result].icon == badge then return result end
     for _, layer in ipairs(result) do
         layer.icon_size = layer.icon_size or source.icon_size or 64
         layer.tint = tinted_color(layer.tint, graphics.tints[tier])
     end
     result[#result + 1] = {
-        icon = "__pyColdChainLogistics__/graphics/icons/thermal-mk" .. tier .. ".png",
+        icon = badge,
         icon_size = 64,
     }
     return result
@@ -42,7 +47,9 @@ end
 function graphics.tint_graphics(sprite, tint)
     if type(sprite) ~= "table" then return end
     if sprite.filename or sprite.filenames or sprite.stripes then
-        if not sprite.draw_as_shadow and not sprite.draw_as_light then
+        local tier_badge = sprite.filename
+            and sprite.filename:match("/thermal%-mk%d+%.png$") ~= nil
+        if not tier_badge and not sprite.draw_as_shadow and not sprite.draw_as_light then
             sprite.tint = tint
         end
         return
