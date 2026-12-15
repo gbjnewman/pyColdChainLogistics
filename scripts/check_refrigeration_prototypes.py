@@ -363,7 +363,7 @@ def check(data, full_py, industry, space_age, transport_drones=False):
                 platform_graphics = entity.get("platform_graphics_set", {}).get("picture")
                 if platform_graphics:
                     check_world_mark(platform_graphics, 4, name + " platform artwork")
-                assert items[name]["icons"][-1]["icon"].endswith("thermal-mk4.png"), (
+                assert items[name]["icons"][-1]["icon"].endswith("thermal-freezer.png"), (
                     name, items[name].get("icons"))
         assert {"cold-chain-freezing", "space-platform"} <= set(platform["prerequisites"])
         freezer = "freezing-py-warehouse-basic" if industry else "freezing-warehouse"
@@ -483,7 +483,7 @@ def check(data, full_py, industry, space_age, transport_drones=False):
         assert items[name]["icons"] == items["preservation-warehouse"]["icons"], (
             "Fallback freezer item icon must preserve the legacy freezer's FREEZER badge")
         assert data["container"][name]["icons"] == items["preservation-warehouse"]["icons"], (
-            "Fallback freezer entity icon must preserve the legacy freezer's F + snowflake badge")
+            "Fallback freezer entity icon must preserve the legacy freezer's FREEZER badge")
         if items["preservation-warehouse"].get("dark_background_icons"):
             check_icons({"icons": items["preservation-warehouse"]["dark_background_icons"]},
                         items[name]["dark_background_icons"], 4)
