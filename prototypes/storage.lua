@@ -2,6 +2,7 @@ local helpers = require("prototypes.helpers")
 local logistic_fridge_types = helpers.logistic_fridge_types
 local has_unloading_bay = helpers.has_unloading_bay
 local apply_preservation_tint = helpers.apply_preservation_tint
+local graphics = require("prototypes.thermal-graphics")
 
 -- Load mod settings
 local settings = {
@@ -160,8 +161,12 @@ warehouse.type = "container"
 
 -- Basic properties
 warehouse.flags = {"placeable-neutral", "placeable-player", "player-creation"}
-warehouse.icon = "__pyColdChainLogistics__/graphics/icons/preservation-warehouse.png"
-warehouse.icon_size = 256
+warehouse.icon = nil
+warehouse.icons = graphics.icons({
+  icon = "__pyColdChainLogistics__/graphics/icons/preservation-warehouse.png",
+  icon_size = 256,
+}, 4)
+warehouse.icon_size = nil
 warehouse.minable = {mining_time = 6, result = "preservation-warehouse"}
 warehouse.inventory_size = settings.large_chest_capacity
 warehouse.corpse = "big-remnants"
@@ -192,6 +197,8 @@ warehouse.picture = {
 -- Collision and selection properties
 warehouse.collision_box = table.deepcopy(warehouse_collision_box)
 warehouse.selection_box = {{-3, -2.8}, {3, 3}}
+assert(graphics.add_building_tier_mark(warehouse, 4),
+  "Could not add deep-freezing mark to preservation-warehouse")
 warehouse.collision_mask = {
   layers = {
       item = true,
@@ -211,6 +218,14 @@ if mods["space-age"] then
   space_warehouse = table.deepcopy(data.raw["cargo-bay"]["cargo-bay"])
   space_warehouse.type = "cargo-bay"
   space_warehouse.name = "preservation-platform-warehouse"
+  space_warehouse.icon = nil
+  space_warehouse.icons = graphics.icons({
+    icons = {{
+      icon = data.raw["cargo-bay"]["cargo-bay"].icon,
+      icon_size = data.raw["cargo-bay"]["cargo-bay"].icon_size,
+      tint = {r=0.6, g=0.8, b=1.0, a=0.8},
+    }},
+  }, 4)
 
   -- Apply preservation tint to all graphics
   apply_preservation_tint(space_warehouse.graphics_set.picture)
@@ -226,6 +241,8 @@ if mods["space-age"] then
   space_warehouse.minable = {mining_time = 8, result = "preservation-platform-warehouse"}
   space_warehouse.inventory_size_bonus = settings.platform_bonus_capacity
   space_warehouse.surface_conditions = {}
+  assert(graphics.add_building_tier_mark(space_warehouse, 4),
+    "Could not add deep-freezing mark to preservation-platform-warehouse")
 end
 
 --[[ ------------------------- Space Platform Unloading Bay ------------------------- ]]--
@@ -237,6 +254,14 @@ if has_unloading_bay then
   space_warehouse_unloading = table.deepcopy(data.raw["cargo-bay"]["landing-pad-unloading-bay"])
   space_warehouse_unloading.type = "cargo-bay"
   space_warehouse_unloading.name = "preservation-platform-unloading-bay"
+  space_warehouse_unloading.icon = nil
+  space_warehouse_unloading.icons = graphics.icons({
+    icons = {{
+      icon = data.raw["cargo-bay"]["landing-pad-unloading-bay"].icon,
+      icon_size = data.raw["cargo-bay"]["landing-pad-unloading-bay"].icon_size,
+      tint = {r=0.6, g=0.8, b=1.0, a=0.8},
+    }},
+  }, 4)
 
   -- Apply preservation tint to all graphics
   apply_preservation_tint(space_warehouse_unloading.graphics_set.picture)
@@ -251,6 +276,8 @@ if has_unloading_bay then
   space_warehouse_unloading.minable = {mining_time = 8, result = "preservation-platform-unloading-bay"}
   space_warehouse_unloading.inventory_size_bonus = settings.platform_bonus_capacity
   space_warehouse_unloading.surface_conditions = {}
+  assert(graphics.add_building_tier_mark(space_warehouse_unloading, 4),
+    "Could not add deep-freezing mark to preservation-platform-unloading-bay")
 end
 
 

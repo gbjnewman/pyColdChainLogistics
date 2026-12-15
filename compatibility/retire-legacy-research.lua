@@ -3,6 +3,7 @@
 -- second competing progression to new players.
 local technologies = data.raw.technology
 local recipes = data.raw.recipe
+local graphics = require("prototypes.thermal-graphics")
 
 for _, name in ipairs({
     "refrigerater", "logistic-refrigerater", "preservation-warehouse-tech",
@@ -29,6 +30,8 @@ if old then
     technology.localised_name = {"technology-name.preservation-platform-warehouse"}
     technology.hidden = false
     technology.enabled = true
+    technology.icon = nil
+    technology.icons = graphics.icons(old, 4)
     technology.prerequisites = {"cold-chain-freezing", "space-platform"}
     technology.effects = {}
 

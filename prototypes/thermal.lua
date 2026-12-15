@@ -219,6 +219,27 @@ for _, equipment in ipairs(thermal.equipment) do
             if item.dark_background_icons and #item.dark_background_icons > 0 then
                 new_item.dark_background_icons = graphics.icons({icons = item.dark_background_icons, icon_size = item.icon_size}, tier)
             end
+            if equipment.type == "container" or equipment.type == "logistic-container" then
+                if not graphics.add_building_tier_mark(new_entity, tier) then
+                    local function describe(value)
+                        if type(value) ~= "table" then return type(value) end
+                        local keys = {}
+                        for key, child in pairs(value) do
+                            keys[#keys + 1] = tostring(key) .. ":" .. type(child)
+                        end
+                        table.sort(keys)
+                        return table.concat(keys, ",")
+                    end
+                    error("Could not add tier mark to storage building " .. name
+                        .. " (picture=" .. describe(new_entity.picture)
+                        .. "; pictures=" .. describe(new_entity.pictures)
+                        .. "; animation=" .. describe(new_entity.animation)
+                        .. "; animations=" .. describe(new_entity.animations)
+                        .. "; stateless_visualisation=" .. describe(new_entity.stateless_visualisation)
+                        .. "; stateless_visualisation_variations=" .. describe(new_entity.stateless_visualisation_variations)
+                        .. "; graphics_set=" .. describe(new_entity.graphics_set) .. ")")
+                end
+            end
             if equipment.kind == "loader" then
                 -- Leave the original mechanical belt animation/speed intact.
                 graphics.tint_graphics(new_entity.structure, graphics.tints[tier])
@@ -276,6 +297,8 @@ if not data.raw.container["freezing-py-warehouse-basic"] then
     entity.placeable_by = {item = name, count = 1}
     entity.next_upgrade, entity.fast_replaceable_group = nil, nil
     graphics.tint_graphics(entity.picture, graphics.tints[4])
+    assert(graphics.add_building_tier_mark(entity, 4),
+        "Could not add deep-freezing mark to " .. name)
     if source_item.dark_background_icons and #source_item.dark_background_icons > 0 then
         item.dark_background_icons = graphics.icons({icons = source_item.dark_background_icons, icon_size = source_item.icon_size}, 4)
     end
