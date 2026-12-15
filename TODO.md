@@ -13,11 +13,11 @@ Production support is version-locked to Transport Drones (Continuous) 2.1.14 and
 
 - [ ] Revisit refrigerated depot cooling-unit cost and progression only if player feedback or practical balance measurements identify a problem; the initial eight-unit cost per tier shipped in 1.4.0.
 
-### Compatibility layer and startup contract validation — planned
+### Compatibility layer and startup contract validation — planned (production allowlist unchanged)
 
 Replace the release-version lock only after proving that the actual upstream contracts can be validated safely. See the [staged technical plan](docs/transport-drones-contract-compatibility.md).
 
-- [ ] C1 — Audit private seams and transitive dependencies; prove deterministic function/contract fingerprint feasibility in normal Factorio loading contexts.
+- [ ] C1 — Complete the side-by-side 2.1.14/2.1.15 source and dependency comparison, plus the remaining Factorio build/platform observations relevant to any proposed structural checks. PR #120 established that `string.dump` omits captured upvalue values and remains source-line-sensitive even with stripped debug data; function fingerprints cannot certify transitive compatibility. Keep the exact-version allowlist. Structural checks may improve diagnostics, but must not approve unknown versions.
 - [ ] C2 — Isolate provider-specific integration behind a minimal compatibility boundary, preserving existing gameplay, saves and scheduler behaviour.
 - [ ] C3 — Add stage-appropriate validation and actionable failure diagnostics (exact stage, versions, mode, symbol/key, expected versus actual and remediation).
 - [ ] C4 — Add focused positive/negative native contract tests, reuse existing integration coverage and reproducible CI pins, and verify save safety and no recurring UPS overhead.
@@ -33,4 +33,5 @@ Replace the release-version lock only after proving that the actual upstream con
 
 ## 5. Building artwork and iconography
 
-- [ ] Complete the in-world iconography audit and implementation for every pyColdChainLogistics placeable building/variant. Follow [Building artwork iconography](docs/building-artwork-iconography.md): use Mk1–Mk3 for refrigeration, reserve F + snowflake for freezing, and adapt each mark to the building's footprint and sprite layers. The first storage/freezing-building block is in progress; AAI loaders and other handling/rolling-stock artwork remain to be audited. This is an art/readability task only; Artichorse's separate gameplay proposal is not included.
+- [ ] Inspect the storage/freezing building marks merged in PR #121 at normal gameplay zoom; prototype checks establish that the layers exist, not that their placement and legibility are good in-game.
+- [ ] Complete the remaining equipment-specific in-world iconography audit and implementation: AAI loaders, inserters, cargo wagons/other rolling stock, and the legacy refrigerator and its logistic variants. Follow [Building artwork iconography](docs/building-artwork-iconography.md); do not force a generic badge onto unsuitable sprite structures. This is an art/readability task only; Artichorse's separate gameplay proposal is not included.

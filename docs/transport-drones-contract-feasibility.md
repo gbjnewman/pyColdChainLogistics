@@ -1,6 +1,6 @@
 # Transport Drones contract-validation feasibility (C1 evidence)
 
-**Status:** 2.1.15 source call graph and native feasibility-probe results recorded. C1 remains open: a fresh 2.1.14 graph comparison and cross-platform/build stability evidence are outstanding. The production exact-version allowlist is unchanged. Planning PR #119 has been merged.
+**Status:** 2.1.15 source call graph and native feasibility-probe results recorded. C1 remains open pending a fresh 2.1.14 side-by-side source/dependency graph and the remaining build/platform evidence relevant to any proposed runtime checks. The probe establishes that function fingerprints cannot certify transitive compatibility; do not use them to relax the production exact-version allowlist. Planning PR #119 has been merged.
 
 ## Source snapshot and scope
 
@@ -106,4 +106,4 @@ For a future upstream release, the safe evidence path is:
 
 A supported upstream extension API remains preferable to depending on private runtime implementation details.
 
-No production code, release metadata, scheduler, persistent state or version policy was changed by this analysis. C1 remains open pending the 2.1.14 side-by-side source graph and the remaining build/platform evidence.
+No production code, release metadata, scheduler, persistent state or version policy was changed by this analysis. C1 remains open pending the 2.1.14 side-by-side source graph and the remaining build/platform evidence relevant to any proposed structural diagnostics.

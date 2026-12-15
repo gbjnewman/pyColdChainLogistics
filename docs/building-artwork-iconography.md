@@ -1,6 +1,6 @@
 # Building artwork iconography
 
-**Status:** In progress  
+**Status:** Initial building implementation merged; follow-up equipment audit remains  
 **Scope:** pyColdChainLogistics placeable buildings and their generated variants  
 **Last updated:** 15 December 2026
 
@@ -20,7 +20,7 @@ This is a visual/readability change only. It must not change gameplay, recipes, 
 - For layered Space Age cargo-bay graphics, mark the main `object` layer only. Do not mark shadows, connection tiles or cargo hatches.
 - Do not add recurring runtime work. Marks are data-stage sprite layers.
 
-## Current implementation block
+## Initial implementation (merged in PR #121)
 
 The first implementation block covers the main storage-building families and freezing logistics structures:
 
@@ -33,9 +33,11 @@ The first implementation block covers the main storage-building families and fre
 
 The existing internal Transport Drones quality chests and the hidden warehouse power proxy are helper entities, not independently placeable player buildings, so they do not receive separate marks.
 
+**Implementation record:** PR #121 merged on 15 December 2026 as `4745ae24f26d5be00566a4dcef108aaf440625c6`. All nine required CI jobs passed on PR head `a0f357fdfd86ac55772851b0cbd8297d1be7542e`. The prototype audit confirms that the expected menu and in-world badge layers are present in generated prototypes. It does not establish in-game placement or legibility; retain the normal-zoom visual inspection as a separate manual check.
+
 ## Follow-up audit
 
-Other placeable equipment uses different artwork structures and should be handled separately rather than forcing a generic badge onto unsuitable sprites:
+These are the remaining art tasks. Other placeable equipment uses different artwork structures and should be handled separately rather than forcing a generic badge onto unsuitable sprites:
 
 - AAI loaders.
 - Inserters.
