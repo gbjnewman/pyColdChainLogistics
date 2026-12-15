@@ -21,7 +21,7 @@ The production release-version lock remains in place. Structural checks may prov
 - [ ] C2 — Isolate provider-specific integration behind a minimal compatibility boundary, preserving existing gameplay, saves and scheduler behaviour.
 - [ ] C3 — Add stage-appropriate validation and actionable failure diagnostics (exact stage, versions, mode, symbol/key, expected versus actual and remediation).
 - [ ] C4 — Add focused positive/negative native contract tests, reuse existing integration coverage and reproducible CI pins, and verify save safety and no recurring UPS overhead.
-- [ ] C5 — Replace the runtime exact-version lock only after the validation gate passes; retain conservative rejection for unverifiable contracts and document tested versus contract-accepted versions.
+- [ ] C5 — Reassess version acceptance only if a reliable public API or equivalent authoritative upstream compatibility contract becomes available and focused native tests pass; otherwise retain the exact-version lock. Do not treat structural checks as semantic approval.
 - [ ] Evaluate a supported upstream extension API if offered (depot variants, capability discovery and cargo/transport-unit registration); not a dependency of C1–C5. New truck types and support for other forks require separate approval.
 
 ### Deferred investigations — not routine CI or release blockers
