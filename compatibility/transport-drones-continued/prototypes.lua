@@ -165,6 +165,8 @@ for _, family in ipairs(families) do
         set_mining_result(entity, family.base_item, item_name)
         set_placeable_by(entity, item_name)
         tint_entity_graphics(entity, tier)
+        assert(graphics.add_building_tier_mark(entity, tier),
+            "Could not add tier mark to Transport Drones depot " .. entity_name)
 
         local recipe = table.deepcopy(source_recipe)
         recipe.name = item_name
