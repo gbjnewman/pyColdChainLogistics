@@ -65,10 +65,15 @@ def colour(tint=None):
     return (*[c / scale for c in channels], 1 if alpha is None else alpha / scale)
 
 
+def badge_filename(tier):
+    return "thermal-freezer.png" if tier == 4 else f"thermal-mk{tier}.png"
+
+
 def check_icons(source, layers, tier):
     original = source.get("icons") or [{"icon": source["icon"]}]
     assert len(layers) == len(original) + 1, layers
-    assert layers[-1]["icon"].endswith(f"thermal-mk{tier}.png"), layers
+    assert layers[-1]["icon"].endswith(badge_filename(tier)), layers
+    assert layers[-1].get("icon_size") == 512, layers[-1]
     assert colour(layers[-1].get("tint")) == (1, 1, 1, 1), layers[-1]
     for before, after in zip(original, layers[:-1]):
         assert before["icon"] == after["icon"], (before, after)
@@ -92,11 +97,29 @@ def sprite_filenames(value):
     return []
 
 
+def sprite_nodes(value):
+    """Return sprite dictionaries nested in a prototype graphics structure."""
+    if isinstance(value, dict):
+        result = [value] if isinstance(value.get("filename"), str) else []
+        for child in value.values():
+            result.extend(sprite_nodes(child))
+        return result
+    if isinstance(value, list):
+        result = []
+        for child in value:
+            result.extend(sprite_nodes(child))
+        return result
+    return []
+
+
 def check_world_mark(graphics, tier, context):
-    expected = f"thermal-mk{tier}.png"
-    filenames = sprite_filenames(graphics)
-    assert any(path.endswith(expected) for path in filenames), (
-        f"{context}: missing in-world {expected} badge", filenames)
+    expected = badge_filename(tier)
+    matches = [sprite for sprite in sprite_nodes(graphics)
+               if sprite.get("filename", "").endswith(expected)]
+    assert matches, (
+        f"{context}: missing in-world {expected} badge", sprite_filenames(graphics))
+    assert all((sprite.get("width"), sprite.get("height")) == (512, 512)
+               for sprite in matches), (context, matches)
 
 
 def quantities(entries):
@@ -331,7 +354,7 @@ def check(data, full_py, industry, space_age, transport_drones=False):
     if space_age:
         platform = tech["cold-chain-platform-freezing"]
         assert not platform.get("hidden", False) and platform.get("enabled", True)
-        assert platform["icons"][-1]["icon"].endswith("thermal-mk4.png"), platform["icons"]
+        assert platform["icons"][-1]["icon"].endswith("thermal-freezer.png"), platform["icons"]
         for name in ("preservation-platform-warehouse", "preservation-platform-unloading-bay"):
             if name in data["cargo-bay"]:
                 entity = data["cargo-bay"][name]
@@ -458,7 +481,7 @@ def check(data, full_py, industry, space_age, transport_drones=False):
         name = "freezing-warehouse"
         assert items[name]["place_result"] == name
         assert items[name]["icons"] == items["preservation-warehouse"]["icons"], (
-            "Fallback freezer item icon must preserve the legacy freezer's F + snowflake badge")
+            "Fallback freezer item icon must preserve the legacy freezer's FREEZER badge")
         assert data["container"][name]["icons"] == items["preservation-warehouse"]["icons"], (
             "Fallback freezer entity icon must preserve the legacy freezer's F + snowflake badge")
         if items["preservation-warehouse"].get("dark_background_icons"):
