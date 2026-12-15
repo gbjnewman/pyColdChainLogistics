@@ -235,6 +235,8 @@ for _, equipment in ipairs(thermal.equipment) do
                         .. "; pictures=" .. describe(new_entity.pictures)
                         .. "; animation=" .. describe(new_entity.animation)
                         .. "; animations=" .. describe(new_entity.animations)
+                        .. "; stateless_visualisation=" .. describe(new_entity.stateless_visualisation)
+                        .. "; stateless_visualisation_variations=" .. describe(new_entity.stateless_visualisation_variations)
                         .. "; graphics_set=" .. describe(new_entity.graphics_set) .. ")")
                 end
             end
