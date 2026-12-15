@@ -293,6 +293,11 @@ def check(data, full_py, industry, space_age, transport_drones=False):
                 or entity.get("stateless_visualisation")
                 or entity.get("stateless_visualisation_variations"),
                 tier, variant)
+        else:
+            check_world_mark(
+                entity.get("stateless_visualisation")
+                or entity.get("stateless_visualisation_variations"),
+                tier, variant)
         if items[ordinary].get("dark_background_icons"):
             check_icons({"icons": items[ordinary]["dark_background_icons"]},
                         items[variant]["dark_background_icons"], tier)

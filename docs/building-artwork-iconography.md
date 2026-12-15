@@ -1,6 +1,6 @@
 # Cold-chain visual identity and in-world badge standard
 
-**Status:** Approved visual direction; shared badge integration implemented; full entity rollout outstanding  
+**Status:** Approved visual direction; tiered inserter, cargo-wagon and AAI-loader world badges implemented; untiered legacy mapping and visual inspection outstanding  
 **Scope:** Every player-facing cold-chain placeable entity and its associated item/menu representation  
 **Last updated:** 15 December 2026
 
@@ -27,7 +27,7 @@ The snowflake is an intentional shared motif across the new badge family. **It i
 
 Do not revert to the previous tiny badges or redesign the supplied artwork back into the old visual language. Preserve the uploaded master assets. Any technical scaling or derived output must retain the approved artwork and its visual identity.
 
-The production graphics helper now uses these four master files directly for generated item/menu icons and in-world marks. Menu layers declare the source size as 512 pixels; in-world sprites use the full 512 × 512 source and scale it relative to the existing 64-pixel world-space reference so the artwork is not cropped. Final placement and legibility still require in-game inspection. The earlier root-level badge files are retained during the wider audit; remove them only after a complete reference check proves they are unused.
+The production graphics helper uses these four master files directly for generated item/menu icons and in-world marks. Menu layers declare the source size as 512 pixels; in-world sprites use the full 512 × 512 source and scale it relative to the existing 64-pixel world-space reference so the artwork is not cropped. Tiered inserters, cargo wagons and AAI loaders use entity-anchored stateless overlays rather than rewriting their directional or moving artwork. Final placement and legibility still require in-game inspection. The earlier root-level badge files are retained during the wider audit; remove them only after a complete reference check proves they are unused.
 
 ## Badge assignment
 
@@ -83,4 +83,4 @@ Prototype checks can confirm that the correct badge layer is present in generate
 
 ## Existing implementation status
 
-PR #121 (`4745ae24f26d5be00566a4dcef108aaf440625c6`) introduced the first storage/freezing in-world marks using the previous badge artwork. The shared graphics helper now selects the approved MK1/MK2/MK3/FREEZER assets instead. Prototype checks establish that expected layers and source dimensions are present, but do not establish in-game placement or legibility. The full equipment audit remains outstanding.
+PR #121 (`4745ae24f26d5be00566a4dcef108aaf440625c6`) introduced the first storage/freezing in-world marks using the previous badge artwork. The shared graphics helper now selects the approved MK1/MK2/MK3/FREEZER assets instead. This rollout adds entity-anchored in-world marks to generated tiered inserters, cargo wagons and AAI loaders, while leaving their original directional, animated and rolling-stock artwork intact. Prototype checks establish that the expected badge and source dimensions are present, but do not establish in-game placement or legibility. Untiered legacy refrigerators, logistic refrigerators, preservation wagons and preservation inserters remain in the audit because the supplied badge family does not yet have an agreed honest mapping for them.

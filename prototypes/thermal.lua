@@ -239,6 +239,9 @@ for _, equipment in ipairs(thermal.equipment) do
                         .. "; stateless_visualisation_variations=" .. describe(new_entity.stateless_visualisation_variations)
                         .. "; graphics_set=" .. describe(new_entity.graphics_set) .. ")")
                 end
+            else
+                assert(graphics.add_stateless_tier_mark(new_entity, tier),
+                    "Could not add in-world tier mark to " .. equipment.kind .. " " .. name)
             end
             if equipment.kind == "loader" then
                 -- Leave the original mechanical belt animation/speed intact.

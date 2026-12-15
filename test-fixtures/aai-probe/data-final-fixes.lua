@@ -1,5 +1,16 @@
 local mode = settings.startup["aai-loaders-mode"].value
 local loaders = data.raw["loader-1x1"]
+local function has_badge(value, path)
+    if type(value) ~= "table" then return false end
+    if value.filename == path then
+        return value.width == 512 and value.height == 512
+    end
+    for _, child in pairs(value) do
+        if has_badge(child, path) then return true end
+    end
+    return false
+end
+
 local count = 0
 for name, loader in pairs(loaders) do
     if name:match("^aai%-.*loader$") and not name:match("%-cold%-chain%-mk%d%-loader$") then
@@ -19,7 +30,18 @@ for name, loader in pairs(loaders) do
                     assert(entity.speed == loader.speed, "wrong mechanical speed")
                     assert(entity.filter_count == loader.filter_count, "wrong filter count")
                     assert(entity.max_belt_stack_size == loader.max_belt_stack_size, "wrong stack size")
-                    assert(data.raw.item[variant].place_result == variant)
+                    local item = assert(data.raw.item[variant])
+                    assert(item.place_result == variant)
+                    local badge = "__pyColdChainLogistics__/graphics/icons/new-icons/thermal-mk"..tier..".png"
+                    assert(item.icons and item.icons[#item.icons].icon == badge
+                        and item.icons[#item.icons].icon_size == 512,
+                        "wrong AAI loader item badge: "..variant)
+                    assert(entity.icons and entity.icons[#entity.icons].icon == badge
+                        and entity.icons[#entity.icons].icon_size == 512,
+                        "wrong AAI loader entity badge: "..variant)
+                    assert(has_badge(entity.stateless_visualisation, badge)
+                        or has_badge(entity.stateless_visualisation_variations, badge),
+                        "missing AAI loader in-world badge: "..variant)
                     assert(entity.minable.result == variant)
                     assert(not recipe.enabled and not recipe.hidden)
                     local previous = tier == 1 and name or (name:gsub("%-loader$", "-cold-chain-mk"..(tier-1).."-loader"))
