@@ -219,6 +219,10 @@ for _, equipment in ipairs(thermal.equipment) do
             if item.dark_background_icons and #item.dark_background_icons > 0 then
                 new_item.dark_background_icons = graphics.icons({icons = item.dark_background_icons, icon_size = item.icon_size}, tier)
             end
+            if equipment.type == "container" or equipment.type == "logistic-container" then
+                assert(graphics.add_building_tier_mark(new_entity, tier),
+                    "Could not add tier mark to storage building " .. name)
+            end
             if equipment.kind == "loader" then
                 -- Leave the original mechanical belt animation/speed intact.
                 graphics.tint_graphics(new_entity.structure, graphics.tints[tier])
@@ -276,6 +280,8 @@ if not data.raw.container["freezing-py-warehouse-basic"] then
     entity.placeable_by = {item = name, count = 1}
     entity.next_upgrade, entity.fast_replaceable_group = nil, nil
     graphics.tint_graphics(entity.picture, graphics.tints[4])
+    assert(graphics.add_building_tier_mark(entity, 4),
+        "Could not add deep-freezing mark to " .. name)
     if source_item.dark_background_icons and #source_item.dark_background_icons > 0 then
         item.dark_background_icons = graphics.icons({icons = source_item.dark_background_icons, icon_size = source_item.icon_size}, 4)
     end
