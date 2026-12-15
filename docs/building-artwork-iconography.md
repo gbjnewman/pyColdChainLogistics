@@ -1,6 +1,6 @@
 # Cold-chain visual identity and in-world badge standard
 
-**Status:** Approved visual direction; rollout not yet implemented  
+**Status:** Approved visual direction; shared badge integration implemented; full entity rollout outstanding  
 **Scope:** Every player-facing cold-chain placeable entity and its associated item/menu representation  
 **Last updated:** 15 December 2026
 
@@ -21,13 +21,13 @@ The new uploaded artwork is the approved badge family and replaces the previous 
 | `thermal-mk3.png` | Refrigeration tier 3 |
 | `thermal-freezer.png` | Freezing / deep-freezing equipment |
 
-The four supplied files are 512 × 512 RGBA PNGs with transparent backgrounds. They were uploaded under `graphics/icons/new-icons/` on branch `art/archive-industrial-tier-badge-concepts`, commit `d815ea24c30b07adae802ff101b0780a7c0a6785`.
+The four supplied files are 512 × 512 RGBA PNGs with transparent backgrounds. They were uploaded on branch `art/archive-industrial-tier-badge-concepts` (commit `d815ea24c30b07adae802ff101b0780a7c0a6785`) and are now preserved unchanged in `graphics/icons/new-icons/` on `main`.
 
 The snowflake is an intentional shared motif across the new badge family. **It is not reserved exclusively for the freezer badge.** The MK1, MK2 and MK3 badges retain their snowflake artwork; the tier label and distinct badge construction communicate the tier. The freezer badge communicates the separate freezing/deep-freezing role.
 
 Do not revert to the previous tiny badges or redesign the supplied artwork back into the old visual language. Preserve the uploaded master assets. Any technical scaling or derived output must retain the approved artwork and its visual identity.
 
-The new files are not yet integrated into the production graphics helper. Until the integration block is merged, the existing production references remain in use. Do not delete the old assets until the repository has no remaining references to them.
+The production graphics helper now uses these four master files directly for generated item/menu icons and in-world marks. Menu layers declare the source size as 512 pixels; in-world sprites use the full 512 × 512 source and scale it relative to the existing 64-pixel world-space reference so the artwork is not cropped. Final placement and legibility still require in-game inspection. The earlier root-level badge files are retained during the wider audit; remove them only after a complete reference check proves they are unused.
 
 ## Badge assignment
 
@@ -74,7 +74,7 @@ The item/menu icon and the in-world representation should use the same badge ass
 The work is split into reviewable blocks:
 
 1. **Visual standard (this document):** record the approved assets, meanings, mapping rules and full coverage.
-2. **Shared integration:** make the uploaded assets available to the production graphics helper and replace old badge references consistently for menu icons and in-world marks.
+2. **Shared integration (implemented):** preserve the uploaded master PNGs in the repository and use the approved badge mapping in the shared graphics helper for menu icons and in-world marks.
 3. **Full entity audit and application:** cover all player-facing cold-chain buildings and equipment listed above, including equipment-specific sprite structures.
 4. **Visual verification:** inspect representative menu icons and in-world marks at actual UI size and normal gameplay zoom; verify placement on materially different sprite families.
 5. **Closeout:** reconcile this document and `TODO.md` against the implementation.
@@ -83,6 +83,4 @@ Prototype checks can confirm that the correct badge layer is present in generate
 
 ## Existing implementation status
 
-PR #121 (`4745ae24f26d5be00566a4dcef108aaf440625c6`) introduced the first storage/freezing in-world marks using the previous badge artwork. Its prototype checks established that expected layers were present, but did not establish in-game placement or legibility.
-
-That implementation is a starting point for the wider rollout, not the final visual standard. The new uploaded badge family supersedes its old badge artwork. The full equipment audit remains outstanding.
+PR #121 (`4745ae24f26d5be00566a4dcef108aaf440625c6`) introduced the first storage/freezing in-world marks using the previous badge artwork. The shared graphics helper now selects the approved MK1/MK2/MK3/FREEZER assets instead. Prototype checks establish that expected layers and source dimensions are present, but do not establish in-game placement or legibility. The full equipment audit remains outstanding.
