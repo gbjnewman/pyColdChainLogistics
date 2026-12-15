@@ -77,6 +77,28 @@ def check_icons(source, layers, tier):
         assert all(abs(a - b) < 1e-5 for a, b in zip(actual, expected)), (after, expected)
 
 
+def sprite_filenames(value):
+    """Return all sprite source paths nested in a prototype graphics structure."""
+    if isinstance(value, dict):
+        result = [value["filename"]] if isinstance(value.get("filename"), str) else []
+        for child in value.values():
+            result.extend(sprite_filenames(child))
+        return result
+    if isinstance(value, list):
+        result = []
+        for child in value:
+            result.extend(sprite_filenames(child))
+        return result
+    return []
+
+
+def check_world_mark(graphics, tier, context):
+    expected = f"thermal-mk{tier}.png"
+    filenames = sprite_filenames(graphics)
+    assert any(path.endswith(expected) for path in filenames), (
+        f"{context}: missing in-world {expected} badge", filenames)
+
+
 def quantities(entries):
     return {e["name"]: e["amount"] for e in entries}
 
@@ -156,6 +178,7 @@ def check_transport_drones(data, items):
             item = items[item_name]
             entity = machines[entity_name]
             assert item["place_result"] == entity_name, (family, tier, item.get("place_result"))
+            check_world_mark(entity.get("graphics_set"), tier, entity_name)
             assert entity["minable"] == remap_mining_result(
                 source_entity["minable"], base_item, item_name), (family, tier, entity["minable"])
             assert item["stack_size"] == source_item["stack_size"], (family, tier)
@@ -237,6 +260,8 @@ def check(data, full_py, industry, space_age, transport_drones=False):
         assert items[variant]["stack_size"] == items[ordinary]["stack_size"], variant
         check_icons(items[ordinary], items[variant]["icons"], tier)
         check_icons(items[ordinary], entity["icons"], tier)
+        if kind in ("container", "logistic-container"):
+            check_world_mark(entity.get("picture") or entity.get("pictures"), tier, variant)
         if items[ordinary].get("dark_background_icons"):
             check_icons({"icons": items[ordinary]["dark_background_icons"]},
                         items[variant]["dark_background_icons"], tier)
@@ -283,9 +308,32 @@ def check(data, full_py, industry, space_age, transport_drones=False):
         if not technology.get("hidden", False) and technology.get("enabled", True):
             assert not retired.intersection(technology.get("prerequisites", [])), name
 
+    # The legacy powered warehouse remains available to existing saves, but
+    # its icon and placed artwork must still identify it as deep-freezing.
+    legacy_freezer = items["preservation-warehouse"]
+    check_icons({"icon": "__pyColdChainLogistics__/graphics/icons/preservation-warehouse.png"},
+                legacy_freezer["icons"], 4)
+    check_world_mark(data["container"]["preservation-warehouse"].get("picture"), 4,
+                     "preservation-warehouse")
+
+    if not industry:
+        check_world_mark(data["container"]["freezing-warehouse"].get("picture"), 4,
+                         "freezing-warehouse")
+
     if space_age:
         platform = tech["cold-chain-platform-freezing"]
         assert not platform.get("hidden", False) and platform.get("enabled", True)
+        assert platform["icons"][-1]["icon"].endswith("thermal-mk4.png"), platform["icons"]
+        for name in ("preservation-platform-warehouse", "preservation-platform-unloading-bay"):
+            if name in data["cargo-bay"]:
+                entity = data["cargo-bay"][name]
+                check_world_mark(entity.get("graphics_set", {}).get("picture"), 4,
+                                 name + " planetary artwork")
+                platform_graphics = entity.get("platform_graphics_set", {}).get("picture")
+                if platform_graphics:
+                    check_world_mark(platform_graphics, 4, name + " platform artwork")
+                assert items[name]["icons"][-1]["icon"].endswith("thermal-mk4.png"), (
+                    name, items[name].get("icons"))
         assert {"cold-chain-freezing", "space-platform"} <= set(platform["prerequisites"])
         freezer = "freezing-py-warehouse-basic" if industry else "freezing-warehouse"
         bays = {"preservation-platform-warehouse": ("cold-chain-freezing-cargo-bay", "cargo-bay")}
