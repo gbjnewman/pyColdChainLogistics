@@ -2,6 +2,7 @@ local transport_drones = require("__pyColdChainLogistics__/shared/transport-dron
 local installed_version = script.active_mods["Transport_Drones_Continued_Fixed"]
 local supported = installed_version ~= nil
     and transport_drones.supported_versions[installed_version] == true
+if supported then require("contract-feasibility")("control") end
 local depot_lifecycle = require("lifecycle")
 local machine_name, chest_name = "pycc-seam-supply-machine", "pycc-seam-supply-chest"
 local request_name, stock_name = "pycc-seam-request", "pycc-seam-request-stock"

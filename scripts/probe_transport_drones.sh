@@ -104,6 +104,10 @@ for marker in "prototype PASS: pycc-seam-supply-machine" "prototype PASS: pycc-s
               "adapter PASS: supply_depot" "adapter PASS: request_depot" "init PASS: supported" "construction, road attachment, update and chest-first revival PASS"; do
     grep -Fq "TD-SEAM $marker" "$dir/drone-create.log"
 done
+# The feasibility probe reports observations rather than enforcing a fingerprint.
+for stage in settings data control upstream-control; do
+    grep -Fq "TD-CONTRACT stage=$stage " "$dir/drone-create.log"
+done
 
 factorio --benchmark "$dir/supported.zip" --benchmark-ticks 2 --benchmark-runs 1 --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/drone-reload.log"
 for marker in "adapter PASS: supply_depot" "adapter PASS: request_depot" "reload: supported" "populated reload and update PASS" "removal PASS"; do

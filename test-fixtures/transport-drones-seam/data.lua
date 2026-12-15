@@ -1,6 +1,7 @@
 local transport_drones = require("__pyColdChainLogistics__/shared/transport-drones")
 local version = mods[transport_drones.mod_name]
 if not transport_drones.supported_versions[version] then return end
+require("contract-feasibility")("data")
 
 -- Define cargo before Transport Drones generates request prototypes.
 -- This item exists only in the standalone test fixture.
