@@ -15,7 +15,7 @@ Production support is version-locked to Transport Drones (Continuous) 2.1.14 and
 
 ### Compatibility layer and startup contract validation — planned (production allowlist unchanged)
 
-Replace the release-version lock only after proving that the actual upstream contracts can be validated safely. See the [staged technical plan](docs/transport-drones-contract-compatibility.md).
+The production release-version lock remains in place. Structural checks may provide actionable diagnostics but cannot certify transitive compatibility; reconsider version acceptance only if a reliable public API or equivalent authoritative upstream contract becomes available. See the [staged technical plan](docs/transport-drones-contract-compatibility.md).
 
 - [ ] C1 — Complete the side-by-side 2.1.14/2.1.15 source and dependency comparison, plus the remaining Factorio build/platform observations relevant to any proposed structural checks. PR #120 established that `string.dump` omits captured upvalue values and remains source-line-sensitive even with stripped debug data; function fingerprints cannot certify transitive compatibility. Keep the exact-version allowlist. Structural checks may improve diagnostics, but must not approve unknown versions.
 - [ ] C2 — Isolate provider-specific integration behind a minimal compatibility boundary, preserving existing gameplay, saves and scheduler behaviour.
