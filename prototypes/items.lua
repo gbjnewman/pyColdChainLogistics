@@ -1,6 +1,7 @@
 local helpers = require("prototypes.helpers")
 local logistic_fridge_types = helpers.logistic_fridge_types
 local has_unloading_bay = helpers.has_unloading_bay
+local graphics = require("prototypes.thermal-graphics")
 local preservation_wagon = data.raw["cargo-wagon"]["preservation-wagon"]
 
 local items = {
@@ -20,8 +21,10 @@ local items = {
   {
       type = "item",
       name = "preservation-warehouse",
-      icon = "__pyColdChainLogistics__/graphics/icons/preservation-warehouse.png",
-      icon_size = 256,
+      icons = graphics.icons({
+          icon = "__pyColdChainLogistics__/graphics/icons/preservation-warehouse.png",
+          icon_size = 256,
+      }, 4),
       subgroup = "storage",
       order = "a[items]-e[preservation-warehouse]",
       place_result = "preservation-warehouse",
@@ -113,13 +116,13 @@ if mods["space-age"] then
   table.insert(items, {
       type = "item",
       name = "preservation-platform-warehouse",
-      icons = {
-          {
+      icons = graphics.icons({
+          icons = {{
               icon = data.raw["cargo-bay"]["cargo-bay"].icon,
               icon_size = data.raw["cargo-bay"]["cargo-bay"].icon_size,
               tint = {r=0.6, g=0.8, b=1.0, a=0.8},
-          }
-      },
+          }},
+      }, 4),
       group = "space" ,
       subgroup = "space-platform",
       order = "c[items]-c[preservation-platform-warehouse]",
@@ -143,13 +146,13 @@ if mods["space-age"] then
     table.insert(items, {
       type = "item",
       name = "preservation-platform-unloading-bay",
-      icons = {
-          {
+      icons = graphics.icons({
+          icons = {{
               icon = data.raw["cargo-bay"]["landing-pad-unloading-bay"].icon,
               icon_size = data.raw["cargo-bay"]["landing-pad-unloading-bay"].icon_size,
               tint = {r=0.6, g=0.8, b=1.0, a=0.8},
-          }
-      },
+          }},
+      }, 4),
       group = "space",
       subgroup = "space-platform",
       order = "d[items]-d[landing-pad-unloading-bay]",
