@@ -191,22 +191,38 @@ function graphics.add_building_tier_mark(entity, tier)
     -- Some vanilla logistic-container prototypes expose no mod-accessible
     -- body sprite. Add a static, data-stage visualisation instead of replacing
     -- the engine's built-in chest artwork with a different picture.
+    local badge_path = "__pyColdChainLogistics__/graphics/icons/thermal-mk" .. tier .. ".png"
+    if has_badge(entity.stateless_visualisation, badge_path)
+        or has_badge(entity.stateless_visualisation_variations, badge_path) then
+        return true
+    end
+
     local scale, shift = badge_geometry(bounds)
-    local badge = badge_sprite(tier, scale, shift, true)
     local visualisation = {
-        animation = badge,
+        animation = badge_sprite(tier, scale, shift, true),
         count = 1,
         probability = 1,
         render_layer = "object",
         can_lay_on_the_ground = false,
     }
     local existing = entity.stateless_visualisation
-    if not existing then
-        entity.stateless_visualisation = visualisation
-    elseif existing.animation or existing.light or existing.nested_visualisations then
-        entity.stateless_visualisation = {existing, visualisation}
+    if existing then
+        if existing.animation or existing.light or existing.nested_visualisations then
+            entity.stateless_visualisation = {existing, visualisation}
+        else
+            table.insert(existing, visualisation)
+        end
+    elseif entity.stateless_visualisation_variations then
+        for index, variation in ipairs(entity.stateless_visualisation_variations) do
+            local badge = table.deepcopy(visualisation)
+            if variation.animation or variation.light or variation.nested_visualisations then
+                entity.stateless_visualisation_variations[index] = {variation, badge}
+            else
+                table.insert(variation, badge)
+            end
+        end
     else
-        table.insert(existing, visualisation)
+        entity.stateless_visualisation = visualisation
     end
     entity.draw_stateless_visualisations_in_ghost = true
     return true
