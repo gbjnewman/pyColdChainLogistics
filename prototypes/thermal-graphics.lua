@@ -187,7 +187,29 @@ function graphics.add_building_tier_mark(entity, tier)
 
     local visual = entity.picture or entity.pictures or entity.animation or entity.animations
     if visual then return graphics.add_tier_mark(visual, tier, bounds) end
-    return false
+
+    -- Some vanilla logistic-container prototypes expose no mod-accessible
+    -- body sprite. Add a static, data-stage visualisation instead of replacing
+    -- the engine's built-in chest artwork with a different picture.
+    local scale, shift = badge_geometry(bounds)
+    local badge = badge_sprite(tier, scale, shift, true)
+    local visualisation = {
+        animation = badge,
+        count = 1,
+        probability = 1,
+        render_layer = "object",
+        can_lay_on_the_ground = false,
+    }
+    local existing = entity.stateless_visualisation
+    if not existing then
+        entity.stateless_visualisation = visualisation
+    elseif existing.animation or existing.light or existing.nested_visualisations then
+        entity.stateless_visualisation = {existing, visualisation}
+    else
+        table.insert(existing, visualisation)
+    end
+    entity.draw_stateless_visualisations_in_ghost = true
+    return true
 end
 
 return graphics
