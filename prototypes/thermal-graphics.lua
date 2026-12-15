@@ -52,4 +52,135 @@ function graphics.tint_graphics(sprite, tint)
     end
 end
 
+
+-- Add the existing menu tier badge to the primary in-world sprite.
+-- Scale and position it from the entity footprint so small containers get a
+-- compact corner mark and larger buildings remain identifiable at normal zoom.
+local function badge_geometry(bounds)
+    local left, top, right, bottom = -0.5, -0.5, 0.5, 0.5
+    if type(bounds) == "table" and bounds[1] and bounds[2] then
+        left, top = bounds[1][1], bounds[1][2]
+        right, bottom = bounds[2][1], bounds[2][2]
+    end
+
+    local footprint = math.max(right - left, bottom - top)
+    local scale = math.min(0.6, 0.25 + math.max(0, footprint - 1) * 0.07)
+    local inset = 0.12
+    return scale, {right - scale - inset, top + scale + inset}
+end
+
+local function badge_sprite(tier, scale, shift, animation)
+    local badge = {
+        filename = "__pyColdChainLogistics__/graphics/icons/thermal-mk" .. tier .. ".png",
+        width = 64,
+        height = 64,
+        priority = "high",
+        scale = scale,
+        shift = shift,
+        rotate_shift = true,
+    }
+    if animation then
+        badge.frame_count = 1
+        badge.line_length = 1
+    end
+    return badge
+end
+
+local function has_badge(value, path)
+    if type(value) ~= "table" then return false end
+    if value.filename == path then return true end
+    for _, child in pairs(value) do
+        if has_badge(child, path) then return true end
+    end
+    return false
+end
+
+local function add_badge(sprite, tier, scale, shift)
+    if type(sprite) ~= "table" then return false end
+
+    local path = "__pyColdChainLogistics__/graphics/icons/thermal-mk" .. tier .. ".png"
+    if has_badge(sprite, path) then return true end
+
+    local animation = sprite.frame_count ~= nil or sprite.line_length ~= nil
+        or sprite.animation_speed ~= nil or sprite.max_advance ~= nil
+        or sprite.filenames ~= nil or sprite.stripes ~= nil
+
+    if sprite.layers then
+        sprite.layers[#sprite.layers + 1] = badge_sprite(tier, scale, shift, animation)
+        return true
+    end
+
+    if sprite.filename or sprite.filenames or sprite.stripes then
+        local original = table.deepcopy(sprite)
+        local render_layer = sprite.render_layer
+        for key in pairs(sprite) do sprite[key] = nil end
+        local badge = badge_sprite(tier, scale, shift, animation)
+        if render_layer then
+            original.render_layer = render_layer
+            badge.render_layer = render_layer
+        end
+        sprite.layers = {original, badge}
+        return true
+    end
+
+    local marked = false
+    for _, child in pairs(sprite) do
+        if type(child) == "table" then
+            marked = add_badge(child, tier, scale, shift) or marked
+        end
+    end
+    return marked
+end
+
+function graphics.add_tier_mark(sprite, tier, bounds)
+    local scale, shift = badge_geometry(bounds)
+    return add_badge(sprite, tier, scale, shift)
+end
+
+-- Cargo-bay graphics are grouped by render layer. Put the badge on the
+-- building body only, not on its shadow, connection tiles or cargo hatch.
+local function add_cargo_bay_mark(picture, tier, bounds)
+    if type(picture) ~= "table" then return false end
+    if picture.render_layer then
+        if picture.render_layer == "object" then
+            return graphics.add_tier_mark(picture, tier, bounds)
+        end
+        return false
+    end
+
+    local marked = false
+    for _, child in pairs(picture) do
+        if type(child) == "table" then
+            marked = add_cargo_bay_mark(child, tier, bounds) or marked
+        end
+    end
+    return marked
+end
+
+function graphics.add_building_tier_mark(entity, tier)
+    local bounds = entity.selection_box or entity.collision_box
+
+    if entity.type == "cargo-bay" then
+        local marked = false
+        local graphics_set = entity.graphics_set
+        local platform_graphics_set = entity.platform_graphics_set
+        if graphics_set and graphics_set.picture then
+            marked = add_cargo_bay_mark(graphics_set.picture, tier, bounds) or marked
+        end
+        if platform_graphics_set and platform_graphics_set.picture then
+            marked = add_cargo_bay_mark(platform_graphics_set.picture, tier, bounds) or marked
+        end
+        return marked
+    end
+
+    if entity.graphics_set then
+        local visual = entity.graphics_set.animation or entity.graphics_set.picture
+        if visual then return graphics.add_tier_mark(visual, tier, bounds) end
+    end
+
+    local visual = entity.picture or entity.pictures or entity.animation or entity.animations
+    if visual then return graphics.add_tier_mark(visual, tier, bounds) end
+    return false
+end
+
 return graphics
