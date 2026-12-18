@@ -145,6 +145,7 @@ local function create_portable_loop_test(surface)
     -- Factorio 2.1 allows filters on every inserter. Hold the pod with a
     -- non-matching filter until the charge/depletion observation finishes.
     transfer_inserter.set_filter(1, "copper-ore")
+    transfer_inserter.inserter_filter_mode = "whitelist"
 
     local unpacker = create_entity(surface, "portable-pod-unpacker", transfer_inserter.drop_position)
     script.raise_script_built {entity = unpacker}
@@ -284,13 +285,15 @@ local function run_portable_loop_test(event)
         local pod = packer_output_inventory[1]
         if not pod.valid_for_read or pod.name ~= "portable-cold-chain-pod" then
             local held = state.transfer_inserter.held_stack
+            local filter = state.transfer_inserter.get_filter(1)
             log("PORTABLE-LOOP POC CHARGE DIAG: packer-output="
                 .. tostring(packer_output_inventory.get_item_count("portable-cold-chain-pod"))
                 .. " unpacker-input="
                 .. tostring(unpacker_inventory.get_item_count("portable-cold-chain-pod"))
                 .. " inserter-held="
                 .. tostring(held and held.valid_for_read and held.name or "empty")
-                .. " inserter-filter=" .. tostring(state.transfer_inserter.get_filter(1)))
+                .. " inserter-filter=" .. tostring(filter and filter.name or "nil")
+                .. " filter-mode=" .. tostring(state.transfer_inserter.inserter_filter_mode))
             error("PORTABLE-LOOP POC FAIL: loaded pod left the packer before the charge test completed")
         end
         check(pod.item and pod.item.item_number == state.pod_item_number,
