@@ -102,7 +102,7 @@ Preserve the base equipment's mechanics:
 - cargo-wagon inventory and train behaviour;
 - AAI loader direction, belt throughput, lubricant mode and companion pipe/tank behaviour;
 - container/logistic-container type, logistic mode, capacity and PyIndustry storage role;
-- Space Age cargo-bay type and platform bonus-capacity behaviour.
+- Space Age platform bays are legacy-only migration sources, not a target equipment role.
 
 Do not convert ordinary non-cold-chain equipment into refrigerated equipment merely because it can handle spoilable items.
 
