@@ -43,6 +43,18 @@ local function count_filled_slots(inventory)
     end
     return count
 end
+local function describe_inventory(inventory)
+    local entries = {}
+    for index = 1, #inventory do
+        local stack = inventory[index]
+        if stack.valid_for_read then
+            local quality = stack.quality and stack.quality.name or "normal"
+            entries[#entries + 1] = index .. ":" .. stack.name .. "x" .. stack.count
+                .. "@" .. quality .. "/" .. tostring(stack.spoil_tick or 0)
+        end
+    end
+    return table.concat(entries, ",")
+end
 local function create_portable_loop_test(surface)
     surface.request_to_generate_chunks({60, 60}, 2)
     surface.force_generate_chunk_requests()
@@ -210,6 +222,19 @@ local function run_portable_loop_test(event)
             local pod = unpacker_inventory[1]
             check(pod.name == "portable-cold-chain-pod", "Inserter delivered the wrong item")
             local nested = pod.get_inventory(defines.inventory.item_main)
+            local packer_inventory = state.packer.get_inventory(defines.inventory.chest)
+            local packer_output_inventory = state.packer_output.get_inventory(defines.inventory.chest)
+            local source_b_inventory = state.source_b.get_inventory(defines.inventory.chest)
+            log("PORTABLE-LOOP POC PACK DIAG: tick=" .. event.tick
+                .. " nested={" .. describe_inventory(nested) .. "}"
+                .. " packer-input={" .. describe_inventory(packer_inventory) .. "}"
+                .. " packer-output={" .. describe_inventory(packer_output_inventory) .. "}"
+                .. " source-a={" .. describe_inventory(source_inventory) .. "}"
+                .. " source-b={" .. describe_inventory(source_b_inventory) .. "}"
+                .. " feed-a-held=" .. tostring(state.feed_inserter.held_stack.valid_for_read
+                    and state.feed_inserter.held_stack.name or "empty")
+                .. " feed-b-held=" .. tostring(state.feed_inserter_b.held_stack.valid_for_read
+                    and state.feed_inserter_b.held_stack.name or "empty"))
             check(nested and nested.get_item_count("pccl-poc-spoilable") == 3
                 and nested.get_item_count("copper-ore") == 4,
                 "Packer did not move mixed spoilable and non-spoilable cargo into the pod")
