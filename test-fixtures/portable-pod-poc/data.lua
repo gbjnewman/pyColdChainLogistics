@@ -17,13 +17,13 @@ spoilable.spoil_ticks = 3600
 spoilable.spoil_result = "iron-plate"
 spoilable.hidden = false
 spoilable.order = "z[pccl]-portable-pod-poc"
-spoilable.weight = 1000
 
 -- The rocket probe needs a long-lived perishable so its spoil metadata stays unchanged throughout transit.
 local rocket_spoilable = table.deepcopy(spoilable)
 rocket_spoilable.name = "pccl-poc-rocket-spoilable"
 rocket_spoilable.order = "z[pccl]-portable-pod-rocket-poc"
 rocket_spoilable.spoil_ticks = 200000
+rocket_spoilable.weight = 1000
 
 local single_slot_source = table.deepcopy(data.raw.container["steel-chest"])
 single_slot_source.name = "pccl-poc-single-slot-chest"
