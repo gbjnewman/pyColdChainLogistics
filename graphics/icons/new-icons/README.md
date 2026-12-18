@@ -1,14 +1,9 @@
-# Cold-chain badge artwork
+# Legacy cold-chain badge artwork
 
-These four PNGs are the approved master artwork for the mod's refrigeration and freezing badges:
+**Status:** Superseded on 18 December 2026. Do not use for new prototype work.
 
-- `thermal-mk1.png` — refrigeration tier 1
-- `thermal-mk2.png` — refrigeration tier 2
-- `thermal-mk3.png` — refrigeration tier 3
-- `thermal-freezer.png` — freezing / deep-freezing
+The previous tier-labelled badge family (`thermal-mk1.png`, `thermal-mk2.png`, `thermal-mk3.png` and `thermal-freezer.png`) has been retired as a design direction. The target visual standard is one plain snowflake marker used consistently across all player-facing cold-chain equipment.
 
-Each master is a 512 × 512 RGBA PNG with a transparent background. The production graphics helper uses these files directly.
+These files remain in the repository temporarily because the current production graphics helper still references them. Do not delete them until the universal snowflake implementation replaces every reference and a repository-wide search confirms they are unused.
 
-Keep the master PNGs unchanged when adjusting their in-game presentation. Item/menu icon layers declare `icon_size = 512`; in-world sprite layers declare their 512 × 512 source dimensions and adjust `scale` to suit the entity footprint.
-
-The original concept preview remains on the artwork source branch. It is not included in the mod's runtime graphics directory.
+See [universal snowflake placeholder](../../../docs/building-artwork-iconography.md). Detailed equipment-specific artwork is deferred until the functional system is complete and the maintainer has reviewed it in-game.
