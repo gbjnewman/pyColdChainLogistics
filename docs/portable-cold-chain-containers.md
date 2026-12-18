@@ -33,7 +33,7 @@ Use Factorio's native **item-with-inventory** prototype for the loaded pod. Its 
 Relevant Factorio 2.1 API facts:
 
 - [ItemWithInventoryPrototype](https://lua-api.factorio.com/latest/prototypes/ItemWithInventoryPrototype.html) provides a fixed-size internal inventory and optional item/group/subgroup filters. Its stack size is fixed at one.
-- [LuaItemCommon](https://lua-api.factorio.com/latest/classes/LuaItemCommon.html) exposes **get_inventory** for accessing an item's internal inventory.
+- [LuaItemCommon](https://lua-api.factorio.com/latest/classes/LuaItemCommon.html) exposes **get_inventory** for accessing an item's internal inventory; [LuaInventory](https://lua-api.factorio.com/latest/classes/LuaInventory.html) exposes **transfer_from_stack** and **transfer_from_inventory** for moving actual stacks.
 - [LuaItem](https://lua-api.factorio.com/latest/classes/LuaItem.html) is bound to the specific item data and remains associated with it when it moves between entities or inventories. Its **item_number** remains the same when the item moves. Its **item_stack** property describes the current stack location when one can be found.
 - [LuaItemStack](https://lua-api.factorio.com/latest/classes/LuaItemStack.html) usually refers to a particular inventory slot, not the item itself. Do not retain a **LuaItemStack** as the portable pod's long-lived identity.
 - [Factorio storage](https://lua-api.factorio.com/latest/auxiliary/storage.html) can persist references to Factorio LuaObjects as well as ordinary Lua values. The proof of concept must still verify that a stored **LuaItem** reference remains valid across save/load in the supported engine.
@@ -110,7 +110,7 @@ Verify together:
 
 1. Create an **item-with-inventory** pod and insert spoilable stacks into its nested inventory.
 2. Confirm native spoilage continues while the pod is packed, and determine how the mod's spoil-tick writes interact with that behaviour.
-3. Preserve and inspect quality, spoil tick/percent, stack count and spoil-result metadata through **LuaInventory.transfer_stack** or the appropriate native transfer operation.
+3. Preserve and inspect quality, spoil tick/percent, stack count and spoil-result metadata through **LuaInventory.transfer_from_stack** or **LuaInventory.transfer_from_inventory**.
 4. Obtain **LuaItem**, confirm **item_number** exists, move the pod through player/entity inventories, belts and a cargo wagon, and confirm the same item reference/number still identifies it.
 5. Store the **LuaItem** reference in **storage**, save/reload, and confirm it still resolves the nested inventory and current item state.
 6. Confirm the loaded item remains a single transportable item and determine its fixed-weight behaviour in the relevant Space Age path.
