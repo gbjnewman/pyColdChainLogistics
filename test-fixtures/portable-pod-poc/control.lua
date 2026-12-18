@@ -224,9 +224,15 @@ local function run_rocket_feasibility_test(event)
         check(cargo_inventory and cargo_inventory.get_item_count(POD) == 3,
             "Rocket cargo pod lost its three item-with-inventory pods across transit save/load")
         for index = 1, 3 do
+            local stored_item = test.pod_items[index]
+            check(stored_item and stored_item.valid
+                and stored_item.item_number == test.pod_numbers[index],
+                "Stored LuaItem reference did not survive transit save/load")
+            verify_rocket_pod(test, index, stored_item, "stored LuaItem after transit save/load")
             local stack = find_item_stack_by_number(
                 cargo_inventory, POD, test.pod_numbers[index])
-            check(stack, "Rocket cargo pod lost item_number " .. test.pod_numbers[index])
+            check(stack and stack.item.item_number == stored_item.item_number,
+                "Rocket cargo pod does not contain the same stored LuaItem after reload")
             verify_rocket_pod(test, index, stack.item, "reloaded rocket cargo pod")
         end
         test.stage = "resuming"
@@ -797,6 +803,7 @@ script.on_event(defines.events.on_cargo_pod_delivered_cargo, function(event)
         {name = "space-platform-foundation", position = {x = 10, y = 10}},
     }, false, true, true, false)
     local output = create_chest(platform_surface, {x = 10.5, y = 10.5})
+    check(output and output.valid, "Could not create ordinary storage on the platform surface")
     local output_inventory = output.get_inventory(defines.inventory.chest)
     local hub_stack = find_item_stack_by_number(
         hub_inventory, POD, test.pod_numbers[1])
@@ -818,11 +825,14 @@ script.on_event(defines.events.on_tick, function(event)
     run_portable_loop_test(event)
     run_rocket_feasibility_test(event)
     if completed then return end
-    if not reload_start_tick then reload_start_tick = event.tick end
-    if event.tick - reload_start_tick < 300 then return end
-
     local saved = storage.portable_pod_poc
     check(saved, "The persisted POC record is missing")
+    if saved.reload_verified then
+        completed = true
+        return
+    end
+    if not reload_start_tick then reload_start_tick = event.tick end
+    if event.tick - reload_start_tick < 300 then return end
 
     -- The LuaItem reference itself must survive saving and loading.
     local pod = saved.wagon_item
@@ -918,6 +928,7 @@ script.on_event(defines.events.on_tick, function(event)
     check(found_on_belt, "The same loaded pod could not be found on the belt after save/load")
     log("PORTABLE-POD POC BELT PASS: LuaItem identity and nested cargo survived belt movement and save/load")
 
+    saved.reload_verified = true
     completed = true
     log("PORTABLE-POD POC PASS: Factorio native item model is viable for the tested paths")
 end)
