@@ -1,201 +1,203 @@
 # Portable cold-chain containers
 
-**Status:** P0 accepted; P1 implementation in progress  
+**Status:** P0 passed; the initial shell-based P1 loop is merged but is superseded by the approved single-item lifecycle. P2 remains open and is not ready to merge.  
 **Decision date:** 18 December 2026  
-**Implementation status:** P0 merged in PR #129 and passed the Factorio 2.1.25 headless probe. P1 is implementing the first automated pack/unpack loop.
+**Implementation status:** P0 merged in PR #129. The first automated loop merged in PR #130. PR #131 is still open; its current Core Regression run fails the blocked-output unpacking assertion. The next implementation must use the approved single-item lifecycle before release.
 
 ## Objective
 
-Add reusable portable cooler/freezer units for hauling spoilable goods over long distances. Players load them at a powered packing building, transport them through ordinary Factorio logistics, and unload them at a destination building.
+Provide reusable portable cold-chain equipment for moving spoilable goods through ordinary Factorio logistics. A powered packing building loads and charges a pod; a destination building unloads it. The pod itself remains the same physical item throughout its life.
 
-The complete route must be automatable with inserters, belts, chests, trains and other native item logistics. Players must not need to open a pod or manually move its contents. This feature replaces the need for a special Transport Drones refrigeration integration; the existing integration is to be retired only after the replacement and save strategy are proven.
+The complete route must be automatable with inserters, belts, chests, trains and other native item logistics. Players must not open a pod or manually manage its internal cargo. The portable system replaces the special Transport Drones refrigeration integration after the replacement and existing-save strategy are proven.
 
-## Settled product requirements
+## Approved product requirements
 
-- A reusable empty shell is supplied to a packing building.
-- Mixed ordinary and spoilable goods enter the same building through ordinary inserter-compatible input. The charge/preservation layer applies only to cargo that is eligible for preservation.
-- The building creates and outputs a loaded portable cooler/freezer.
-- The loaded unit carries its actual contents and a finite charge reserve.
-- It travels as an ordinary Factorio item.
-- A destination unpacking building accepts the loaded unit, outputs its contents and returns an empty reusable shell.
-- Both machines must handle blocked/full outputs without losing, duplicating or silently deleting cargo.
-- The player can automate the complete loop without manual inventory management.
-- The portable unit's cold reserve is charged from factory electricity at the packing building and drains during transport. It does not draw from the factory network while travelling.
-- When its reserve is exhausted, its contents resume normal spoilage.
-- Existing refrigeration remains useful for local factory storage. Portable deep freezing is a logistics capability, not a replacement for stationary refrigeration.
+- There is one portable pod item, implemented as **item-with-inventory**. It is the same item when empty, loaded and unloaded.
+- The pod is unstackable even when empty. There is no separate stackable shell item.
+- Packing fills the existing pod's nested inventory; unpacking empties that inventory. Neither operation destroys the pod and creates a replacement.
+- The pod retains its item identity, item number, quality and remaining charge across repeated journeys.
+- The pod has a rechargeable internal energy reserve. No separate disposable battery or removable battery cartridge is required.
+- The powered packer tops up the reserve from the factory electric network before dispatch. The pod has no live electrical connection while travelling.
+- Remaining charge is retained while the pod is empty. Charge is consumed only while the pod contains eligible cargo that is receiving preservation. Non-spoilable-only cargo remains transportable without needing charge.
+- When charge is exhausted, eligible cargo resumes native spoilage for the remainder of the elapsed interval.
+- Research progression improves the cold-chain fleet. Pod quality is a separate per-unit improvement.
+- Pod quality increases both internal cargo slots and the enforced maximum payload mass. The mass limit scales in proportion to the pod's actual quality-adjusted inventory capacity.
+- The packer checks both available slots and total cargo mass. It must not load cargo that exceeds either limit.
+- The pod travels as an ordinary Factorio item. The player never manually opens or empties it.
+- Blocked/full outputs retain the same pod and all untransferred cargo. No cargo or charge may be lost or duplicated.
 
-## Chosen technical candidate
+## Native item and identity model
 
-### Loaded pod: item-with-inventory
+Use one Factorio **item-with-inventory** prototype for the empty and loaded states. An empty pod has an empty nested inventory; a loaded pod has actual item stacks in that same inventory. Its stack size remains one throughout its lifecycle.
 
-Use Factorio's native **item-with-inventory** prototype for the loaded pod. Its nested inventory holds the real Factorio item stacks, preserving native item identity and metadata rather than serialising a custom cargo manifest.
+Relevant Factorio API facts:
 
-Relevant Factorio 2.1 API facts:
+- [ItemWithInventoryPrototype](https://lua-api.factorio.com/latest/prototypes/ItemWithInventoryPrototype.html) provides a nested inventory and a stack size of one.
+- Factorio 2.1.7 added **ItemWithInventoryPrototype.quality_affects_inventory_size**. The mod's minimum supported Factorio version is 2.1.25, so native quality-scaled pod slots are available. Use the actual nested inventory size at runtime rather than hard-coding a quality table.
+- [LuaItemCommon](https://lua-api.factorio.com/latest/classes/LuaItemCommon.html) exposes **get_inventory** for accessing an item's internal inventory. [LuaInventory](https://lua-api.factorio.com/latest/classes/LuaInventory.html) provides native stack-transfer operations.
+- [LuaItem](https://lua-api.factorio.com/latest/classes/LuaItem.html) identifies the item data independently of its current inventory slot. Its **item_number** is the persistent primitive key for runtime state.
+- [LuaItemStack](https://lua-api.factorio.com/latest/classes/LuaItemStack.html) usually refers to a particular inventory slot. Treat it as a transient handle and never retain it as the pod's long-lived identity.
+- Factorio's item-with-inventory prototype cannot also have an equipment grid. **item-with-inventory** and **item-with-entity-data** are distinct prototype types; the Spidertron/power-armour equipment-grid approach is not compatible with the required nested cargo inventory.
+- Item tags are not available as a charge-storage shortcut on this prototype type. Keep charge in persistent mod state keyed by item number.
 
-- [ItemWithInventoryPrototype](https://lua-api.factorio.com/latest/prototypes/ItemWithInventoryPrototype.html) provides a fixed-size internal inventory and optional item/group/subgroup filters. Its stack size is fixed at one.
-- [LuaItemCommon](https://lua-api.factorio.com/latest/classes/LuaItemCommon.html) exposes **get_inventory** for accessing an item's internal inventory; [LuaInventory](https://lua-api.factorio.com/latest/classes/LuaInventory.html) exposes **transfer_from_stack** and **transfer_from_inventory** for moving actual stacks.
-- [LuaItem](https://lua-api.factorio.com/latest/classes/LuaItem.html) is bound to the specific item data and remains associated with it when it moves between entities or inventories. Its **item_number** remains the same when the item moves. Its **item_stack** property describes the current stack location when one can be found.
-- [LuaItemStack](https://lua-api.factorio.com/latest/classes/LuaItemStack.html) usually refers to a particular inventory slot, not the item itself. Do not retain a **LuaItemStack** as the portable pod's long-lived identity.
-- [Factorio storage](https://lua-api.factorio.com/latest/auxiliary/storage.html) can persist references to Factorio LuaObjects as well as ordinary Lua values. The proof of concept must still verify that a stored **LuaItem** reference remains valid across save/load in the supported engine.
-- An equipment grid is not available on this item type. **item-with-inventory** and **item-with-entity-data** are distinct prototype types; **LuaItemStack.create_grid()** is only for an item-with-entity-data. The Spidertron/power-armour approach therefore does not meet the combined storage-and-equipment requirement.
-- Item tags are not a shortcut for the charge field: **LuaItemCommon.get_tag/set_tag** are restricted to **item-with-tags**, not **item-with-inventory**.
+The P0 proof of concept in PR #129 established that the nested inventory can be accessed directly, the same **LuaItem** and **item_number** survive chest/cargo-wagon/belt movement and save/load, and native cargo metadata/spoilage remains intact.
 
-The empty reusable shell should be a separate ordinary, stackable item. The loaded pod is necessarily unstackable. The packing building consumes an empty shell and produces the loaded inventory-bearing item; the unpacking building consumes the loaded item and returns an empty shell.
-
-### Per-pod identity and charge
-
-The selected runtime model is:
-
-- Obtain the loaded pod's **LuaItem** reference from its output **LuaItemStack.item**.
-- Use its stable **item_number** as the primitive key for scheduler and charge records. Prefix the scheduler key (for example, **portable:<item_number>**) so it cannot collide with entity unit numbers.
-- Store the **LuaItem** reference as a value in persistent **storage**, not as a table key. Use that reference to access the pod's current nested inventory after it moves.
-- Store charge and last-accounted tick in **storage** keyed by item number. Do not attempt to attach tags to the inventory-bearing item.
-- Never persist a slot-bound **LuaItemStack** or a transient **LuaInventory**/stack cache. Rebuild runtime inventory and stack handles lazily, following the existing executor pattern.
-- Unregister the pod before the unpacker clears or consumes it. Invalid/deleted item references must be cleaned up safely.
-
-This is a strong API fit, but it remains a candidate until the proof of concept verifies item-number availability, identity through the actual transport paths, and save/load behaviour.
-
-### Preservation and power
-
-Reuse the existing scheduler and executor:
-
-- Add a portable-item entry kind whose owner is a **LuaItem** rather than a **LuaEntity**.
-- Resolve its internal inventory through **LuaItem.get_inventory(defines.inventory.item_main)**.
-- Reuse the existing slot walker, spoilage eligibility rules, quality handling, spoil-tick logic and bounded slot chunks (currently at most 50 slots per entry).
-- Keep the scheduler's one due-order queue and existing per-tick work budget. Do not add a second preservation scheduler, per-pod **on_tick** handler, per-tick world scan or repeated search for the pod's location.
-- Account for charge use using elapsed ticks when a pod is visited. Preserve cargo only for the interval supported by the remaining reserve; if the reserve runs out during an interval, split the accounting at depletion so the remainder receives normal spoilage.
-- Start with one understandable reserve model. Do not build a second continuous temperature simulation unless the simpler energy-reserve model proves insufficient.
-- Charge the pod during packing using the building's electric supply. The loaded pod has no live electrical connection while in transit.
-
-The existing powered warehouse already demonstrates the mod's native electric-proxy pattern. The packing machine should use its own native energy source if the chosen entity prototype supports the required scripted operation cleanly; otherwise evaluate the existing hidden energy-interface/proxy pattern.
-
-### Packing and unpacking buildings
-
-Use two dedicated, inserter-compatible buildings with clear input and output paths.
+## Same-item packing and unpacking lifecycle
 
 **Packing building**
-- Accepts empty shells and ordinary item stacks, including spoilable and non-spoilable goods.
-- Transfers actual input stacks into the loaded pod's nested inventory.
-- Charges the pod from the factory power network.
-- Outputs one loaded pod when its batch is complete.
-- Must not consume inputs until it can safely produce the loaded output.
-- Must expose a deterministic automatic batch-completion rule.
+
+1. Accept an empty portable pod and ordinary cargo through inserter-compatible input.
+2. Confirm output capacity before changing the pod.
+3. Transfer actual cargo stacks into that pod's nested inventory.
+4. Calculate cargo mass and reject/retain any cargo that would exceed the pod's quality-adjusted mass limit or remaining slots.
+5. Charge the pod from the factory network, up to the capacity allowed by current research and the pod's quality.
+6. Output the same pod item with the same item number and quality.
+
+The existing 120-tick input-idle rule remains the initial batch-completion candidate. It must be validated with the same-item lifecycle and may be adjusted if the integrated route shows a real throughput problem.
 
 **Unpacking building**
-- Accepts one loaded pod.
-- Transfers its actual contents to the output inventory without resetting quality or spoilage.
-- Returns an empty reusable shell.
-- If output space is insufficient, retains the pod and all untransferred cargo until space becomes available.
-- Does not require a player to open the pod.
 
-A normal assembling-machine recipe must not be assumed to preserve arbitrary input stack metadata in a newly created nested inventory. Prototype the actual machine/inventory lifecycle. Prefer a native assembling-machine-derived entity if it offers clean input/output inventories and power behaviour. If it does not, use the smallest custom inventory entity and a hidden power interface. Do not add a broad machine framework.
+1. Accept one loaded pod.
+2. Transfer its actual nested stacks to the output inventory without reconstructing them.
+3. If output space runs out, retain the pod and every untransferred stack.
+4. Once the nested inventory is empty, output that same pod as an empty, reusable unit.
+5. Retain its remaining charge and item identity.
 
-### Cargo eligibility and limits
+Do not call **clear** on the pod to replace it with a shell. Do not create a new pod or shell at the end of unloading. The same item must complete repeated pack → transport → unpack → recharge cycles.
 
-- Packing is general-purpose: accept ordinary item stacks, whether spoilable or not. The preservation eligibility rules do not restrict what can be transported.
-- Reject all item-with-inventory cargo, including loaded pods, to prevent recursive storage and unbounded nested inventories.
-- Apply the existing Py nuclear and natural-transformation exclusions only in the preservation/charge layer, not at the general packing boundary.
-- Add any further cargo restrictions only when a specific gameplay or compatibility requirement justifies them.
-- Set a fixed, deliberately conservative loaded-pod weight and finite inventory capacity. The engine does not dynamically add the contents' weight to the containing item; treat Space Age rocket transport as a balance constraint.
-- The initial loaded pod is one item per unit. Do not assume loaded pods can stack.
-- Decide whether the first release has one powered freezer or separate cooler/freezer variants only after the basic loop is measured.
+## Per-pod charge and scheduler state
 
-## Staged implementation plan
+Reuse the existing preservation scheduler and executor. Do not add a second scheduler, a per-tick world scan or per-pod tick handlers.
+
+- Obtain the pod's **LuaItem** reference and use its **item_number** as the primitive state key.
+- Store the stable **LuaItem** reference as a value in persistent **storage**, not as a table key.
+- Store remaining charge, last-accounted tick and the research-derived operating parameters with that item-number entry.
+- Retain the charge entry when the pod becomes empty, but remove its scheduler work while no eligible cargo is present. Empty pods do not consume charge.
+- When the pod is loaded again, top up its reserve from the packer's power supply and resume scheduler processing.
+- If charge reaches zero, stop preserving the cargo but retain the pod itself. A depleted pod remains reusable and can be recharged on a later packing cycle.
+- If the item is destroyed or its reference becomes invalid, remove its persistent state and scheduler entry safely.
+- Never persist a slot-bound **LuaItemStack**, transient **LuaInventory** or nested stack cache. Resolve fresh inventory/stack handles for each bounded visit.
+- Account for elapsed time at scheduler visits. Split the interval at charge depletion so no unpowered time receives preservation credit.
+- Preserve only eligible cargo. Keep Py nuclear and natural-transformation exclusions in the preservation layer, not at the general packing boundary.
+- Non-spoilable-only cargo can be packed without charge. Reject nested item-with-inventory cargo to prevent recursive pods and unbounded nested inventories.
+
+The current PR #131 uses the earlier shell-to-loaded-item design. Its charge/scheduler work must be reconciled with the same-item lifecycle; the open PR's blocked-output failure must be fixed at its root, not hidden by weakening the assertion.
+
+## Quality, capacity and payload mass
+
+Quality and research are separate progression systems:
+
+- Research improves thermal performance, battery capacity and access to cryogenic preservation.
+- The quality of an individual pod increases its native nested-inventory slot count through **quality_affects_inventory_size**.
+- The pod's maximum payload mass increases in the same proportion as its actual quality-adjusted slot capacity. For example, if quality increases available slots by 30%, the enforced payload-mass allowance also increases by 30%.
+- The packer calculates the weight of the actual cargo stacks and checks the total before completing a transfer. It must handle mixed items and stack counts.
+- Do not increase slots without increasing the permitted payload mass. Conversely, do not allow higher-quality pods to carry extra mass without checking their slot capacity.
+
+**Space Age weight limitation:** P0 established that Factorio does not add nested cargo weight to the outer pod's native item weight. Factorio's quality system also provides inventory-size scaling but no corresponding item-weight multiplier. Therefore, enforce the quality-scaled payload mass in the packer, and give the outer pod a conservative fixed native weight representing the maximum permitted payload at the highest supported quality. This is intentionally conservative for lower-quality pods but prevents nested cargo from bypassing rocket payload limits. Do not claim that the outer item's displayed/native weight dynamically changes with quality.
+
+## Unified research progression
+
+Portable pods and stationary cold-chain storage use the same research progression; separate MK1/MK2/MK3 storage buildings are not the progression model.
+
+The progression has three capability areas:
+
+1. **Thermal engineering:** improves preservation efficiency for existing stationary cold-chain facilities and portable pods.
+2. **Energy storage:** increases the portable pod's internal reserve and/or charging capability.
+3. **Cryogenic engineering:** unlocks complete spoilage preservation for portable pods and designated powered freezer-class stationary facilities.
+
+The exact research names, prerequisites, science costs and balance values remain subject to Full Py/PyHardMode and practical route assessment. Preserve the existing science-stage adaptation rather than replacing it with generic vanilla costs.
+
+Stationary cold-chain facilities improve automatically when their force researches the relevant technology. Research does not replace the building or require players to rebuild their factory. Ordinary non-refrigerated base storage remains ordinary storage; canonical cold-chain variants retain a distinct identity. The final cryogenic capability remains specialised rather than making every small logistic chest a full powered freezer.
+
+See [unified cold-chain progression and storage migration](cold-chain-progression.md) for the current implementation audit and migration design.
+
+## Existing storage facilities and save migration
+
+Portable pods have not been released, so there are no existing pod inventories to migrate. The existing stationary refrigeration system is already used in saves and must be migrated deliberately.
+
+The current thermal generator creates separate tiered variants for supported storage containers and logistic containers, including PyIndustry storage families. It also generates tiered inserters, wagons and AAI loaders; those handling/transport variants are outside the stationary-storage conversion unless separately approved.
+
+The migration plan is to:
+
+- Create one canonical cold-chain prototype per existing storage role, keeping its entity type and normal storage/logistic behaviour.
+- Use JSON entity and item migrations to map old MK1/MK2/MK3/freezing variant names to the canonical same-type prototype.
+- Preserve placed entity identity, inventory, quality and logistic configuration through prototype renames rather than destroying and recreating buildings.
+- Reuse current thermal technology identifiers where practical so existing researched progression is retained. Explicitly carry forward research from older legacy refrigerator/warehouse technologies.
+- Reconcile old tier-upgrade recipes, cooling-unit items, user-configured preservation-rate settings and both warehouse power-proxy types.
+- Verify the migration using generated saves containing representative storage variants, contents, qualities, logistic requests, technology states and powered warehouse energy.
+
+Factorio's [migration system](https://lua-api.factorio.com/latest/auxiliary/migrations.html) applies JSON prototype migrations before Lua migrations. Renaming an entity without changing its type preserves its **unit_number** and references stored by mods; changing its type does not. Same-type canonical targets are therefore a design requirement, not merely a convenience. Ghosts and less common entity states still require generated-save verification.
+
+## Current implementation and staged work
 
 ### P0 — Native API and engine feasibility
 
-Build one small headless proof of concept against the repository's minimum supported Factorio 2.1 engine version.
+**Passed:** PR #129 on Factorio 2.1.25. The loaded item retained nested cargo, quality/spoil metadata and identity through chest, cargo-wagon and belt movement and save/load. The measured outer pod weight stayed at 100 before and after loading cargo with a nested weight of 2,100.
 
-Verify together:
+### P1 — Initial automated packing/unpacking loop
 
-1. Create an **item-with-inventory** pod and insert ordinary and spoilable item stacks into its nested inventory.
-2. Confirm native spoilage continues while the pod is packed, and determine how the mod's spoil-tick writes interact with that behaviour.
-3. Preserve and inspect quality, spoil tick/percent, stack count and spoil-result metadata through native **LuaItemStack.transfer_stack** operations.
-4. Obtain **LuaItem**, confirm **item_number** exists, move the pod through chest/entity inventories, belts and a cargo wagon, and confirm the same item reference/number still identifies it.
-5. Store the **LuaItem** reference in **storage**, save/reload, and confirm it still resolves the nested inventory and current item state.
-6. Confirm the loaded item remains a single transportable item and determine its fixed-weight behaviour in the relevant Space Age path.
+**Merged:** PR #130. The initial implementation uses a stackable empty shell and a separate unstackable loaded item. Its required CI checks passed.
 
-**Acceptance:** passed in PR #129 on Factorio 2.1.25. The loaded item retained its nested cargo and identity through chest, cargo-wagon and belt movement and save/load; nested stacks retained quality and spoil deadlines and continued native spoilage. The API provides a direct nested-inventory handle without location scans. The measured outer pod weight stayed at 100 before and after loading cargo with a nested weight of 2,100, so payload weight is not automatically included. P3 must account for this with a deliberate fixed transport weight, capacity and recipe cost.
+**Superseded before release:** replace this with the approved single unstackable item-with-inventory lifecycle. The existing packer/unpacker buildings and bounded idle-batch approach are the starting point, not a requirement to preserve the shell conversion.
 
-### P1 — Automated packing/unpacking loop (in progress)
+### P2 — Rechargeable charge and preservation
 
-Implement the empty shell, loaded pod and two dedicated buildings.
+Integrate the same-item lifecycle with the existing scheduler/executor. Keep the reserve while empty, top it up at the packer, consume it only while eligible cargo is being preserved, and resume native spoilage at depletion.
 
-**Chosen batch rule:** a 120-tick (2-second) input-idle interval. The packer snapshots bounded input-slot signatures through the existing scheduler and seals only after no slot content, count, quality or spoil deadline has changed for 120 ticks. This exceeds the nominal 76-tick chest-to-chest cycle of a vanilla burner inserter, so a slow inserter has time to deliver its next item without the packer sealing between transfers. No manual seal action or circuit setup is required.
+**Current status:** PR #131 is open and must be revised. Its current Core Regression failure is the blocked-output unpacking assertion. Do not merge until the assertion passes and the implementation uses the same-item lifecycle.
 
-**Chosen inventory architecture:** the machine's visible container is its input inventory. A separate adjacent output chest is the actual output inventory and is created/managed by the module. This avoids overlapping input/output inventories and keeps the output directly accessible to inserters and players. Recipe crafting is avoided because it would reconstruct arbitrary cargo rather than transfer the original stacks and metadata. P2 will add the power interface once charge behaviour is specified.
+### P3 — Research, quality and stationary storage progression
 
-The packer outputs one loaded pod. The unpacker transfers at most one cargo stack per scheduler visit. If output space runs out, the pod and all untransferred cargo remain intact. The empty shell is returned only after every nested stack has been transferred and output space exists.
+- Replace static storage MK variants with canonical cold-chain facility prototypes.
+- Make the preservation level a force-level research capability, cached and updated on research/force events. Do not perform technology lookups for every inventory slot or every tick.
+- Record research-derived pod parameters at dispatch so a research change does not retroactively change an in-flight pod's operating interval.
+- Apply native quality-based inventory capacity to pods and scale the enforced payload-mass limit by the same ratio.
+- Preserve the distinction between local refrigeration and specialised deep freezing.
+- Reconcile legacy refrigerators, logistic refrigerators, preservation warehouses and Space Age platform bays with the shared progression.
 
-**Acceptance:** the integrated Factorio 2.1.25 headless test must prove inserter-fed packing, native inserter delivery to the unpacker, exact cargo metadata preservation, partial unpacking under blocked output, and empty-shell return without loss or duplication.
+### P4 — Existing storage migration
 
-### P2 — Charge and scheduler integration
+Create explicit prototype migrations for old storage variants, carry forward research and settings, preserve warehouse proxy energy, and test representative generated save upgrades. No pod migration is needed before pods are released.
 
-Integrate loaded pods with the current preservation queue/executor. Add the minimum new entry fields and owner handling needed for a **LuaItem**. Use the item number as the key and retain the item reference as a stored value.
-
-Charge the pod from the packing building. At each bounded scheduler visit, calculate the charge consumed since the previous visit and the portion of elapsed time for which preservation was available. When charge reaches zero, apply ordinary spoilage for the remaining interval.
-
-**Acceptance:** charged pods preserve their contents during transport; depleted pods stop preserving; no time before a newly observed/replaced stack is credited; existing scheduler bounds still hold; no new per-tick scan or duplicate scheduler is introduced.
-
-### P3 — Gameplay progression and presentation
-
-After the mechanics are proven, settle:
-- one freezer versus separate cooler/freezer variants;
-- capacity and fixed transport weight;
-- battery capacity, charging power and preservation duration;
-- packing/unpacking time and throughput;
-- recipes, ingredients, technology placement and Full Py/PyHardMode progression;
-- preservation eligibility and natural-transformation exclusions, kept separate from general cargo packing;
-- sprites, menu icons, in-world appearance, descriptions and localisation.
-
-Use practical route measurements and actual spoilage lifetimes. Do not choose balance values by intuition alone or introduce a tier ladder before one version is useful.
-
-**Acceptance:** the loop is a worthwhile optional logistics choice, local refrigeration remains useful, and progression is consistent with the supported mod packs.
-
-### P4 — Integrated correctness, save and performance verification
+### P5 — Integrated correctness, save and performance verification
 
 Use generated test worlds, never the maintainer's personal save. Keep verification focused on distinct risks:
 
-- one end-to-end pack → transport → save/reload → preserve/deplete → unpack scenario;
-- representative native movement through a belt, chest and cargo wagon; add bots/other transport only if their item path is materially different;
+- one end-to-end pack → transport → save/reload → preserve/deplete → unpack → reuse/recharge scenario;
+- representative movement through a belt, chest and cargo wagon;
 - quality and spoil metadata retention;
+- quality-scaled slots and payload mass;
 - a representative eligible spoil transformation and the existing Py exclusions;
 - blocked output, partial unpacking, pod removal and invalid-reference cleanup;
-- a generated save upgrade/reload with loaded pods present.
+- a generated stationary-storage save migration with contents, quality, logistic settings, research and powered warehouse energy.
 
-Run the existing required CI suite on the exact implementation commit. Use Base plus the relevant Full Py and Space Age profiles; do not create a full tier × quality × transport × mod-pack Cartesian matrix. Check deterministic work counts and the existing scheduler budget. Run manual performance comparisons only when the new workload or scheduler change warrants them; do not add hardware-dependent timing thresholds to routine CI.
+Run the existing required CI suite on the exact implementation commit. Use representative Base, Full Py/PyHardMode and Space Age profiles. Do not create a tier × quality × transport × mod-pack Cartesian matrix. Check deterministic work counts and the existing scheduler budget. Run manual performance comparisons only when warranted.
 
-**Acceptance:** no cargo loss/duplication, no invalid persisted references after reload, preservation semantics are correct, bounded scheduler work is maintained and representative supported configurations pass.
+### P6 — Retire Transport Drones integration
 
-### P5 — Retire Transport Drones integration
-
-Only after the portable system has passed P4:
+Only after the portable system and stationary-storage migration have passed P5:
 
 1. Inventory the released Transport Drones prototypes, depot variants, recipes, startup settings, transit wrappers, saved runtime state, CI profiles and documentation.
 2. Use generated saves to determine whether existing refrigerated depots can be safely converted to ordinary upstream depots while preserving cargo, quality, requests, force, position and other player state.
 3. If conversion is not reliably safe, choose an explicit legacy-retention/deprecation policy rather than deleting persisted identifiers or silently losing depots.
-4. Remove new refrigerated depot progression and special transit behaviour according to that policy.
+4. Remove refrigerated depot progression and special transit behaviour according to that policy.
 5. Remove compatibility modules, obsolete startup settings, pinned drone CI inputs and tests only when no longer needed for migration or legacy saves.
-6. Update README, mod portal description, TODO and compatibility documentation together. Do not claim that Transport Drones can carry loaded pods unless its virtual cargo path is independently shown to preserve the nested item data.
-
-**Acceptance:** new gameplay uses portable pods and ordinary logistics; existing saves have a documented, tested outcome; no unsupported version acceptance or unsafe prototype deletion is introduced.
+6. Update README, mod portal description, TODO and compatibility documentation together. Do not claim that Transport Drones can carry loaded pods unless its virtual cargo path is independently shown to preserve nested item data.
 
 ## Test and change-size policy
 
-This is a Factorio mod, so verification should be proportionate to the actual risks.
-
 - Prefer one integrated headless test for a complete behaviour over a separate test for every helper or trivial branch.
 - Keep tests that protect distinct gameplay, save and scheduler behaviour; consolidate duplicate permutations.
-- Do not create a Cartesian product of every tier, quality, transport type and mod pack.
+- Do not create a Cartesian product of every quality, transport type and mod pack.
 - Use deterministic correctness and work-bound assertions in CI. Use manual benchmarks for performance questions; do not gate on machine-dependent timings.
 - Keep each implementation block as one coherent review/commit. Do not split a feature into atomic commits for individual tests or tiny code edits.
 - Do not make unrelated cleanup, release/version changes or changelog changes as part of the feature plan.
 
 ## Known limitations and risks
 
-- The technical design depends on the Factorio engine preserving the **LuaItem** reference and item number through the chosen item movement and save/load paths; P0 must prove this.
-- The nested inventory's native spoilage behaviour must be verified on the mod's minimum supported engine, not inferred only from another mod.
-- A loaded pod has a fixed item weight and cannot inherit dynamic payload weight. Capacity and rocket balance need deliberate limits.
-- A loaded pod is a mod-defined item with internal data. Disabling/removing the mod while loaded pods exist may destroy access to their contents; release documentation and a safe emptying/decommission path are required.
-- Transport Drones (Continuous) virtual cargo currently tracks scalar item metadata rather than an opaque **LuaItem** reference. Do not assume it can preserve loaded pods. Its special integration is scheduled for retirement.
-- P0 acceptance is complete. P1 implementation is underway; P2 remains gated on a merged and tested packing/unpacking loop.
+- The P0 proof covers Factorio 2.1.25 item identity and save/load, but the new same-item pack/unpack lifecycle still needs its own integrated test.
+- The outer pod's native item weight is fixed and does not include nested cargo weight. The runtime payload-mass limit and conservative outer weight must be validated together in Space Age.
+- The pod's charge is mod state keyed by item number, not a visible physical battery item. A charge display is a later presentation decision, not required for the first working system.
+- A pod is a mod-defined item with internal data. Disabling/removing the mod while pods contain cargo may destroy access to their contents; release documentation and a safe emptying/decommission path are required.
+- Stationary storage already exists in saves. Do not remove or rename its prototypes without explicit same-type migrations and generated-save tests.
+- Transport Drones (Continuous) virtual cargo tracks scalar item metadata rather than an opaque **LuaItem** reference. Do not assume it can preserve loaded pods. Its special integration is scheduled for retirement.
