@@ -146,6 +146,7 @@ local function create_portable_loop_test(surface)
     -- non-matching filter until the charge/depletion observation finishes.
     transfer_inserter.set_filter(1, "copper-ore")
     transfer_inserter.inserter_filter_mode = "whitelist"
+    transfer_inserter.use_filters = true
 
     local unpacker = create_entity(surface, "portable-pod-unpacker", transfer_inserter.drop_position)
     script.raise_script_built {entity = unpacker}
@@ -293,7 +294,8 @@ local function run_portable_loop_test(event)
                 .. " inserter-held="
                 .. tostring(held and held.valid_for_read and held.name or "empty")
                 .. " inserter-filter=" .. tostring(filter and filter.name or "nil")
-                .. " filter-mode=" .. tostring(state.transfer_inserter.inserter_filter_mode))
+                .. " filter-mode=" .. tostring(state.transfer_inserter.inserter_filter_mode)
+                .. " use-filters=" .. tostring(state.transfer_inserter.use_filters))
             error("PORTABLE-LOOP POC FAIL: loaded pod left the packer before the charge test completed")
         end
         check(pod.item and pod.item.item_number == state.pod_item_number,
