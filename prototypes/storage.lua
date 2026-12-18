@@ -289,6 +289,48 @@ preservation_wagon.minable.result = "preservation-wagon"
 preservation_wagon.color = {r=0.6, g=0.8, b=1.0, a=0.8}
 preservation_wagon.allow_manual_color = false
 
+
+--[[ ------------------------- Portable Cold-Chain Pods ------------------------- ]]--
+
+local portable_pod_packer = table.deepcopy(data.raw.container["steel-chest"])
+portable_pod_packer.name = "portable-pod-packer"
+portable_pod_packer.icon = "__base__/graphics/icons/steel-chest.png"
+portable_pod_packer.icon_size = 64
+portable_pod_packer.picture = table.deepcopy(refrigerator.picture)
+portable_pod_packer.inventory_size = 16
+portable_pod_packer.inventory_type = "with_filters_and_bar"
+portable_pod_packer.minable = {mining_time = 1, result = "portable-pod-packer"}
+portable_pod_packer.order = "z[portable-pods]-a[packer]"
+portable_pod_packer.fast_replaceable_group = nil
+portable_pod_packer.rotatable = false
+
+local portable_pod_unpacker = table.deepcopy(data.raw.container["steel-chest"])
+portable_pod_unpacker.name = "portable-pod-unpacker"
+portable_pod_unpacker.icon = "__base__/graphics/icons/steel-chest.png"
+portable_pod_unpacker.icon_size = 64
+portable_pod_unpacker.picture = table.deepcopy(refrigerator.picture)
+portable_pod_unpacker.inventory_size = 1
+portable_pod_unpacker.inventory_type = "with_filters_and_bar"
+portable_pod_unpacker.minable = {mining_time = 1, result = "portable-pod-unpacker"}
+portable_pod_unpacker.order = "z[portable-pods]-b[unpacker]"
+portable_pod_unpacker.fast_replaceable_group = nil
+portable_pod_unpacker.rotatable = false
+
+local portable_pod_output_port = table.deepcopy(data.raw.container["steel-chest"])
+portable_pod_output_port.name = "portable-pod-output-port"
+portable_pod_output_port.icon = "__base__/graphics/icons/steel-chest.png"
+portable_pod_output_port.icon_size = 64
+portable_pod_output_port.picture = table.deepcopy(data.raw.container["steel-chest"].picture)
+portable_pod_output_port.inventory_size = 16
+portable_pod_output_port.inventory_type = "with_filters_and_bar"
+portable_pod_output_port.minable = nil
+portable_pod_output_port.fast_replaceable_group = nil
+portable_pod_output_port.rotatable = false
+portable_pod_output_port.flags = {
+  "placeable-neutral", "placeable-off-grid", "not-blueprintable",
+  "not-deconstructable", "not-repairable", "not-upgradable",
+}
+
 local storage = {}
 
 function storage.register(inserters)
@@ -299,6 +341,13 @@ function storage.register(inserters)
     preservation_wagon,
     table.unpack(inserters)
   })
+  data:extend({
+    portable_pod_packer,
+    portable_pod_unpacker,
+    portable_pod_output_port,
+  })
+
+
 
   -- Register logistic fridge entities
   for _, logistic_fridge in pairs(logistic_fridges) do

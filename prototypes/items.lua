@@ -162,4 +162,47 @@ if mods["space-age"] then
     end
 end
 
+
+-- Portable cold-chain logistics
+table.insert(items, {
+  type = "item",
+  name = "portable-cold-chain-shell",
+  icon = "__base__/graphics/icons/steel-chest.png",
+  icon_size = 64,
+  subgroup = "intermediate-product",
+  order = "z[portable-pods]-a[shell]",
+  stack_size = 50,
+})
+table.insert(items, {
+  type = "item-with-inventory",
+  name = "portable-cold-chain-pod",
+  icon = "__base__/graphics/icons/steel-chest.png",
+  icon_size = 64,
+  subgroup = "intermediate-product",
+  order = "z[portable-pods]-b[loaded]",
+  stack_size = 1,
+  inventory_size = 15,
+  weight = 100,
+})
+table.insert(items, {
+  type = "item",
+  name = "portable-pod-packer",
+  icon = "__base__/graphics/icons/steel-chest.png",
+  icon_size = 64,
+  subgroup = "storage",
+  order = "z[portable-pods]-a[packer]",
+  place_result = "portable-pod-packer",
+  stack_size = 10,
+})
+table.insert(items, {
+  type = "item",
+  name = "portable-pod-unpacker",
+  icon = "__base__/graphics/icons/steel-chest.png",
+  icon_size = 64,
+  subgroup = "storage",
+  order = "z[portable-pods]-b[unpacker]",
+  place_result = "portable-pod-unpacker",
+  stack_size = 10,
+})
+
 data:extend(items)
