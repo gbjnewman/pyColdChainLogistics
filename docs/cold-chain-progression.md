@@ -86,7 +86,7 @@ There must be one cold-chain inserter product per supported base inserter class,
 The implementation should:
 
 1. Map the ordinary inserter classes actually supported in the loaded game (including Space Age stack inserters where present).
-2. Select one canonical prototype/item/recipe ID per class, preferring existing preservation IDs when their mechanical behaviour is suitable.
+2. Select one canonical prototype/item/recipe ID per class, preferring existing preservation IDs when their mechanical behaviour is suitable. Unlock each cold-chain inserter only after its corresponding ordinary inserter recipe/technology is available; preserve Py and Space Age stage gates.
 3. Preserve intended additional power draw and base mechanical characteristics; do not silently replace a preservation inserter with an ordinary clone that loses its energy behaviour.
 4. Apply the force's thermal research capability to the held-stack preservation rate.
 5. Carry forward old inserter technology and recipe unlock state, including the historical `preservation-inserter` rename and the separate Py long/bulk inserter research.

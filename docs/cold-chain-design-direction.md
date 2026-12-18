@@ -73,7 +73,7 @@ Factorio does not add nested cargo weight to the outer pod's native item weight,
 
 ## Inserter design constraint
 
-Cold-chain inserters remain a supported equipment family, with one canonical variant per supported base inserter class. The generated refrigerated MK variants and the older preservation inserter family must be consolidated rather than retained as parallel products.
+Cold-chain inserters remain a supported equipment family, with one canonical variant per supported base inserter class. The generated refrigerated MK variants and the older preservation inserter family must be consolidated rather than retained as parallel products. Each cold-chain inserter should unlock only when its corresponding ordinary inserter is available, preserving Py and Space Age technology-stage gates.
 
 Existing measurements show that fast, bulk and stack inserter transfers often complete before the scheduler observes the same held stack twice. Blocked inserters are more likely to receive preservation. The new research progression does not, by itself, remove this observation limitation. Any change to the polling interval or inserter mechanic must be justified by a measured gameplay benefit and scheduler cost. See [inserter preservation measurements](inserter-preservation.md).
 
