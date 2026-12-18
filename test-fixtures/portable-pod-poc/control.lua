@@ -74,6 +74,7 @@ local function create_rocket_feasibility_test(surface)
 
     local force = game.forces.player
     force.unlock_space_platforms()
+    force.unlock_travel_to_space_platforms = true
     local platform = force.create_space_platform {
         name = "PCCl rocket feasibility",
         planet = "nauvis",
@@ -82,14 +83,14 @@ local function create_rocket_feasibility_test(surface)
     check(platform and platform.valid, "Could not create the Space Age test platform")
     local hub = platform.apply_starter_pack(true)
     check(hub and hub.valid, "Could not apply the platform starter pack")
-    local input_hatch
+    local has_input_hatch = false
     for _, hatch in ipairs(hub.cargo_hatches) do
         if hatch.valid and hatch.is_input_compatible and not hatch.busy and not hatch.reserved then
-            input_hatch = hatch
+            has_input_hatch = true
             break
         end
     end
-    check(input_hatch, "The test platform has no available incoming cargo hatch")
+    check(has_input_hatch, "The test platform has no available incoming cargo hatch")
 
     local silo = create_entity(surface, "pccl-poc-rocket-silo", {x = 1100.5, y = 100.5})
     silo.send_to_orbit_automatically = false
@@ -135,9 +136,8 @@ local function create_rocket_feasibility_test(surface)
         started_tick = game.tick,
         silo_unit_number = silo.unit_number,
         source_unit_number = source.unit_number,
-        platform = platform,
-        hub = hub,
-        input_hatch = input_hatch,
+        platform_index = platform.index,
+        hub_unit_number = hub.unit_number,
         pod_items = pod_items,
         pod_numbers = pod_numbers,
         spoil_ticks = spoil_ticks,
@@ -191,13 +191,21 @@ local function run_rocket_feasibility_test(event)
         check(fourth and fourth.valid_for_read,
             "The rejected fourth pod was lost or partially transferred")
 
-        local input_hatch = test.input_hatch
-        check(input_hatch and input_hatch.valid and input_hatch.is_input_compatible
-            and not input_hatch.reserved,
-            "The platform's incoming cargo hatch is no longer available")
+        local platform = game.forces.player.platforms[test.platform_index]
+        local hub = game.get_entity_by_unit_number(test.hub_unit_number)
+        check(platform and platform.valid and hub and hub.valid,
+            "Destination platform or hub disappeared before rocket launch")
+        local input_hatch
+        for _, hatch in ipairs(hub.cargo_hatches) do
+            if hatch.valid and hatch.is_input_compatible and not hatch.busy and not hatch.reserved then
+                input_hatch = hatch
+                break
+            end
+        end
+        check(input_hatch, "The platform has no available incoming cargo hatch")
         local destination = {
             type = defines.cargo_destination.station,
-            station = test.hub,
+            station = hub,
             hatch = input_hatch,
         }
         check(silo.launch_rocket(destination),
@@ -764,8 +772,11 @@ end)
 script.on_event(defines.events.on_cargo_pod_delivered_cargo, function(event)
     local test = storage.rocket_test
     if not test or test.stage ~= "resuming" then return end
-    local hub = test.hub
-    check(hub and hub.valid, "Destination platform hub disappeared")
+    local platform = game.forces.player.platforms[test.platform_index]
+    check(platform and platform.valid, "Destination platform disappeared")
+    local hub = platform.hub
+    check(hub and hub.valid and hub.unit_number == test.hub_unit_number,
+        "Destination platform hub disappeared or changed")
     local hub_inventory = hub.get_inventory(defines.inventory.hub_main)
     check(hub_inventory and hub_inventory.get_item_count(POD) == 3,
         "Platform hub did not receive all three portable pods")
@@ -777,7 +788,7 @@ script.on_event(defines.events.on_cargo_pod_delivered_cargo, function(event)
         verify_rocket_pod(test, index, stack.item, "platform hub")
     end
 
-    local platform_surface = test.platform.surface
+    local platform_surface = platform.surface
     check(platform_surface and platform_surface.valid,
         "Destination platform surface is unavailable")
     platform_surface.request_to_generate_chunks({10, 10}, 1)
