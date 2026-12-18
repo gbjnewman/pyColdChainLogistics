@@ -89,6 +89,9 @@ jobs:
           FACTORIO_USERNAME: ${{ secrets.FACTORIO_USERNAME }}
           FACTORIO_TOKEN: ${{ secrets.FACTORIO_TOKEN }}
 
+      - name: Probe portable cold-chain item model
+        run: bash scripts/probe_portable_pod.sh "$PWD/factorio-test-data-dir"
+
       - name: Remove stale gameplay test reports
         run: rm -f factorio-test-data-dir/test-results.json factorio-test-no-space-age-data-dir/test-results.json factorio-test-pyindustry-data-dir/test-results.json factorio-test-transport-drones-data-dir/test-results.json
 
