@@ -174,7 +174,7 @@ script.on_init(function()
         belt_positions = belt_positions,
     }
 
-    log("PORTABLE-POD POC INIT PASS: nested inventory, stack metadata transfer, chest movement, cargo wagon, belt insertion")
+    log("PORTABLE-POD POC INIT PASS: nested inventory, stack metadata transfer, chest movement, cargo wagon, loaded belt transfer")
 end)
 
 script.on_load(function()
@@ -254,13 +254,15 @@ script.on_event(defines.events.on_tick, function(event)
     for _, position in ipairs(saved.belt_positions) do
         local belt = game.surfaces.nauvis.find_entity("transport-belt", position)
         if belt and belt.valid then
-            local line = belt.get_transport_line(1)
-            for index = 1, #line do
-                local stack = line[index]
-                if stack.valid_for_read and stack.name == POD then
-                    local item = stack.item
-                    if item and item.item_number == saved.belt_item_number then
-                        found_on_belt = true
+            for line_index = 1, 2 do
+                local line = belt.get_transport_line(line_index)
+                for index = 1, #line do
+                    local stack = line[index]
+                    if stack.valid_for_read and stack.name == POD then
+                        local item = stack.item
+                        if item and item.item_number == saved.belt_item_number then
+                            found_on_belt = true
+                        end
                     end
                 end
             end
