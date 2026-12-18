@@ -3,6 +3,10 @@ local logistic_fridge_types = helpers.logistic_fridge_types
 local has_unloading_bay = helpers.has_unloading_bay
 local apply_preservation_tint = helpers.apply_preservation_tint
 local graphics = require("prototypes.thermal-graphics")
+local portable_pod_config = require("shared.portable-pod-config")
+local portable_pod_charge_ticks = mods["pccl-portable-pod-poc"]
+  and portable_pod_config.test_charge_ticks or portable_pod_config.charge_ticks
+local portable_pod_charge_energy = portable_pod_charge_ticks * portable_pod_config.energy_per_tick
 
 -- Load mod settings
 local settings = {
@@ -152,6 +156,25 @@ if mods["space-age"] then
   power_proxy.surface_conditions = {}
 end
 
+-- The packer uses a small hidden roboport buffer as a one-pod charger. Its
+-- energy is transferred into the pod once a complete charge is available.
+-- The buffer refills from the factory network after each charge; the pod has
+-- no live electrical connection once it leaves the packer.
+local portable_pod_power_proxy = table.deepcopy(power_proxy)
+portable_pod_power_proxy.name = portable_pod_config.proxy_name
+portable_pod_power_proxy.energy_source = {
+  type = "electric",
+  usage_priority = "secondary-input",
+  input_flow_limit = portable_pod_config.charge_power_mw .. "MW",
+  buffer_capacity = (portable_pod_charge_energy * 1.25) .. "J",
+}
+portable_pod_power_proxy.recharge_minimum = portable_pod_charge_energy .. "J"
+portable_pod_power_proxy.energy_usage = "1W"
+portable_pod_power_proxy.heating_energy = nil
+portable_pod_power_proxy.heating_radius = nil
+portable_pod_power_proxy.collision_box = {{-0.45, -0.45}, {0.45, 0.45}}
+portable_pod_power_proxy.selection_box = {{-0.3, -0.3}, {0.3, 0.3}}
+portable_pod_power_proxy.render_recharge_icon = false
 
 --[[ ------------------------- Preservation Warehouse ------------------------- ]]--
 
@@ -337,6 +360,7 @@ function storage.register(inserters)
   data:extend({
     refrigerator,
     power_proxy,
+    portable_pod_power_proxy,
     warehouse,
     preservation_wagon,
     table.unpack(inserters)

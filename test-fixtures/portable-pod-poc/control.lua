@@ -1,6 +1,8 @@
 local POD = "pccl-poc-loaded-pod"
 local SPOILABLE = "pccl-poc-spoilable"
 local PACK_IDLE_TICKS = 120
+local TEST_CHARGE_TICKS = 300
+local TEST_CHARGE_ENERGY = TEST_CHARGE_TICKS * 1000
 
 local loaded_from_save = false
 local reload_start_tick
@@ -52,6 +54,13 @@ local function count_items(inventory, name)
     end
     return count
 end
+local function find_spoil_stack(inventory, quality)
+    for index = 1, #inventory do
+        local stack = inventory[index]
+        if stack.valid_for_read and stack.name == SPOILABLE
+            and stack.quality.name == quality then return stack end
+    end
+end
 local function create_portable_loop_test(surface)
     surface.request_to_generate_chunks({60, 60}, 2)
     surface.force_generate_chunk_requests()
@@ -69,6 +78,14 @@ local function create_portable_loop_test(surface)
     script.raise_script_built {entity = packer}
     local packer_inventory = packer.get_inventory(defines.inventory.chest)
     check(packer_inventory, "Packer has no input inventory")
+
+    local power_proxy = surface.find_entity("portable-pod-power-proxy", packer.position)
+    check(power_proxy and power_proxy.valid, "Packer power proxy was not created")
+    local charger_pole = create_entity(surface, "medium-electric-pole",
+        {x = packer.position.x, y = packer.position.y + 2})
+    local accumulator = create_entity(surface, "accumulator",
+        {x = packer.position.x + 2, y = packer.position.y + 2})
+    accumulator.energy = 0
 
     local source_inventory = source.get_inventory(defines.inventory.chest)
     check(source_inventory[4].set_stack {name = "portable-cold-chain-shell", count = 1},
@@ -127,8 +144,7 @@ local function create_portable_loop_test(surface)
     local unpacker = create_entity(surface, "portable-pod-unpacker", transfer_inserter.drop_position)
     script.raise_script_built {entity = unpacker}
     local transfer_fuel = transfer_inserter.get_fuel_inventory()
-    check(transfer_fuel and transfer_fuel.insert {name = "coal", count = 5} == 5,
-        "Could not fuel the pod transfer inserter")
+    check(transfer_fuel, "Could not access the pod transfer inserter fuel inventory")
 
     local unpacker_output_position = {x = unpacker.position.x + 1, y = unpacker.position.y}
     local unpacker_output = surface.find_entity("portable-pod-output-port", unpacker_output_position)
@@ -150,7 +166,8 @@ local function create_portable_loop_test(surface)
         source = source, feed_inserter = feed_inserter,
         source_b = source_b, feed_inserter_b = feed_inserter_b,
         packer = packer, packer_output = packer_output,
-        transfer_inserter = transfer_inserter, unpacker = unpacker,
+        power_proxy = power_proxy, charger_pole = charger_pole, accumulator = accumulator,
+        transfer_inserter = transfer_inserter, transfer_fuel = transfer_fuel, unpacker = unpacker,
         unpacker_output = unpacker_output,
         normal_spoil_tick = normal_spoil_tick, rare_spoil_tick = rare_spoil_tick,
         started_tick = game.tick, phase = "feeding",
@@ -172,6 +189,7 @@ local function run_portable_loop_test(event)
     if not state or state.done then return end
     local source_inventory = state.source.get_inventory(defines.inventory.chest)
     local output_inventory = state.unpacker_output.get_inventory(defines.inventory.chest)
+    local packer_output_inventory = state.packer_output.get_inventory(defines.inventory.chest)
     local unpacker_inventory = state.unpacker.get_inventory(defines.inventory.chest)
 
     if state.phase == "feeding" then
@@ -215,36 +233,96 @@ local function run_portable_loop_test(event)
         local any_pod = find_pod_for_test(state)
         if event.tick - state.feed_finished_tick < PACK_IDLE_TICKS then
             check(not any_pod, "Packer sealed before the 120-tick input-idle interval")
-        elseif unpacker_inventory[1].valid_for_read then
-            local pod = unpacker_inventory[1]
-            check(pod.name == "portable-cold-chain-pod", "Inserter delivered the wrong item")
+        else
+            check(not any_pod, "Packer charged spoilable cargo without factory electricity")
+            check(state.power_proxy.energy <= 1,
+                "New pod charger started with a free initial buffer charge")
+            state.accumulator.energy = 5000000
+            state.power_enabled_tick = event.tick
+            state.phase = "waiting-for-powered-pack"
+        end
+        return
+    end
+
+    if state.phase == "waiting-for-powered-pack" then
+        if packer_output_inventory[1].valid_for_read then
+            local pod = packer_output_inventory[1]
+            check(pod.name == "portable-cold-chain-pod", "Packer output contained the wrong item")
             local nested = pod.get_inventory(defines.inventory.item_main)
             check(nested, "Loaded pod has no nested inventory")
-            check(nested and count_items(nested, "pccl-poc-spoilable") == 3
+            check(count_items(nested, "pccl-poc-spoilable") == 3
                 and nested.get_item_count("copper-ore") == 4,
                 "Packer did not move mixed spoilable and non-spoilable cargo into the pod")
-            local normal_found, rare_found, copper_ore_found = false, false, false
-            for index = 1, #nested do
-                local stack = nested[index]
-                if stack.valid_for_read and stack.name == "pccl-poc-spoilable" then
-                    if stack.quality.name == "normal" then
-                        normal_found = stack.count == 2 and stack.spoil_tick == state.normal_spoil_tick
-                    elseif stack.quality.name == "rare" then
-                        rare_found = stack.count == 1 and stack.spoil_tick == state.rare_spoil_tick
-                    end
-                elseif stack.valid_for_read and stack.name == "copper-ore" then
-                    copper_ore_found = stack.count == 4
-                end
-            end
-            check(normal_found and rare_found and copper_ore_found,
-                "Packer did not preserve mixed cargo, quality/count/spoil deadlines")
+            local normal = find_spoil_stack(nested, "normal")
+            local rare = find_spoil_stack(nested, "rare")
+            check(normal and normal.count == 2 and normal.spoil_tick == state.normal_spoil_tick
+                and rare and rare.count == 1 and rare.spoil_tick == state.rare_spoil_tick,
+                "Packer changed cargo quality, count or spoil deadlines before the first pod visit")
+            check(state.accumulator.energy < 5000000,
+                "Factory accumulator did not supply the packer charger")
+            check(state.power_proxy.energy < TEST_CHARGE_ENERGY,
+                "Packer did not debit its electric buffer when charging the pod")
             local packer_inventory = state.packer.get_inventory(defines.inventory.chest)
             check(packer_inventory.get_item_count("portable-cold-chain-pod") == 1,
                 "Packer incorrectly nested a loaded pod inside another pod")
             state.packed_tick = event.tick
+            state.pod_item_number = pod.item.item_number
+            state.phase = "charging-in-transit"
+        elseif event.tick - state.power_enabled_tick > 240 then
+            error("PORTABLE-LOOP POC FAIL: powered packer did not charge and output a loaded pod; buffer="
+                .. tostring(state.power_proxy.energy))
+        end
+        return
+    end
+
+    if state.phase == "charging-in-transit" then
+        local pod = packer_output_inventory[1]
+        check(pod.valid_for_read and pod.name == "portable-cold-chain-pod",
+            "Loaded pod left the packer before the charge test completed")
+        check(pod.item and pod.item.item_number == state.pod_item_number,
+            "Loaded pod identity changed while waiting in the output chest")
+        local nested = pod.get_inventory(defines.inventory.item_main)
+        local normal = find_spoil_stack(nested, "normal")
+        local rare = find_spoil_stack(nested, "rare")
+        check(normal and rare, "Charged pod lost a spoilable stack")
+        local elapsed = event.tick - state.packed_tick
+        if elapsed >= TEST_CHARGE_TICKS + 150 then
+            check(normal.spoil_tick > state.normal_spoil_tick + 200
+                and normal.spoil_tick <= state.normal_spoil_tick + TEST_CHARGE_TICKS,
+                "Pod did not preserve only the charged interval, or credited time from before packing")
+            check(rare.spoil_tick > state.rare_spoil_tick + 200
+                and rare.spoil_tick <= state.rare_spoil_tick + TEST_CHARGE_TICKS,
+                "Quality-bearing cargo did not receive only the charged post-pack interval")
+            state.depleted_normal_spoil_tick = normal.spoil_tick
+            state.depleted_rare_spoil_tick = rare.spoil_tick
+            state.depleted_normal_spoil_percent = normal.spoil_percent
+            state.depleted_rare_spoil_percent = rare.spoil_percent
+            state.depleted_tick = event.tick
+            state.phase = "waiting-for-depleted-spoil"
+        end
+        return
+    end
+
+    if state.phase == "waiting-for-depleted-spoil" then
+        local pod = packer_output_inventory[1]
+        check(pod.valid_for_read and pod.name == "portable-cold-chain-pod",
+            "Loaded pod disappeared after its charge was depleted")
+        local nested = pod.get_inventory(defines.inventory.item_main)
+        local normal = find_spoil_stack(nested, "normal")
+        local rare = find_spoil_stack(nested, "rare")
+        check(normal and rare, "Pod lost spoilable cargo after charge depletion")
+        if event.tick - state.depleted_tick >= 120 then
+            check(normal.spoil_tick == state.depleted_normal_spoil_tick
+                and rare.spoil_tick == state.depleted_rare_spoil_tick,
+                "Pod continued extending spoil deadlines after its reserve was exhausted")
+            check(normal.spoil_percent > state.depleted_normal_spoil_percent + 0.01
+                and rare.spoil_percent > state.depleted_rare_spoil_percent + 0.01,
+                "Native spoilage did not resume after charge depletion")
+            check(state.transfer_fuel.insert {name = "coal", count = 5} == 5,
+                "Could not fuel the pod transfer inserter after the charge test")
+            state.transfer_started_tick = event.tick
             state.phase = "waiting-for-first-unpack"
-        elseif event.tick - state.feed_finished_tick > 240 then
-            error("PORTABLE-LOOP POC FAIL: packer did not produce and transfer a loaded pod")
+            log("PORTABLE-LOOP POC CHARGE PASS: factory-powered charging, charged preservation, depletion and native spoilage")
         end
         return
     end
@@ -266,7 +344,7 @@ local function run_portable_loop_test(event)
             output_inventory[1].clear()
             state.phase = "waiting-for-second-unpack"
             state.first_unpacked_tick = event.tick
-        elseif event.tick - state.packed_tick > 180 then
+        elseif event.tick - state.transfer_started_tick > 180 then
             error("PORTABLE-LOOP POC FAIL: unpacker did not transfer its first cargo stack")
         end
         return
@@ -308,9 +386,11 @@ local function run_portable_loop_test(event)
                 local stack = output_inventory[index]
                 if stack.valid_for_read and stack.name == "pccl-poc-spoilable" then
                     if stack.quality.name == "normal" then
-                        normal_found = stack.count == 2 and stack.spoil_tick == state.normal_spoil_tick
+                        normal_found = stack.count == 2
+                            and stack.spoil_tick == state.depleted_normal_spoil_tick
                     elseif stack.quality.name == "rare" then
-                        rare_found = stack.count == 1 and stack.spoil_tick == state.rare_spoil_tick
+                        rare_found = stack.count == 1
+                            and stack.spoil_tick == state.depleted_rare_spoil_tick
                     end
                 elseif stack.valid_for_read and stack.name == "copper-ore" then
                     copper_ore_found = stack.count == 4

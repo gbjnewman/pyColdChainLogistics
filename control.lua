@@ -455,6 +455,9 @@ local function reset_preservation_timing(tick)
             or entry.kind == "platform" then
             entry.slot_state = {}
             entry.slot_state_ready = false
+        elseif entry.kind == "portable-pod" then
+            entry.slot_state = {}
+            entry.slot_state_ready = false
         elseif entry.kind == "loader" then
             entry.line_state = nil
         elseif entry.kind == "inserter" then
@@ -622,6 +625,7 @@ local function init_entities(reset_timing)
     -- chests, so pending one-tick build notifications need not survive an update.
     storage.transport_drone_depot_discovery = nil
     portable_pods.rebuild_all()
+    executor.rebuild_portable_pods()
 
     local names = tracked_names()
     if #names == 0 then return end
@@ -722,6 +726,19 @@ local function init_entities(reset_timing)
                 else
                     entry.stack_state = known.stack_state
                     entry.stack_state_ready = true
+                    if known.last and known.last < entry.last then
+                        entry.last = known.last
+                    end
+                end
+
+            elseif entry.kind == "portable-pod" then
+                if reset_timing or not known.slot_state_ready then
+                    entry.slot_state = {}
+                    entry.slot_state_ready = false
+                    entry.last = now
+                else
+                    entry.slot_state = known.slot_state or {}
+                    entry.slot_state_ready = true
                     if known.last and known.last < entry.last then
                         entry.last = known.last
                     end

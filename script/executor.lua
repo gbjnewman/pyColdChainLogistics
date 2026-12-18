@@ -136,6 +136,11 @@ end
 
 
 
+function executor.is_preservable(name)
+    return item_is_preservable(name)
+end
+
+
 ---- Preserving stacks ----
 
 --- Push one stack's spoil time back, never past brand new.
@@ -582,6 +587,138 @@ local function alive(entry)
     return false
 end
 
+---- Portable pod preservation ----
+
+local function remove_portable_pod(entry)
+    local states = storage.portable_pod_states
+    if states and states[entry.item_number] == entry then
+        states[entry.item_number] = nil
+    end
+    executor.forget(entry.key)
+    scheduler.queue_remove(entry.key)
+end
+
+local function process_portable_pod(entry, tick)
+    local item = entry.item
+    if not (item and item.valid and item.item_number == entry.item_number) then
+        remove_portable_pod(entry)
+        return 0
+    end
+    local inventory = item.get_inventory(defines.inventory.item_main)
+    if not (inventory and inventory.valid) then
+        remove_portable_pod(entry)
+        return 0
+    end
+
+    local charge = math.max(0, entry.charge_ticks or 0)
+    local elapsed = tick - (entry.charge_last_tick or tick)
+    if elapsed < 0 then elapsed = 0 end
+    local recover = math.min(charge, elapsed)
+    entry.charge_ticks = math.max(0, charge - elapsed)
+    entry.charge_last_tick = tick
+
+    local slot_state = entry.slot_state
+    if not slot_state then
+        slot_state = {}
+        entry.slot_state = slot_state
+        entry.slot_state_ready = false
+    end
+
+    -- The LuaItem is stable while the pod moves; its nested LuaItemStack handles
+    -- are slot-bound, so fetch fresh handles for every walk.
+    local scanned, deadline = walk(inventory, {},
+        1, #inventory, recover, tick, nil, slot_state, entry.slot_state_ready)
+    entry.slot_state_ready = true
+    entry.last = tick
+    entry.deadline = deadline
+    scheduler.set_work(entry, scanned)
+
+    if entry.charge_ticks <= 0 or not deadline then
+        remove_portable_pod(entry)
+        return scanned
+    end
+
+    scheduler.schedule(entry, tick)
+    return scanned
+end
+
+function executor.register_portable_pod(item, charge_ticks, tick)
+    if not (item and item.valid and item.is_item_with_inventory) then
+        return false, 0, false
+    end
+    local item_number = item.item_number
+    if not item_number then return false, 0, false end
+    local inventory = item.get_inventory(defines.inventory.item_main)
+    if not (inventory and inventory.valid) then return false, 0, false end
+
+    local key = "portable:" .. tostring(item_number)
+    local slot_state = {}
+    local scanned, deadline = walk(inventory, {},
+        1, #inventory, 0, tick, nil, slot_state, false)
+    if not deadline then
+        executor.forget(key)
+        return true, scanned, false
+    end
+
+    local states = storage.portable_pod_states
+    if not states then
+        states = {}
+        storage.portable_pod_states = states
+    end
+    local previous = states[item_number]
+    if previous then
+        scheduler.queue_remove(previous.key)
+        executor.forget(previous.key)
+    end
+
+    local entry = {
+        key = key, kind = "portable-pod", item = item, item_number = item_number,
+        charge_ticks = charge_ticks, charge_last_tick = tick, last = tick,
+        slot_state = slot_state, slot_state_ready = true,
+        deadline = deadline, work = scanned,
+    }
+    states[item_number] = entry
+    scheduler.queue_add(entry)
+    entry.last = tick
+    return true, scanned, true
+end
+
+function executor.unregister_portable_pod(item_number)
+    if not item_number then return end
+    local states = storage.portable_pod_states
+    local entry = states and states[item_number]
+    if not entry then return end
+    remove_portable_pod(entry)
+end
+
+function executor.visit_portable_pod(item, tick)
+    if not (item and item.valid) then return 0 end
+    local states = storage.portable_pod_states
+    local entry = states and states[item.item_number]
+    if not entry then return 0 end
+    if (entry.last or 0) >= tick and (entry.charge_last_tick or 0) >= tick then
+        return 0
+    end
+    return process_portable_pod(entry, tick)
+end
+
+function executor.rebuild_portable_pods()
+    local states = storage.portable_pod_states
+    if not states then return end
+    for item_number, entry in pairs(states) do
+        local item = entry.item
+        if item and item.valid and item.item_number == item_number
+            and (entry.charge_ticks or 0) > 0 and entry.deadline then
+            local last = entry.last or game.tick
+            scheduler.queue_add(entry)
+            entry.last = last
+        else
+            states[item_number] = nil
+            executor.forget(entry.key)
+        end
+    end
+end
+
 --- Preserve one entry's contents. Returns the slots the visit actually cost.
 local function process(entry, tick)
     local inv, cap
@@ -1004,7 +1141,9 @@ end
 --- Visit one due entry, whatever its kind. The scheduler's tick callback.
 function executor.process_entry(entry, tick)
     local kind = entry.kind
-    if kind == "inserter" then
+    if kind == "portable-pod" then
+        return process_portable_pod(entry, tick)
+    elseif kind == "inserter" then
         return process_inserter(entry, tick)
     elseif kind == "loader" then
         return process_loader(entry, tick)

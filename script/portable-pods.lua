@@ -9,6 +9,7 @@ local UNPACKER_NAME = "portable-pod-unpacker"
 local POD_NAME = "portable-cold-chain-pod"
 local SHELL_NAME = "portable-cold-chain-shell"
 local PORT_NAME = "portable-pod-output-port"
+local POWER_PROXY_NAME = config.PORTABLE_POD_PROXY_NAME
 
 local IDLE_TICKS = 120
 local VISIT_TICKS = 30
@@ -17,7 +18,7 @@ local specs = {
     [UNPACKER_NAME] = {kind = "portable-unpacker", input_filter = POD_NAME, work = 32},
 }
 local machine_names = {PACKER_NAME, UNPACKER_NAME}
-local helper_names = {PORT_NAME}
+local helper_names = {PORT_NAME, POWER_PROXY_NAME}
 
 local function valid(entity) return entity and entity.valid end
 local function output_position(entity)
@@ -36,6 +37,25 @@ local function create_or_find(surface, name, position, force)
     if valid(entity) then return entity end
     return surface.create_entity {name = name, position = position, force = force}
 end
+local function ensure_power_proxy(entity)
+    local proxy = entity.surface.find_entity(POWER_PROXY_NAME, entity.position)
+    if valid(proxy) then
+        proxy.destructible = false
+        return proxy
+    end
+    proxy = entity.surface.create_entity {
+        name = POWER_PROXY_NAME,
+        position = entity.position,
+        force = entity.force,
+    }
+    if valid(proxy) then
+        proxy.destructible = false
+        -- Do not grant a free initial battery charge. The proxy must fill from
+        -- the connected factory network before it can charge a loaded pod.
+        proxy.energy = 0
+    end
+    return proxy
+end
 local function ensure_helpers(entity, spec)
     local output = create_or_find(entity.surface, PORT_NAME, output_position(entity), entity.force)
     if valid(output) then
@@ -52,7 +72,11 @@ local function ensure_helpers(entity, spec)
     end
     local input = entity.get_inventory(defines.inventory.chest)
     if input and spec.input_filter then input.set_filter(1, spec.input_filter) end
-    return output
+    local power_proxy
+    if spec.kind == "portable-packer" then
+        power_proxy = ensure_power_proxy(entity)
+    end
+    return output, power_proxy
 end
 local function spill_and_destroy_output(output, position, force)
     if not valid(output) then return end
@@ -117,9 +141,16 @@ local function process_packer(entry, tick, input, output)
     end
     local shell = input[shell_index]
     local cargo_indices = {}
+    local needs_charge = false
     for index = 1, #input do
-        if index ~= shell_index and is_eligible_cargo(input[index]) then
-            cargo_indices[#cargo_indices + 1] = index
+        if index ~= shell_index then
+            local stack = input[index]
+            if is_eligible_cargo(stack) then
+                cargo_indices[#cargo_indices + 1] = index
+                if (stack.spoil_tick or 0) > 0 and executor.is_preservable(stack.name) then
+                    needs_charge = true
+                end
+            end
         end
     end
     if #cargo_indices == 0 then
@@ -137,6 +168,21 @@ local function process_packer(entry, tick, input, output)
         set_status(entry.entity, "output-blocked", defines.entity_status_diode.red)
         scheduler.schedule(entry, tick, tick + VISIT_TICKS)
         return entry.work
+    end
+    if needs_charge then
+        local proxy = entry.power_proxy
+        if not valid(proxy) then
+            set_status(entry.entity, "setup-failed", defines.entity_status_diode.red)
+            scheduler.schedule(entry, tick, tick + VISIT_TICKS)
+            return entry.work
+        end
+        if proxy.energy < config.PORTABLE_POD_CHARGE_ENERGY then
+            local connected = proxy.is_connected_to_electric_network()
+            set_status(entry.entity, connected and "charging" or "no-power",
+                connected and defines.entity_status_diode.yellow or defines.entity_status_diode.red)
+            scheduler.schedule(entry, tick, tick + VISIT_TICKS)
+            return entry.work
+        end
     end
     local pod_spec = {name = POD_NAME, count = 1}
     if shell.quality and shell.quality.name then pod_spec.quality = shell.quality.name end
@@ -173,13 +219,35 @@ local function process_packer(entry, tick, input, output)
         end
         return entry.work
     end
+    local pod_work = 0
+    local preservation_failed = false
+    if needs_charge then
+        local registered, scanned, charged = executor.register_portable_pod(
+            output[1].item, config.PORTABLE_POD_CHARGE_TICKS, tick)
+        pod_work = scanned or 0
+        if registered and charged then
+            entry.power_proxy.energy = entry.power_proxy.energy - config.PORTABLE_POD_CHARGE_ENERGY
+        elseif not registered then
+            preservation_failed = true
+            if not entry.preservation_error_logged then
+                log("pyColdChainLogistics: portable pod was packed but its LuaItem preservation record could not be created; cargo will spoil normally.")
+                entry.preservation_error_logged = true
+            end
+        end
+    end
+
     shell.count = shell.count - 1
     entry.last_change_tick = tick
     entry.input_signature = snapshot_inventory(input)
     entry.transfer_error_logged = nil
-    set_status(entry.entity, "packed", defines.entity_status_diode.green)
+    entry.preservation_error_logged = nil
+    if preservation_failed then
+        set_status(entry.entity, "preservation-failed", defines.entity_status_diode.red)
+    else
+        set_status(entry.entity, "packed", defines.entity_status_diode.green)
+    end
     scheduler.schedule(entry, tick, tick + IDLE_TICKS)
-    return entry.work
+    return entry.work + pod_work
 end
 local function first_empty_slot(inventory)
     for index = 1, #inventory do
@@ -193,6 +261,7 @@ local function process_unpacker(entry, tick, input, output)
         idle_schedule(entry, tick)
         return entry.work
     end
+    local pod_item = pod_stack.item
     local pod_inventory = pod_stack.get_inventory(defines.inventory.item_main)
     if not pod_inventory then
         set_status(entry.entity, "setup-failed", defines.entity_status_diode.red)
@@ -215,6 +284,9 @@ local function process_unpacker(entry, tick, input, output)
             scheduler.schedule(entry, tick, tick + VISIT_TICKS)
             return entry.work
         end
+        -- Bring preservation current before a stack leaves the nested pod.
+        -- This uses the same scheduler entry and bills its bounded walk here.
+        local pod_work = executor.visit_portable_pod(pod_item, tick)
         local before = cargo_stack.count
         if not target.transfer_stack(cargo_stack)
             or (cargo_stack.valid_for_read and cargo_stack.count == before) then
@@ -224,12 +296,12 @@ local function process_unpacker(entry, tick, input, output)
                 log("pyColdChainLogistics: portable pod unpacker could not transfer a cargo stack to its output inventory.")
                 entry.transfer_error_logged = true
             end
-            return entry.work
+            return entry.work + pod_work
         end
         entry.transfer_error_logged = nil
         set_status(entry.entity, "unpacking", defines.entity_status_diode.yellow)
         scheduler.schedule(entry, tick, tick + VISIT_TICKS)
-        return entry.work
+        return entry.work + pod_work
     end
     local shell_spec = {name = SHELL_NAME, count = 1}
     if pod_stack.quality and pod_stack.quality.name then shell_spec.quality = pod_stack.quality.name end
@@ -238,6 +310,7 @@ local function process_unpacker(entry, tick, input, output)
         scheduler.schedule(entry, tick, tick + VISIT_TICKS)
         return entry.work
     end
+    executor.unregister_portable_pod(pod_item and pod_item.item_number)
     pod_stack.clear()
     set_status(entry.entity, "unpacked", defines.entity_status_diode.green)
     scheduler.schedule(entry, tick)
@@ -246,6 +319,7 @@ end
 local function recover_invalid_entry(entry)
     local output = entry.output
     if valid(output) then spill_and_destroy_output(output, output.position, output.force) end
+    if valid(entry.power_proxy) then entry.power_proxy.destroy() end
     executor.probe_remove(entry.key)
     executor.forget(entry.key)
     scheduler.queue_remove(entry.key)
@@ -254,7 +328,7 @@ local M = {}
 function M.names() return machine_names end
 function M.helper_names() return helper_names end
 function M.is_machine(name) return specs[name] ~= nil end
-function M.is_helper(name) return name == PORT_NAME end
+function M.is_helper(name) return name == PORT_NAME or name == POWER_PROXY_NAME end
 function M.is_entry(entry)
     return entry and (entry.kind == "portable-packer" or entry.kind == "portable-unpacker")
 end
@@ -263,12 +337,13 @@ function M.track(entity)
     if not spec or not valid(entity) then return false end
     local existing = scheduler.entry_for(entity.unit_number)
     if existing and M.is_entry(existing) and existing.entity == entity
-        and valid(existing.output) then return true end
+        and valid(existing.output)
+        and (spec.kind ~= "portable-packer" or valid(existing.power_proxy)) then return true end
     if existing then scheduler.queue_remove(entity.unit_number) end
-    local output = ensure_helpers(entity, spec)
+    local output, power_proxy = ensure_helpers(entity, spec)
     local entry = {
         key = entity.unit_number, kind = spec.kind, entity = entity,
-        output = output, work = spec.work,
+        output = output, power_proxy = power_proxy, work = spec.work,
         input_signature = {}, last_change_tick = game.tick,
     }
     scheduler.queue_add(entry)
@@ -296,17 +371,23 @@ function M.remove(entity)
     local entry = scheduler.entry_for(key)
     local output = valid(entry and entry.output) and entry.output
         or entity.surface.find_entity(PORT_NAME, output_position(entity))
+    local power_proxy = valid(entry and entry.power_proxy) and entry.power_proxy
+        or entity.surface.find_entity(POWER_PROXY_NAME, entity.position)
     executor.probe_remove(key)
     executor.forget(key)
     scheduler.queue_remove(key)
     if valid(output) then spill_and_destroy_output(output, entity.position, entity.force) end
+    if valid(power_proxy) then power_proxy.destroy() end
 end
 function M.process_entry(entry, tick)
     local entity = entry.entity
     local spec = valid(entity) and specs[entity.name] or nil
     if not spec then recover_invalid_entry(entry); return 0 end
-    if not valid(entry.output) then
-        entry.output = ensure_helpers(entity, spec)
+    if not valid(entry.output)
+        or (spec.kind == "portable-packer" and not valid(entry.power_proxy)) then
+        local output, power_proxy = ensure_helpers(entity, spec)
+        entry.output = output
+        if spec.kind == "portable-packer" then entry.power_proxy = power_proxy end
         if not valid(entry.output) then
             set_status(entity, "setup-failed", defines.entity_status_diode.red)
             scheduler.schedule(entry, tick, tick + VISIT_TICKS)

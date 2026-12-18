@@ -1,8 +1,8 @@
 # Portable cold-chain containers
 
-**Status:** P0 accepted; P1 implementation in progress  
+**Status:** P0 and P1 accepted; P2 implementation in progress  
 **Decision date:** 18 December 2026  
-**Implementation status:** P0 merged in PR #129 and passed the Factorio 2.1.25 headless probe. P1 is implementing the first automated pack/unpack loop.
+**Implementation status:** P0 merged in PR #129. P1 merged in PR #130 and passed the post-merge Core Tests and AAI Loader Tests. P2 is integrating the finite charge reserve with the existing preservation executor.
 
 ## Objective
 
@@ -117,7 +117,7 @@ Verify together:
 
 **Acceptance:** passed in PR #129 on Factorio 2.1.25. The loaded item retained its nested cargo and identity through chest, cargo-wagon and belt movement and save/load; nested stacks retained quality and spoil deadlines and continued native spoilage. The API provides a direct nested-inventory handle without location scans. The measured outer pod weight stayed at 100 before and after loading cargo with a nested weight of 2,100, so payload weight is not automatically included. P3 must account for this with a deliberate fixed transport weight, capacity and recipe cost.
 
-### P1 — Automated packing/unpacking loop (in progress)
+### P1 — Automated packing/unpacking loop (accepted)
 
 Implement the empty shell, loaded pod and two dedicated buildings.
 
@@ -127,13 +127,19 @@ Implement the empty shell, loaded pod and two dedicated buildings.
 
 The packer outputs one loaded pod. The unpacker transfers at most one cargo stack per scheduler visit. If output space runs out, the pod and all untransferred cargo remain intact. The empty shell is returned only after every nested stack has been transferred and output space exists.
 
-**Acceptance:** the integrated Factorio 2.1.25 headless test must prove inserter-fed packing, native inserter delivery to the unpacker, exact cargo metadata preservation, partial unpacking under blocked output, and empty-shell return without loss or duplication.
+**Acceptance:** passed in PR #130. The integrated Factorio 2.1.25 headless probe proved inserter-fed packing, native inserter delivery to the unpacker, mixed-cargo metadata preservation, partial unpacking under blocked output, and empty-shell return without loss or duplication. The exact post-merge Core Tests and AAI Loader Tests both passed.
 
-### P2 — Charge and scheduler integration
+### P2 — Charge and scheduler integration (implementation in progress)
 
 Integrate loaded pods with the current preservation queue/executor. Add the minimum new entry fields and owner handling needed for a **LuaItem**. Use the item number as the key and retain the item reference as a stored value.
 
-Charge the pod from the packing building. At each bounded scheduler visit, calculate the charge consumed since the previous visit and the portion of elapsed time for which preservation was available. When charge reaches zero, apply ordinary spoilage for the remaining interval.
+Charge the pod from the packing building. At each bounded scheduler visit, calculate the charge consumed since the previous visit and the portion of elapsed time for which preservation was available. When charge reaches zero, apply ordinary spoilage for the remaining interval. Before an unpacker transfers a stack, bring the same pod entry current so the final charged interval is not lost at the hand-off.
+
+The initial engineering baseline is a 36,000-tick (10-minute) reserve, costing 1 kJ per preserved tick (36 MJ per loaded pod), with a 10 MW charger input limit. These are provisional mechanics values, not final gameplay balance; P3 will tune duration and power cost against actual route measurements. The packer charges only when a batch contains at least one eligible spoilable stack. Ordinary and excluded cargo remain packable without consuming a preservation charge.
+
+The reserve provides a full spoilage pause while charged: this is the logistics/deep-freeze capability, distinct from the reduced spoilage rate used by in-factory refrigeration. P2 represents the battery as an internal finite charge reserve; a separate battery item in the shell recipe is not included yet and remains a P3 design/balance decision.
+
+The packer uses a hidden roboport-derived electric buffer at its own position. Its buffer is debited once per charged pod and refills from the factory network; the loaded pod has no live electrical connection in transit. The charge clock and stable LuaItem reference are stored by item number. Portable pod visits use the existing executor's slot walker and queue; no per-pod on_tick handler, location scan or second scheduler is added.
 
 **Acceptance:** charged pods preserve their contents during transport; depleted pods stop preserving; no time before a newly observed/replaced stack is credited; existing scheduler bounds still hold; no new per-tick scan or duplicate scheduler is introduced.
 

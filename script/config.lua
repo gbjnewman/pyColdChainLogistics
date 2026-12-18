@@ -6,6 +6,10 @@
 --
 -- @module script.config
 
+local portable_pod_config = require("shared.portable-pod-config")
+local portable_pod_charge_ticks = script.active_mods["pccl-portable-pod-poc"]
+    and portable_pod_config.test_charge_ticks or portable_pod_config.charge_ticks
+
 local config = {
     ---- Constants ----
 
@@ -43,6 +47,10 @@ local config = {
 
     PROXY_NAME = "warehouse-power-proxy",
     COLD_PROXY_NAME = "cold-chain-power-proxy",
+
+    PORTABLE_POD_CHARGE_TICKS = portable_pod_charge_ticks,
+    PORTABLE_POD_CHARGE_ENERGY = portable_pod_charge_ticks * portable_pod_config.energy_per_tick,
+    PORTABLE_POD_PROXY_NAME = portable_pod_config.proxy_name,
 }
 
 -- How far ahead of spoiling an entry is brought back. Wide enough to absorb a
