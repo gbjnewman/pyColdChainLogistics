@@ -172,8 +172,11 @@ portable_pod_power_proxy.recharge_minimum = portable_pod_charge_energy .. "J"
 portable_pod_power_proxy.energy_usage = "1W"
 portable_pod_power_proxy.heating_energy = nil
 portable_pod_power_proxy.heating_radius = nil
-portable_pod_power_proxy.collision_box = {{-0.45, -0.45}, {0.45, 0.45}}
-portable_pod_power_proxy.selection_box = {{-0.3, -0.3}, {0.3, 0.3}}
+-- Keep the proxy's interaction footprint away from inserter drop positions.
+-- It is hidden and collisionless; the packer remains the inserter target.
+portable_pod_power_proxy.collision_box = {{-0.05, -0.05}, {0.05, 0.05}}
+portable_pod_power_proxy.selection_box = {{-0.05, -0.05}, {0.05, 0.05}}
+portable_pod_power_proxy.selection_priority = 0
 portable_pod_power_proxy.render_recharge_icon = false
 
 --[[ ------------------------- Preservation Warehouse ------------------------- ]]--
