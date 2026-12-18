@@ -142,9 +142,12 @@ script.on_init(function()
         "Could not insert cargo into the belt-held pod")
     belt_pod_inventory[1].spoil_tick = game.tick + 10000
 
-    local belt_unit_numbers = {}
+    local belt_positions = {}
     for _, belt in ipairs(belts) do
-        belt_unit_numbers[#belt_unit_numbers + 1] = belt.unit_number
+        belt_positions[#belt_positions + 1] = {
+            x = belt.position.x,
+            y = belt.position.y,
+        }
     end
 
     -- Persist LuaItem references, not slot-bound LuaItemStack or inventory handles.
@@ -156,7 +159,7 @@ script.on_init(function()
         expected_quality_spoil_percent = quality_spoil_percent,
         belt_item = belt_pod,
         belt_item_number = belt_pod_number,
-        belt_unit_numbers = belt_unit_numbers,
+        belt_positions = belt_positions,
     }
 
     log("PORTABLE-POD POC INIT PASS: nested inventory, stack metadata transfer, chest movement, cargo wagon, belt insertion")
@@ -216,8 +219,8 @@ script.on_event(defines.events.on_tick, function(event)
         "Belt pod lost its nested cargo across save/load")
 
     local found_on_belt = false
-    for _, unit_number in ipairs(saved.belt_unit_numbers) do
-        local belt = game.get_entity_by_unit_number(unit_number)
+    for _, position in ipairs(saved.belt_positions) do
+        local belt = game.surfaces.nauvis.find_entity("transport-belt", position)
         if belt and belt.valid then
             local line = belt.get_transport_line(1)
             for index = 1, #line do
