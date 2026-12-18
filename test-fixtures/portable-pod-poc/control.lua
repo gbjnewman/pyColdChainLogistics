@@ -1,5 +1,6 @@
 local POD = "pccl-poc-loaded-pod"
 local SPOILABLE = "pccl-poc-spoilable"
+local ROCKET_SPOILABLE = "pccl-poc-rocket-spoilable"
 local PACK_IDLE_TICKS = 120
 
 local loaded_from_save = false
@@ -52,7 +53,7 @@ local function verify_rocket_pod(test, index, item, location)
     check(nested and nested[1].valid_for_read,
         location .. ": pod nested inventory is missing")
     local cargo = nested[1]
-    check(cargo.name == SPOILABLE and cargo.count == 1
+    check(cargo.name == ROCKET_SPOILABLE and cargo.count == 1
         and cargo.quality.name == "rare"
         and cargo.spoil_tick == test.spoil_ticks[index],
         location .. ": nested cargo, quality or spoil metadata changed")
@@ -109,7 +110,7 @@ local function create_rocket_feasibility_test(surface)
         local nested = stack.get_inventory(defines.inventory.item_main)
         check(nested and #nested >= 1, "Rocket test pod has no nested inventory")
         check(nested[1].set_stack {
-            name = SPOILABLE, count = 1, quality = "rare",
+            name = ROCKET_SPOILABLE, count = 1, quality = "rare",
         }, "Could not create heavy nested cargo for pod " .. index)
         local spoil_tick = game.tick + 100000 + index
         nested[1].spoil_tick = spoil_tick
