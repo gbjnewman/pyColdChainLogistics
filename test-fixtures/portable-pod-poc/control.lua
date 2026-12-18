@@ -121,31 +121,37 @@ script.on_init(function()
     check(wagon_stack and wagon_stack.valid_for_read and wagon_stack.name == POD,
         "LuaItem.item_stack did not resolve the pod in the cargo wagon")
 
-    -- Put a second loaded pod on a native belt line and let the engine move it.
+    -- Use a real burner inserter to move an already-loaded pod onto a native belt.
     local belts = {}
     for x = 0, 11 do
         local belt = create_entity(surface, "transport-belt",
             {x = x + 0.5, y = 20.5}, defines.direction.east)
         belts[#belts + 1] = belt
     end
-    local belt_line = belts[1].get_transport_line(1)
-    check(belt_line.insert_at(0, {name = POD, count = 1}),
-        "The native transport line rejected an item-with-inventory")
-    local belt_pod_stack = find_pod_stack(belt_line)
-    check(belt_pod_stack, "Could not find the pod inserted on the transport line")
+    local belt_source = create_chest(surface, {x = 0.5, y = 22.5})
+    local belt_source_inventory = belt_source.get_inventory(defines.inventory.chest)
+    local belt_pod_stack = belt_source_inventory[1]
+    check(belt_pod_stack.set_stack {name = POD, count = 1},
+        "Could not create the belt-transport pod")
     check(belt_pod_stack.is_item_with_inventory,
-        "The belt stack does not report an inventory-bearing item")
+        "The belt source stack does not report an inventory-bearing item")
     local belt_pod_inventory = belt_pod_stack.get_inventory(defines.inventory.item_main)
     check(belt_pod_inventory and #belt_pod_inventory == 4,
-        "Could not access the nested inventory while the pod was on a belt")
+        "Could not access the belt pod's nested inventory")
     check(belt_pod_inventory[1].set_stack {name = SPOILABLE, count = 1},
-        "Could not insert cargo into the belt-held pod")
+        "Could not insert cargo into the belt pod")
     belt_pod_inventory[1].spoil_tick = game.tick + 10000
     local belt_pod = belt_pod_stack.item
     check(belt_pod and belt_pod.valid and belt_pod.is_item_with_inventory,
         "A loaded belt pod did not expose its LuaItem data")
     local belt_pod_number = belt_pod.item_number
     check(belt_pod_number ~= nil, "Belt pod has no item_number after receiving cargo")
+
+    local belt_inserter = create_entity(surface, "burner-inserter",
+        {x = 0.5, y = 21.5}, defines.direction.north)
+    local fuel_inventory = belt_inserter.get_fuel_inventory()
+    check(fuel_inventory and fuel_inventory.insert {name = "coal", count = 5} == 5,
+        "Could not fuel the belt-transfer inserter")
 
     local belt_positions = {}
     for _, belt in ipairs(belts) do
@@ -164,6 +170,7 @@ script.on_init(function()
         expected_quality_spoil_percent = quality_spoil_percent,
         belt_item = belt_pod,
         belt_item_number = belt_pod_number,
+        belt_source_position = {x = belt_source.position.x, y = belt_source.position.y},
         belt_positions = belt_positions,
     }
 
@@ -237,6 +244,11 @@ script.on_event(defines.events.on_tick, function(event)
     check(belt_inventory and belt_inventory[1].valid_for_read
         and belt_inventory[1].name == SPOILABLE,
         "Belt pod lost its nested cargo across save/load")
+
+    local belt_source = game.surfaces.nauvis.find_entity("steel-chest", saved.belt_source_position)
+    check(belt_source and belt_source.valid
+        and belt_source.get_inventory(defines.inventory.chest).get_item_count(POD) == 0,
+        "The burner inserter did not remove the loaded pod from its source chest")
 
     local found_on_belt = false
     for _, position in ipairs(saved.belt_positions) do
