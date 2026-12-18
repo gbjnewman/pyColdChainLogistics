@@ -121,7 +121,7 @@ Verify together:
 
 Implement the empty shell, loaded pod and two dedicated buildings.
 
-**Chosen batch rule:** a 60-tick input-idle interval. The packer snapshots bounded input-slot signatures through the existing scheduler and seals only after no slot content, count, quality or spoil deadline has changed for 60 ticks. This supports inserter-fed mixed cargo without a manual seal action or circuit setup.
+**Chosen batch rule:** a 120-tick (2-second) input-idle interval. The packer snapshots bounded input-slot signatures through the existing scheduler and seals only after no slot content, count, quality or spoil deadline has changed for 120 ticks. This exceeds the nominal 76-tick chest-to-chest cycle of a vanilla burner inserter, so a slow inserter has time to deliver its next item without the packer sealing between transfers. No manual seal action or circuit setup is required.
 
 **Chosen inventory architecture:** the machine's visible container is its input inventory. A separate adjacent output chest is the actual output inventory and is created/managed by the module. This avoids overlapping input/output inventories and keeps the output directly accessible to inserters and players. Recipe crafting is avoided because it would reconstruct arbitrary cargo rather than transfer the original stacks and metadata. P2 will add the power interface once charge behaviour is specified.
 

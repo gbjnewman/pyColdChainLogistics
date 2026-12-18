@@ -1,5 +1,6 @@
 local POD = "pccl-poc-loaded-pod"
 local SPOILABLE = "pccl-poc-spoilable"
+local PACK_IDLE_TICKS = 120
 
 local loaded_from_save = false
 local reload_start_tick
@@ -212,8 +213,8 @@ local function run_portable_loop_test(event)
 
     if state.phase == "waiting-for-pack" then
         local any_pod = find_pod_for_test(state)
-        if event.tick - state.feed_finished_tick < 30 then
-            check(not any_pod, "Packer sealed before the 60-tick input-idle interval")
+        if event.tick - state.feed_finished_tick < PACK_IDLE_TICKS then
+            check(not any_pod, "Packer sealed before the 120-tick input-idle interval")
         elseif unpacker_inventory[1].valid_for_read then
             local pod = unpacker_inventory[1]
             check(pod.name == "portable-cold-chain-pod", "Inserter delivered the wrong item")

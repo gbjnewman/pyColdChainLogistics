@@ -10,7 +10,7 @@ local POD_NAME = "portable-cold-chain-pod"
 local SHELL_NAME = "portable-cold-chain-shell"
 local PORT_NAME = "portable-pod-output-port"
 
-local IDLE_TICKS = 60
+local IDLE_TICKS = 120
 local VISIT_TICKS = 30
 local specs = {
     [PACKER_NAME] = {kind = "portable-packer", output_filter = POD_NAME, work = 48},
