@@ -21,7 +21,7 @@ Use the same snowflake asset and visual treatment on:
 - all cold-chain preservation inserters;
 - refrigerated cargo wagons;
 - AAI loader variants;
-- Space Age preservation cargo and unloading bays;
+- legacy Space Age preservation cargo and unloading bays only while still player-visible pending safe retirement;
 - portable pods;
 - portable pod packer and unpacker buildings;
 - any other player-facing cold-chain item or placeable prototype found during the final audit;
@@ -31,7 +31,7 @@ Use the same snowflake asset and visual treatment on:
 
 The snowflake does not encode equipment tier or distinguish refrigeration from freezing. It is simply the family identifier. There are no separate MK badges, freezer badges, tier colours or bespoke artwork per equipment family.
 
-Do not badge unrelated ordinary vanilla equipment. Hidden helpers, internal quality chests, power proxies and other non-player-facing entities do not need independent marks. Apply the same snowflake to refrigerated Transport Drones depots while the transitional integration remains supported; remove those marks with the integration at P6.
+Do not badge unrelated ordinary vanilla equipment. Hidden helpers, internal quality chests, power proxies and other non-player-facing entities do not need independent marks. Apply the same snowflake to refrigerated Transport Drones depots while the transitional integration remains supported; remove those marks with the integration at P6. Apply it to old platform bays only while they remain player-visible pending safe retirement; do not create new platform-bay artwork.
 
 ## Placeholder asset and implementation
 
@@ -57,7 +57,7 @@ After that replacement:
 
 ## Verification
 
-Use representative Base, Full Py/PyHardMode, AAI Loader and Space Age configurations. Check one example from each materially different sprite structure: container, logistic container, inserter, cargo wagon, AAI loader, warehouse, cargo bay, portable pod and packer/unpacker.
+Use representative Base, Full Py/PyHardMode, AAI Loader and Space Age configurations. Check one example from each materially different sprite structure: container, logistic container, inserter, cargo wagon, AAI loader, warehouse, portable pod and packer/unpacker. Existing platform bays are transitional migration sources, not target equipment.
 
 Prototype checks should establish that the snowflake layer is present and the retired badge paths are absent. Manual inspection should confirm basic size/placement and that source artwork remains visible. This is a placeholder/readability check, not a final art review.
 
