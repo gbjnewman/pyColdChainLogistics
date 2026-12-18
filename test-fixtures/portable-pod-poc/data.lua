@@ -13,7 +13,8 @@ local spoilable = table.deepcopy(data.raw.item["iron-plate"])
 spoilable.name = "pccl-poc-spoilable"
 spoilable.icon = "__base__/graphics/icons/iron-plate.png"
 spoilable.icon_size = 64
-spoilable.spoil_ticks = 3600
+-- Keep a long native lifetime for the rocket-transit metadata check; other POC cases set shorter explicit deadlines.
+spoilable.spoil_ticks = 200000
 spoilable.spoil_result = "iron-plate"
 spoilable.hidden = false
 spoilable.order = "z[pccl]-portable-pod-poc"
