@@ -131,13 +131,23 @@ script.on_init(function()
         "LuaItem.item_stack did not resolve the pod in the cargo wagon")
 
     -- Use a real burner inserter to move an already-loaded pod onto a native belt.
+    -- Derive the chest and belt positions from the engine's actual inserter vectors,
+    -- rather than assuming which side a given direction picks up from.
+    local belt_inserter = create_entity(surface, "burner-inserter",
+        {x = 0.5, y = 21.5}, defines.direction.north)
+    local pickup_position = belt_inserter.pickup_position
+    local drop_position = belt_inserter.drop_position
+
     local belts = {}
     for x = 0, 11 do
         local belt = create_entity(surface, "transport-belt",
-            {x = x + 0.5, y = 20.5}, defines.direction.east)
+            {x = x + 0.5, y = drop_position.y}, defines.direction.east)
         belts[#belts + 1] = belt
     end
-    local belt_source = create_chest(surface, {x = 0.5, y = 22.5})
+    local belt_source = create_chest(surface, {
+        x = pickup_position.x,
+        y = pickup_position.y,
+    })
     local belt_source_inventory = belt_source.get_inventory(defines.inventory.chest)
     local belt_pod_stack = belt_source_inventory[1]
     check(belt_pod_stack.set_stack {name = POD, count = 1},
@@ -155,11 +165,12 @@ script.on_init(function()
     local belt_pod_number = belt_pod.item_number
     check(belt_pod_number ~= nil, "Belt pod has no item_number after receiving cargo")
 
-    local belt_inserter = create_entity(surface, "burner-inserter",
-        {x = 0.5, y = 21.5}, defines.direction.north)
     local fuel_inventory = belt_inserter.get_fuel_inventory()
     check(fuel_inventory and fuel_inventory.insert {name = "coal", count = 5} == 5,
         "Could not fuel the belt-transfer inserter")
+    log("PORTABLE-POD POC INSERTER: pickup=(" .. pickup_position.x .. ","
+        .. pickup_position.y .. ") drop=(" .. drop_position.x .. ","
+        .. drop_position.y .. ") fuel=" .. fuel_inventory.get_item_count("coal"))
 
     local belt_positions = {}
     for _, belt in ipairs(belts) do
@@ -182,6 +193,7 @@ script.on_init(function()
         belt_item = belt_pod,
         belt_item_number = belt_pod_number,
         belt_source_position = {x = belt_source.position.x, y = belt_source.position.y},
+        belt_inserter_position = {x = belt_inserter.position.x, y = belt_inserter.position.y},
         belt_positions = belt_positions,
     }
 
@@ -261,8 +273,20 @@ script.on_event(defines.events.on_tick, function(event)
         "Belt pod lost its nested cargo across save/load")
 
     local belt_source = game.surfaces.nauvis.find_entity("steel-chest", saved.belt_source_position)
-    check(belt_source and belt_source.valid
-        and belt_source.get_inventory(defines.inventory.chest).get_item_count(POD) == 0,
+    local source_count = belt_source and belt_source.valid
+        and belt_source.get_inventory(defines.inventory.chest).get_item_count(POD) or -1
+    if source_count ~= 0 then
+        local inserter = game.surfaces.nauvis.find_entity("burner-inserter",
+            saved.belt_inserter_position)
+        local fuel_count = inserter and inserter.valid
+            and inserter.get_fuel_inventory().get_item_count("coal") or -1
+        local held = inserter and inserter.valid and inserter.held_stack
+        log("PORTABLE-POD POC INSERTER FAILURE: source_count=" .. source_count
+            .. " fuel=" .. fuel_count
+            .. " active=" .. tostring(inserter and inserter.active)
+            .. " held=" .. tostring(held and held.valid_for_read and held.name or "empty"))
+    end
+    check(source_count == 0,
         "The burner inserter did not remove the loaded pod from its source chest")
 
     local found_on_belt = false
