@@ -55,9 +55,10 @@ Each supported mechanical type or storage role has one canonical cold-chain prot
 
 ### Capability areas
 
-1. **Thermal engineering:** improves preservation efficiency across the cold-chain fleet.
-2. **Energy storage:** increases the portable pod's internal energy reserve and/or charging capability.
-3. **Cryogenic engineering:** a finite capability unlock for complete spoilage preservation in portable pods and the designated powered freezing warehouse.
+1. **Thermal Engineering:** establishes the shared force-level preservation capability across ordinary cold-chain equipment.
+2. **Thermal Efficiency:** finite repeatable research capped at level 10. It reduces energy consumed per unit of active preservation in powered systems, with diminishing returns. The proposed energy-use curve is 100%, 89%, 79%, 69%, 60%, 52%, 44%, 37%, 32%, 27% and 25% of baseline from levels 0–10.
+3. **Energy Storage:** finite repeatable research that increases the portable pod's internal reserve. Its maximum level is selected from measured journey duration plus a safety margin.
+4. **Cryogenic Engineering:** a finite unlock for deep freezing in portable pods and the designated powered freezing warehouse.
 
 The research progression is bounded, not infinitely repeatable. Thermal Efficiency has a hard maximum of level 10; the proposed energy-use curve is 100%, 89%, 79%, 69%, 60%, 52%, 44%, 37%, 32%, 27% and 25% of baseline from levels 0–10. Level 10 is the actual cap. Energy Storage also has a finite cap, chosen from the longest intended journey plus a measured safety margin rather than arbitrarily matching level 10. Cryogenic Engineering is a finite unlock. Thermal Efficiency reduces energy required per unit of preservation; Energy Storage increases the pod's stored reserve, so frozen cargo benefits from both. Final costs and the proposed curve still require validation against actual power draw, rocket routes and Full Py/PyHardMode science progression.
 

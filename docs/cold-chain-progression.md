@@ -90,7 +90,7 @@ Level 10 is the actual practical maximum, not a soft asymptote. The 25% floor an
 
 Frozen cargo benefits from both performance branches: Thermal Efficiency reduces the energy consumed per unit of preservation, while Energy Storage increases the total energy available in the pod. In simplified terms, longer preservation comes from lower consumption and a larger reserve. Research completed after dispatch does not retroactively alter a pod's journey.
 
-The current 5×/10×/20× values are balance references, not a requirement to preserve three equipment MKs. Technology names should describe thermal capabilities, not product grades. Exact stage placement, costs and effects must continue to adapt to Base, partial Py, Full Py and PyHardMode progression.
+Thermal Engineering is the force-level progression that establishes and improves preservation capability across ordinary cold-chain equipment. Thermal Efficiency is a separate finite repeatable branch for powered preservation systems; it reduces the energy consumed for a fixed amount of active preservation, but does not turn ordinary refrigeration into deep freezing. Exact prerequisites, science costs and stage placement must adapt to Base, partial Py, Full Py and PyHardMode progression.
 
 ### 2. One canonical cold-chain variant per mechanical role
 
@@ -131,9 +131,10 @@ Each supported AAI loader family should have one cold-chain variant. Retain AAI'
 
 Keep three capability areas within the shared cold-chain progression:
 
-- **Thermal engineering:** improves ordinary preservation across the fleet.
-- **Energy storage:** increases the portable pod's internal reserve and/or charging capability.
-- **Cryogenic engineering:** a finite unlock for complete spoilage preservation in portable pods and the designated powered freezing warehouse.
+- **Thermal Engineering:** establishes the shared force-level preservation capability across ordinary cold-chain equipment.
+- **Thermal Efficiency:** a finite repeatable technology capped at level 10. It reduces energy consumed per unit of active preservation in powered systems, including portable pods and the powered freezing warehouse. It has diminishing returns and the proposed 25% minimum energy-use floor at level 10.
+- **Energy Storage:** finite repeatable research that increases the portable pod's stored energy reserve. Its maximum level is selected from practical journey-duration testing, not assumed to be level 10.
+- **Cryogenic Engineering:** a finite unlock for complete spoilage preservation in portable pods and the designated powered freezing warehouse.
 
 Deep freezing remains specialised. Do not make every small logistic chest, inserter, wagon or loader a full powered freezer by default. Preserve the powered freezing warehouse's gradual cooling/warming and power requirements. Remove the Space Age platform preservation warehouse and unloading bay entirely from the target design. Portable pods are ordinary unstackable cargo items on rockets and platforms; no platform-specific freezer, bonus capacity or preservation visitor is required.
 
