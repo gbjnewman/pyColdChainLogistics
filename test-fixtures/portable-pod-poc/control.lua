@@ -59,6 +59,7 @@ script.on_init(function()
     local cargo_inventory = cargo_source.get_inventory(defines.inventory.chest)
 
     -- Create an inventory-bearing item and access its real nested inventory.
+    check(prototypes.item[POD].stack_size == 1, "The inventory-bearing pod is not unstackable")
     local pod_stack = source_inventory[1]
     check(pod_stack.set_stack {name = POD, count = 1}, "Could not create loaded pod")
     local pod = pod_stack.item
@@ -198,6 +199,21 @@ script.on_event(defines.events.on_tick, function(event)
         "Rare yumako spoil_tick changed across save/load")
     check(rare.spoil_percent > saved.expected_quality_spoil_percent + 0.01,
         "Rare yumako did not continue spoiling while packed")
+
+    -- Unpacking can transfer the actual stacks back out without rebuilding metadata.
+    local output_inventory = game.create_inventory(4)
+    check(output_inventory[1].transfer_stack(pod_inventory[1]),
+        "Could not transfer the spoiled result out of the pod")
+    check(output_inventory[2].transfer_stack(pod_inventory[2]),
+        "Could not transfer the quality stack out of the pod")
+    check(not pod_inventory[1].valid_for_read and not pod_inventory[2].valid_for_read,
+        "Unpacking left duplicate cargo in the pod")
+    check(output_inventory[1].name == "iron-plate"
+        and output_inventory[2].name == "yumako"
+        and output_inventory[2].quality.name == "rare"
+        and output_inventory[2].spoil_tick == saved.expected_quality_spoil_tick,
+        "Unpacking did not preserve the original cargo metadata")
+    output_inventory.destroy()
 
     local wagon = game.get_entity_by_unit_number(saved.wagon_unit_number)
     check(wagon and wagon.valid, "The cargo wagon disappeared across save/load")
