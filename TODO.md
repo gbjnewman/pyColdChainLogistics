@@ -7,29 +7,20 @@ Outstanding work only. Completed work is recorded in Git history and the changel
 - [ ] Resolve erbium oxide's purification/impurity timer if a separate gameplay change is wanted; preserve existing behaviour pending that decision.
 - [ ] Revisit storage, cooling-unit and research balance only when practical route measurements or player evidence identify a problem.
 
+## 3. Portable cold-chain containers
+
+The approved direction is reusable portable coolers/freezers, loaded and unloaded automatically by powered buildings. Loaded units travel as ordinary Factorio items; players do not manually manage their internal cargo. The selected technical candidate is an **item-with-inventory** loaded pod, with its actual cargo stacks preserved inside it. See the [portable cold-chain container plan](docs/portable-cold-chain-containers.md) for the architecture, API evidence, constraints and acceptance criteria.
+
+- [ ] P0 — Prove the native item model in Factorio 2.1. Verify nested inventory access, spoilage while packed, quality/spoil metadata, **LuaItem** identity and **item_number** stability while moving through inventories and supported transport, and persistence across save/load. Confirm that a **LuaItem** reference can be held safely in storage. Do not start the production implementation until this passes.
+- [ ] P1 — Build the automated packing/unpacking loop. Add a stackable empty shell, an unstackable loaded pod, and inserter-compatible packing and unpacking buildings. Transfer actual stacks into/out of the nested inventory without reconstructing item metadata. Resolve a deterministic automatic batch-sealing rule and safe partial-output behaviour; no manual inventory operation.
+- [ ] P2 — Integrate portable charge and preservation with the existing scheduler/executor. Charge pods from the packing building's electric supply; account for reserve depletion by elapsed time; preserve nested cargo only for the powered interval; resume normal spoilage when depleted. Key entries by the pod's unique item number and use a stable **LuaItem** reference, not a slot-bound **LuaItemStack**. Retain the existing bounded slot/chunk budget.
+- [ ] P3 — Complete gameplay design after the loop works: eligible-item filtering and Py exclusions, pod capacity and fixed transport weight, cooler versus deep-freezer variants, charge capacity/draw, recipes, technology progression, graphics and localisation. Avoid introducing several tiers before one useful version is balanced.
+- [ ] P4 — Verify the complete automated route with generated test worlds: pack mixed cargo, move the pod through representative native logistics, save/reload in transit, preserve while charged, allow spoilage after depletion, and unpack without loss or duplication. Cover quality and meaningful spoil transformations. Use representative Base and relevant Full Py/Space Age profiles, not a Cartesian product. Check deterministic scheduler work bounds; run manual performance comparisons only when warranted.
+- [ ] P5 — Sunset the Transport Drones (Continuous) integration after portable containers provide the replacement logistics loop. Audit existing saves and choose a safe migration or legacy-retention policy for refrigerated depots, recipes, settings and runtime state before removing persisted prototypes or compatibility code. Then remove the special transit/depot integration, obsolete CI pins and documentation together. Do not break existing saves or assume Transport Drones' virtual cargo preserves nested item data.
+
 ## 4. Transport Drones (Continuous) compatibility
 
-Production support is version-locked to Transport Drones (Continuous) 2.1.14 and 2.1.15. Refrigerated depot storage, selectable native/cold-chain transit, lifecycle handling and Full Py/PyHardMode cargo compatibility are implemented. Upstream files remain untouched. Player-facing behaviour and supported versions are documented in the [README](README.md#transport-drones-continuous); future compatibility-layer work is tracked in the [staged technical plan](docs/transport-drones-contract-compatibility.md). Completed implementation details are preserved in Git history.
-
-- [ ] Revisit refrigerated depot cooling-unit cost and progression only if player feedback or practical balance measurements identify a problem; the initial eight-unit cost per tier shipped in 1.4.0.
-
-### Compatibility layer and startup contract validation — planned (production allowlist unchanged)
-
-The production release-version lock remains in place. Structural checks may provide actionable diagnostics but cannot certify transitive compatibility; reconsider version acceptance only if a reliable public API or equivalent authoritative upstream contract becomes available. See the [staged technical plan](docs/transport-drones-contract-compatibility.md).
-
-- [ ] C1 — Complete the side-by-side 2.1.14/2.1.15 source and dependency comparison, plus the remaining Factorio build/platform observations relevant to any proposed structural checks. PR #120 established that `string.dump` omits captured upvalue values and remains source-line-sensitive even with stripped debug data; function fingerprints cannot certify transitive compatibility. Keep the exact-version allowlist. Structural checks may improve diagnostics, but must not approve unknown versions.
-- [ ] C2 — Isolate provider-specific integration behind a minimal compatibility boundary, preserving existing gameplay, saves and scheduler behaviour.
-- [ ] C3 — Add stage-appropriate validation and actionable failure diagnostics (exact stage, versions, mode, symbol/key, expected versus actual and remediation).
-- [ ] C4 — Add focused positive/negative native tests for structural diagnostics, reuse existing integration coverage and reproducible CI pins, and verify save safety and no recurring UPS overhead.
-- [ ] C5 — Reassess version acceptance only if a reliable public API or equivalent authoritative upstream compatibility contract becomes available and focused native tests pass; otherwise retain the exact-version lock. Do not treat structural checks as semantic approval.
-- [ ] Evaluate a supported upstream extension API if offered (depot variants, capability discovery and cargo/transport-unit registration); not a dependency of C1–C5. New truck types and support for other forks require separate approval.
-
-### Deferred investigations — not routine CI or release blockers
-
-- [ ] Genuine GUI blueprint selection and native `on_player_setup_blueprint` event dispatch. Existing tests cover the registered callback payload and engine blueprint build/revival; revisit the GUI path if upstream changes it or a reproducible player issue appears.
-- [ ] Prolonged parked holds and failed contextual world-stack placement recovery. Investigate only if reproduced or reported; do not build long-running or failure-injection suites speculatively.
-- [ ] Confirm whether upstream 2.1.14 can combine cargo from multiple suppliers in one trip. Add separate source provenance only if the actual dispatch path supports mixed-source batches.
-- [ ] Run the existing performance comparisons manually when a scheduler or depot performance change warrants them. They are measurements, not routine release gates.
+The current released integration remains in the mod during the transition. On 18 December 2026 the maintainer chose to sunset this special integration in favour of portable cold-chain containers carried through ordinary logistics. Do not expand supported versions or continue the superseded compatibility-hardening plan. Keep the current implementation and save behaviour until P5 has a verified retirement/migration path. The [previous compatibility plan](docs/transport-drones-contract-compatibility.md) is retained as historical reference, not an active worklist.
 
 ## 5. Building artwork and iconography
 
@@ -38,4 +29,3 @@ Follow [Cold-chain visual identity and in-world badge standard](docs/building-ar
 - [ ] C — Finish the player-facing cold-chain artwork audit and application. Tiered storage, depot and freezer marks are already implemented; this rollout adds in-world marks to tiered inserters, cargo wagons and AAI loaders. Remaining coverage includes untiered legacy refrigerators and logistic variants, the preservation wagon, legacy preservation inserters and any further player-facing entities found by audit. Do not badge unrelated vanilla equipment or hidden helpers.
 - [ ] C1 — Decide how to identify untiered legacy refrigeration/preservation equipment. Do not label it MK1 solely because a configurable or historical preservation rate resembles MK1; use an explicit mapping decision rather than inventing a tier.
 - [ ] D — Verify menu-icon assignment and in-world placement/legibility at actual UI size and normal gameplay zoom across representative sprite families and supported configurations. Prototype checks establish layer presence, not visual quality. Run the required CI matrix on the exact PR commit; do not add gameplay or save-migration test suites for a sprite-only change.
-
