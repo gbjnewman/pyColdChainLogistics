@@ -43,17 +43,13 @@ local function count_filled_slots(inventory)
     end
     return count
 end
-local function describe_inventory(inventory)
-    local entries = {}
+local function count_items(inventory, name)
+    local count = 0
     for index = 1, #inventory do
         local stack = inventory[index]
-        if stack.valid_for_read then
-            local quality = stack.quality and stack.quality.name or "normal"
-            entries[#entries + 1] = index .. ":" .. stack.name .. "x" .. stack.count
-                .. "@" .. quality .. "/" .. tostring(stack.spoil_tick or 0)
-        end
+        if stack.valid_for_read and stack.name == name then count = count + stack.count end
     end
-    return table.concat(entries, ",")
+    return count
 end
 local function create_portable_loop_test(surface)
     surface.request_to_generate_chunks({60, 60}, 2)
@@ -206,7 +202,7 @@ local function run_portable_loop_test(event)
                 .. " drop-b=(" .. drop_b.x .. "," .. drop_b.y .. ")"
                 .. " packer-items=" .. tostring(packer_inventory and packer_inventory.get_item_count() or -1)
                 .. " shell=" .. tostring(packer_inventory and packer_inventory.get_item_count("portable-cold-chain-shell") or -1)
-                .. " spoilable=" .. tostring(packer_inventory and packer_inventory.get_item_count("pccl-poc-spoilable") or -1)
+                .. " spoilable=" .. tostring(packer_inventory and count_items(packer_inventory, "pccl-poc-spoilable") or -1)
                 .. " copper-ore=" .. tostring(packer_inventory and packer_inventory.get_item_count("copper-ore") or -1)
                 .. " nested-pod=" .. tostring(packer_inventory and packer_inventory.get_item_count("portable-cold-chain-pod") or -1))
             error("PORTABLE-LOOP POC FAIL: input inserters did not feed the packer")
@@ -222,20 +218,8 @@ local function run_portable_loop_test(event)
             local pod = unpacker_inventory[1]
             check(pod.name == "portable-cold-chain-pod", "Inserter delivered the wrong item")
             local nested = pod.get_inventory(defines.inventory.item_main)
-            local packer_inventory = state.packer.get_inventory(defines.inventory.chest)
-            local packer_output_inventory = state.packer_output.get_inventory(defines.inventory.chest)
-            local source_b_inventory = state.source_b.get_inventory(defines.inventory.chest)
-            log("PORTABLE-LOOP POC PACK DIAG: tick=" .. event.tick
-                .. " nested={" .. describe_inventory(nested) .. "}"
-                .. " packer-input={" .. describe_inventory(packer_inventory) .. "}"
-                .. " packer-output={" .. describe_inventory(packer_output_inventory) .. "}"
-                .. " source-a={" .. describe_inventory(source_inventory) .. "}"
-                .. " source-b={" .. describe_inventory(source_b_inventory) .. "}"
-                .. " feed-a-held=" .. tostring(state.feed_inserter.held_stack.valid_for_read
-                    and state.feed_inserter.held_stack.name or "empty")
-                .. " feed-b-held=" .. tostring(state.feed_inserter_b.held_stack.valid_for_read
-                    and state.feed_inserter_b.held_stack.name or "empty"))
-            check(nested and nested.get_item_count("pccl-poc-spoilable") == 3
+            check(nested, "Loaded pod has no nested inventory")
+            check(nested and count_items(nested, "pccl-poc-spoilable") == 3
                 and nested.get_item_count("copper-ore") == 4,
                 "Packer did not move mixed spoilable and non-spoilable cargo into the pod")
             local normal_found, rare_found, copper_ore_found = false, false, false
@@ -269,9 +253,9 @@ local function run_portable_loop_test(event)
         check(pod.valid_for_read and pod.name == "portable-cold-chain-pod",
             "Unpacker lost the loaded pod while output was blocked")
         local nested = pod.get_inventory(defines.inventory.item_main)
-        local cargo_out = output_inventory.get_item_count("pccl-poc-spoilable")
+        local cargo_out = count_items(output_inventory, "pccl-poc-spoilable")
             + output_inventory.get_item_count("copper-ore")
-        local cargo_left = nested.get_item_count("pccl-poc-spoilable")
+        local cargo_left = count_items(nested, "pccl-poc-spoilable")
             + nested.get_item_count("copper-ore")
         if cargo_out > 0 and cargo_left > 0 and count_filled_slots(output_inventory) == 16 then
             check(output_inventory.get_item_count("portable-cold-chain-shell") == 0,
@@ -292,9 +276,9 @@ local function run_portable_loop_test(event)
         check(pod.valid_for_read and pod.name == "portable-cold-chain-pod",
             "Unpacker discarded a partially unloaded pod")
         local nested = pod.get_inventory(defines.inventory.item_main)
-        local cargo_out = output_inventory.get_item_count("pccl-poc-spoilable")
+        local cargo_out = count_items(output_inventory, "pccl-poc-spoilable")
             + output_inventory.get_item_count("copper-ore")
-        local cargo_left = nested.get_item_count("pccl-poc-spoilable")
+        local cargo_left = count_items(nested, "pccl-poc-spoilable")
             + nested.get_item_count("copper-ore")
         if cargo_out == 7 and cargo_left == 0 then
             check(count_filled_slots(output_inventory) == 16,
@@ -315,7 +299,7 @@ local function run_portable_loop_test(event)
     if state.phase == "waiting-for-shell" then
         if not unpacker_inventory[1].valid_for_read
             and output_inventory.get_item_count("portable-cold-chain-shell") == 1 then
-            check(output_inventory.get_item_count("pccl-poc-spoilable") == 3
+            check(count_items(output_inventory, "pccl-poc-spoilable") == 3
                 and output_inventory.get_item_count("copper-ore") == 4,
                 "Unpacker lost or duplicated mixed cargo")
             local normal_found, rare_found, copper_ore_found = false, false, false
