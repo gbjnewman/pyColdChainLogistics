@@ -133,21 +133,23 @@ local function create_portable_loop_test(surface)
     local packer_output = surface.find_entity("portable-pod-output-port", packer_output_position)
     check(packer_output and packer_output.valid, "Packer output chest was not created")
 
-    local transfer_inserter = create_entity(surface, "filter-inserter",
+    local transfer_inserter = create_entity(surface, "burner-inserter",
         {x = packer.position.x + 2, y = packer.position.y}, defines.direction.east)
     if not same_position(transfer_inserter.pickup_position, packer_output_position) then
         transfer_inserter.destroy()
-        transfer_inserter = create_entity(surface, "filter-inserter",
+        transfer_inserter = create_entity(surface, "burner-inserter",
             {x = packer.position.x + 2, y = packer.position.y}, defines.direction.west)
     end
     check(same_position(transfer_inserter.pickup_position, packer_output_position),
         "Could not orient the pod transfer inserter to the packer output chest")
-    -- It can move only the selected cargo type. The output chest contains a
-    -- pod, so hold it with a non-matching filter until the charge test ends.
+    -- Factorio 2.1 allows filters on every inserter. Hold the pod with a
+    -- non-matching filter until the charge/depletion observation finishes.
     transfer_inserter.set_filter(1, "copper-ore")
 
     local unpacker = create_entity(surface, "portable-pod-unpacker", transfer_inserter.drop_position)
     script.raise_script_built {entity = unpacker}
+    local transfer_fuel = transfer_inserter.get_fuel_inventory()
+    check(transfer_fuel, "Could not access the pod transfer inserter fuel inventory")
 
     local unpacker_output_position = {x = unpacker.position.x + 1, y = unpacker.position.y}
     local unpacker_output = surface.find_entity("portable-pod-output-port", unpacker_output_position)
@@ -170,7 +172,7 @@ local function create_portable_loop_test(surface)
         source_b = source_b, feed_inserter_b = feed_inserter_b,
         packer = packer, packer_output = packer_output,
         power_proxy = power_proxy, charger_pole = charger_pole, accumulator = accumulator,
-        transfer_inserter = transfer_inserter, unpacker = unpacker,
+        transfer_inserter = transfer_inserter, transfer_fuel = transfer_fuel, unpacker = unpacker,
         unpacker_output = unpacker_output,
         normal_spoil_tick = normal_spoil_tick, rare_spoil_tick = rare_spoil_tick,
         started_tick = game.tick, phase = "feeding",
@@ -330,6 +332,8 @@ local function run_portable_loop_test(event)
             check(normal.spoil_percent > state.depleted_normal_spoil_percent + 0.01
                 and rare.spoil_percent > state.depleted_rare_spoil_percent + 0.01,
                 "Native spoilage did not resume after charge depletion")
+            check(state.transfer_fuel.insert {name = "coal", count = 5} == 5,
+                "Could not fuel the pod transfer inserter after the charge test")
             state.transfer_inserter.set_filter(1, "portable-cold-chain-pod")
             state.transfer_started_tick = event.tick
             state.phase = "waiting-for-first-unpack"
