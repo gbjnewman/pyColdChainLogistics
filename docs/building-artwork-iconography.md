@@ -1,58 +1,68 @@
 # Cold-chain visual identity and in-world badge standard
 
-**Status:** Approved visual direction; tiered inserter, cargo-wagon and AAI-loader world badges implemented; untiered legacy mapping and visual inspection outstanding  
+**Status:** Approved master artwork; badge assignment is being revised for unified stationary-storage progression  
 **Scope:** Every player-facing cold-chain placeable entity and its associated item/menu representation  
-**Last updated:** 15 December 2026
+**Last updated:** 18 December 2026
 
 ## Purpose
 
-Give players an immediate, consistent visual way to recognise cold-chain buildings and equipment in menus and in the world. Badges identify the cold-chain family and its tier or freezing capability. Apply them across the mod's player-facing equipment, not only the original storage-building subset.
+Give players an immediate, consistent visual way to recognise cold-chain equipment in menus and in the world. Badges identify the cold-chain family and, where a real equipment tier exists, its tier or freezing capability.
 
-This is a visual/readability change. It must not change gameplay, recipes, research progression, prototype identifiers, save data, preservation behaviour or runtime scheduling.
+The new research progression removes separate MK1/MK2/MK3 stationary storage buildings. Their visual identity must therefore communicate "cold-chain storage" without falsely assigning a tier. Tier labels remain appropriate for handling/transport equipment that still has separate tiered prototypes.
 
 ## Approved badge artwork
 
-The new uploaded artwork is the approved badge family and replaces the previous small badge designs as the visual standard:
+The uploaded artwork remains the approved badge master family:
 
 | Badge asset | Meaning |
 | --- | --- |
-| `thermal-mk1.png` | Refrigeration tier 1 |
-| `thermal-mk2.png` | Refrigeration tier 2 |
-| `thermal-mk3.png` | Refrigeration tier 3 |
-| `thermal-freezer.png` | Freezing / deep-freezing equipment |
+| `thermal-mk1.png` | Refrigeration tier 1, only on equipment that retains an actual MK1 tier |
+| `thermal-mk2.png` | Refrigeration tier 2, only on equipment that retains an actual MK2 tier |
+| `thermal-mk3.png` | Refrigeration tier 3, only on equipment that retains an actual MK3 tier |
+| `thermal-freezer.png` | Equipment whose actual role is freezing/deep-freezing |
 
-The four supplied files are 512 × 512 RGBA PNGs with transparent backgrounds. They were uploaded on branch `art/archive-industrial-tier-badge-concepts` (commit `d815ea24c30b07adae802ff101b0780a7c0a6785`) and are now preserved unchanged in `graphics/icons/new-icons/` on `main`.
+The four supplied files are 512 × 512 RGBA PNGs with transparent backgrounds. They were uploaded on branch `art/archive-industrial-tier-badge-concepts` (commit `d815ea24c30b07adae802ff101b0780a7c0a6785`) and are preserved unchanged in `graphics/icons/new-icons/` on `main`.
 
 The snowflake is an intentional shared motif across the new badge family. **It is not reserved exclusively for the freezer badge.** The MK1, MK2 and MK3 badges retain their snowflake artwork; the tier label and distinct badge construction communicate the tier. The freezer badge communicates the separate freezing/deep-freezing role.
 
 Do not revert to the previous tiny badges or redesign the supplied artwork back into the old visual language. Preserve the uploaded master assets. Any technical scaling or derived output must retain the approved artwork and its visual identity.
 
-The production graphics helper uses these four master files directly for generated item/menu icons and in-world marks. Menu layers declare the source size as 512 pixels; in-world sprites use the full 512 × 512 source and scale it relative to the existing 64-pixel world-space reference so the artwork is not cropped. Tiered inserters, cargo wagons and AAI loaders use entity-anchored stateless overlays rather than rewriting their directional or moving artwork. Final placement and legibility still require in-game inspection. The earlier root-level badge files are retained during the wider audit; remove them only after a complete reference check proves they are unused.
+### New stationary-storage mapping
+
+Stationary cold-chain storage now has research progression rather than separate MK1/MK2/MK3 building variants. It needs one **untiered cold-chain identity badge**. The exact master asset/derived art for that identity is still an open artwork decision; do not invent a mapping by reusing MK1 or FREEZER.
+
+- Use the untiered cold-chain mark on canonical refrigerated storage facilities and legacy refrigerator/logistic variants.
+- Use the FREEZER mark only on a facility or item that actually provides the powered deep-freezing capability.
+- Do not show MK1/MK2/MK3 on stationary storage merely because its preservation efficiency changes with force research.
+
+The current production graphics helper assigns tier badges to generated tier variants. That mapping must be updated when the canonical stationary-storage prototypes are introduced. Tiered inserters, cargo wagons and AAI loaders retain their MK badges unless their progression is separately redesigned.
 
 ## Badge assignment
 
-Assign badges from the actual cold-chain prototype role and tier:
+Assign badges from the actual cold-chain prototype role and capability:
 
-- MK1, MK2 and MK3 identify their corresponding refrigeration tiers.
-- FREEZER identifies equipment whose role is freezing or deep-freezing.
-- Do not infer a tier solely from a default preservation rate.
-- Include untiered legacy refrigeration equipment in the full audit, but do not silently mislabel it as MK1. If none of the supplied badges truthfully represents an untiered prototype, record that mapping gap for an explicit design decision rather than assigning a misleading tier.
+- MK1, MK2 and MK3 identify corresponding refrigeration tiers only where distinct tiered equipment prototypes remain.
+- The untiered cold-chain mark identifies stationary refrigerated storage whose performance changes through research.
+- FREEZER identifies equipment whose role actually includes freezing/deep-freezing.
+- Do not infer a tier solely from a default preservation rate or a technology level.
+- Include untiered legacy refrigeration equipment in the audit, but do not silently label it MK1.
 - If a prototype genuinely combines capabilities or does not fit these mappings, record the case during the audit instead of inventing a mapping.
 
 ## Coverage
 
 The rollout covers every player-facing cold-chain placeable entity and its associated item/menu icon across supported configurations. Audit and mark, where present:
 
-- Vanilla steel and logistic chest cold-chain variants.
-- PyIndustry storage buildings and their generated cold-chain variants.
-- Deep-freezing warehouses and other freezer structures.
-- Refrigerated Transport Drones supply/request depots.
+- Canonical vanilla steel and logistic cold-chain storage.
+- Canonical PyIndustry shed, storehouse, warehouse and deposit storage roles.
+- Deep-freezing warehouses and other freezer-class structures.
 - Space Age freezing cargo bays, unloading bays and platform-facing artwork.
-- AAI Loaders cold-chain variants or equipment explicitly adapted by this mod.
+- AAI Loader cold-chain variants or equipment explicitly adapted by this mod.
 - Cold-chain-specific inserter variants or inserter equipment that the mod makes part of its cold-chain offering.
 - Cargo wagons and other rolling stock with cold-chain variants or functionality.
 - The legacy refrigerator and its logistic variants.
 - Any additional player-facing cold-chain buildings or equipment found by the prototype audit.
+
+The Transport Drones refrigerated depot integration is scheduled for retirement after portable pods replace it and the existing-save policy is proven. Do not expand its artwork scope during that transition.
 
 Do not badge unrelated vanilla equipment merely because it can interact with a cold-chain building. Hidden helpers, internal quality chests and power proxies are not independently player-facing entities and do not need their own marks.
 
@@ -73,14 +83,17 @@ The item/menu icon and the in-world representation should use the same badge ass
 
 The work is split into reviewable blocks:
 
-1. **Visual standard (this document):** record the approved assets, meanings, mapping rules and full coverage.
-2. **Shared integration (implemented):** preserve the uploaded master PNGs in the repository and use the approved badge mapping in the shared graphics helper for menu icons and in-world marks.
-3. **Full entity audit and application:** cover all player-facing cold-chain buildings and equipment listed above, including equipment-specific sprite structures.
-4. **Visual verification:** inspect representative menu icons and in-world marks at actual UI size and normal gameplay zoom; verify placement on materially different sprite families.
-5. **Closeout:** reconcile this document and `TODO.md` against the implementation.
+1. **Visual standard:** retain the approved master artwork and define truthful role/tier mappings.
+2. **Shared integration:** preserve the uploaded master PNGs and use the shared graphics helper for menu icons and in-world marks.
+3. **Stationary-storage remapping:** remove MK badges from canonical storage and apply the untiered cold-chain identity mark; reserve FREEZER for actual deep-freezing facilities.
+4. **Tiered handling equipment:** retain MK badges on tiered inserters, cargo wagons and AAI loaders, including equipment-specific sprite structures.
+5. **Visual verification:** inspect representative menu icons and in-world marks at actual UI size and normal gameplay zoom; verify placement on materially different sprite families.
+6. **Closeout:** reconcile this document and `TODO.md` against the implementation.
 
-Prototype checks can confirm that the correct badge layer is present in generated prototypes; they cannot prove that it is positioned well or legible in-game. Manual visual inspection remains necessary. Run the existing required CI matrix on the exact PR commit. Keep testing proportionate to this visual-only change: no gameplay or save-migration test expansion is needed unless implementation evidence identifies a behavioural risk.
+Prototype checks can confirm that the correct badge layer is present in generated prototypes; they cannot prove that it is positioned well or legible in-game. Manual visual inspection remains necessary. Run the existing required CI matrix on the exact PR commit. Keep testing proportionate to this visual/readability work; no gameplay or save-migration test expansion is needed unless implementation evidence identifies a behavioural risk.
 
 ## Existing implementation status
 
-PR #121 (`4745ae24f26d5be00566a4dcef108aaf440625c6`) introduced the first storage/freezing in-world marks using the previous badge artwork. The shared graphics helper now selects the approved MK1/MK2/MK3/FREEZER assets instead. This rollout adds entity-anchored in-world marks to generated tiered inserters, cargo wagons and AAI loaders, while leaving their original directional, animated and rolling-stock artwork intact. Prototype checks establish that the expected badge and source dimensions are present, but do not establish in-game placement or legibility. Untiered legacy refrigerators, logistic refrigerators, preservation wagons and preservation inserters remain in the audit because the supplied badge family does not yet have an agreed honest mapping for them.
+PR #121 introduced the first storage/freezing in-world marks using the previous badge artwork. The shared graphics helper now selects the approved MK1/MK2/MK3/FREEZER assets. This rollout added entity-anchored in-world marks to generated tiered inserters, cargo wagons and AAI loaders while leaving their original directional, animated and rolling-stock artwork intact.
+
+The old MK badge assignment to tiered stationary storage is superseded by the approved research progression. The canonical storage prototype work must replace those assignments with one untiered cold-chain identity mark. The exact mark is still to be selected. Untiered legacy refrigerators, logistic refrigerators, preservation wagons and preservation inserters remain in the audit because the supplied MK badge family does not truthfully identify them as a numbered tier.
