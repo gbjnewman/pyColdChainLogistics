@@ -62,13 +62,9 @@ script.on_init(function()
     check(prototypes.item[POD].stack_size == 1, "The inventory-bearing pod is not unstackable")
     local pod_stack = source_inventory[1]
     check(pod_stack.set_stack {name = POD, count = 1}, "Could not create loaded pod")
-    local pod = pod_stack.item
-    check(pod and pod.valid, "item-with-inventory did not expose a LuaItem")
-    check(pod.is_item_with_inventory, "LuaItem does not report an inventory-bearing item")
-    local pod_number = pod.item_number
-    check(pod_number ~= nil, "Loaded pod has no item_number")
-
-    local pod_inventory = pod.get_inventory(defines.inventory.item_main)
+    check(pod_stack.is_item_with_inventory,
+        "The item stack does not report an inventory-bearing item")
+    local pod_inventory = pod_stack.get_inventory(defines.inventory.item_main)
     check(pod_inventory and #pod_inventory == 4, "Could not access the pod's four-slot inner inventory")
 
     -- Move real stacks into the pod, including quality and an exact spoil deadline.
@@ -95,6 +91,12 @@ script.on_init(function()
         and pod_inventory[2].quality.name == "rare"
         and pod_inventory[2].spoil_tick == quality_spoil_tick,
         "Quality or spoil metadata changed during nested-inventory transfer")
+
+    local pod = pod_stack.item
+    check(pod and pod.valid and pod.is_item_with_inventory,
+        "The loaded pod did not expose a stable LuaItem after receiving cargo")
+    local pod_number = pod.item_number
+    check(pod_number ~= nil, "Loaded pod has no item_number after receiving cargo")
 
     -- Move the same loaded item between ordinary inventories and a cargo wagon.
     check(transfer_inventory[1].transfer_stack(pod_stack),
@@ -131,17 +133,19 @@ script.on_init(function()
         "The native transport line rejected an item-with-inventory")
     local belt_pod_stack = find_pod_stack(belt_line)
     check(belt_pod_stack, "Could not find the pod inserted on the transport line")
-    local belt_pod = belt_pod_stack.item
-    check(belt_pod and belt_pod.valid and belt_pod.is_item_with_inventory,
-        "A belt-held pod did not expose its LuaItem data")
-    local belt_pod_number = belt_pod.item_number
-    check(belt_pod_number ~= nil, "Belt-held pod has no item_number")
-    local belt_pod_inventory = belt_pod.get_inventory(defines.inventory.item_main)
+    check(belt_pod_stack.is_item_with_inventory,
+        "The belt stack does not report an inventory-bearing item")
+    local belt_pod_inventory = belt_pod_stack.get_inventory(defines.inventory.item_main)
     check(belt_pod_inventory and #belt_pod_inventory == 4,
         "Could not access the nested inventory while the pod was on a belt")
     check(belt_pod_inventory[1].set_stack {name = SPOILABLE, count = 1},
         "Could not insert cargo into the belt-held pod")
     belt_pod_inventory[1].spoil_tick = game.tick + 10000
+    local belt_pod = belt_pod_stack.item
+    check(belt_pod and belt_pod.valid and belt_pod.is_item_with_inventory,
+        "A loaded belt pod did not expose its LuaItem data")
+    local belt_pod_number = belt_pod.item_number
+    check(belt_pod_number ~= nil, "Belt pod has no item_number after receiving cargo")
 
     local belt_positions = {}
     for _, belt in ipairs(belts) do
