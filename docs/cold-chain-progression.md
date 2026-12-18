@@ -1,169 +1,224 @@
-# Unified cold-chain progression and stationary-storage migration
+# Unified cold-chain equipment progression and save migration
 
-**Status:** Approved design direction; exact technology names, research costs and balance values remain open  
+**Status:** Approved design direction; exact research names, costs and balance values remain open  
 **Last updated:** 18 December 2026
 
 ## Objective
 
-Replace separate MK1/MK2/MK3 stationary storage buildings with a research progression that improves existing cold-chain facilities in place. Use the same research model for portable pod capabilities, while keeping individual equipment quality as a separate source of capacity improvement.
+Replace separate MK1/MK2/MK3 cold-chain equipment variants with one shared force-level research progression. Research improves the preservation capability of the player's entire cold-chain fleet; it does not require players to manufacture and replace every chest, inserter, wagon or loader.
 
-The target is not to turn every ordinary vanilla chest into a refrigerator. Each supported cold-chain storage role retains one identifiable cold-chain prototype; research changes how effectively it preserves goods.
+The target includes all cold-chain equipment, not just stationary storage. The portable pod's energy reserve and cryogenic capability are additional research branches within the same overall progression. Individual pod quality remains a separate per-unit capacity improvement.
 
 ## Current implementation audit
 
-The current implementation has two different thermal models.
+### Generated equipment tiers
 
-### Generated thermal variants
+`shared/thermal.lua` is the central inventory of generated thermal equipment. It currently includes:
 
-- `shared/thermal.lua` defines three passive thermal tiers (preservation factors 5, 10 and 20) followed by powered deep freezing.
-- `prototypes/thermal.lua` generates a separate item, entity and upgrade recipe for each available tier.
-- The generated storage families include vanilla containers/logistic containers and the four PyIndustry storage families: shed, storehouse, warehouse and deposit, each with basic and logistic roles.
-- The same generator also creates variants for inserters, cargo wagons and AAI loaders. Those are handling/transport equipment, not stationary storage, and are outside this storage conversion unless separately approved.
-- Only the basic PyIndustry warehouse receives the generated freezing variant. Outside PyIndustry, a separate `freezing-warehouse` is created.
-- `control.lua` assigns each generated variant a `fixed_rate` based on its prototype name. The executor therefore does not currently derive a stationary facility's rate from its force's research.
-- `script/thermal-unlocks.lua` checks the sequential MK research chain and enables the corresponding upgrade recipes.
+- **Inserters:** ordinary, long-handed, fast, bulk and (with Space Age) stack inserters.
+- **Vanilla storage:** steel chest and all five logistic-container roles.
+- **Rail logistics:** cargo wagons.
+- **PyIndustry storage:** sheds, storehouses, warehouses and deposits, each with basic and five logistic roles.
+- **AAI Loaders:** available ordinary AAI `loader-1x1` prototypes discovered from the loaded mod set.
 
-### Legacy stationary facilities
+`prototypes/thermal.lua` creates separate MK1/MK2/MK3 items, entities and tier-upgrade recipes for those supported families. The basic PyIndustry warehouse also receives a generated freezing variant. Without PyIndustry, a separate `freezing-warehouse` is generated.
 
-The following use separate legacy prototype, setting, research or power paths and must be reconciled rather than overlooked:
+The generated variants are tracked at runtime by prototype name and receive an immutable `fixed_rate` from their MK tier. Research currently unlocks the next equipment recipe; it does not change the rate of an already placed lower-tier entity. This is the central behaviour to replace.
 
-- `refrigerater` and its passive-provider, requester and buffer logistic variants;
-- `preservation-warehouse` and its legacy `warehouse-power-proxy`;
-- Space Age preservation cargo/unloading bays and their platform preservation rate;
-- generated freezer variants and their `cold-chain-power-proxy`.
+### Duplicate and legacy equipment families
 
-The old refrigerator, logistic refrigerator and warehouse research is hidden by `compatibility/retire-legacy-research.lua`. Existing saves may still contain the facilities, research, runtime rate settings and proxy energy.
+The current implementation also has parallel legacy families that overlap with generated tiers:
+
+- **Inserters:** `prototypes/inserters.lua` creates `preservation-fast-inserter`, `preservation-long-inserter`, `preservation-bulk-inserter` and (with Space Age) `preservation-stack-inserter`. These have their own energy use, recipes and research. Separately, `shared/thermal.lua` generates `refrigerated-…-inserter-mk1/2/3` variants. The old `preservation-inserter` identifier is already migrated to `preservation-fast-inserter`. The target must consolidate these into one canonical cold-chain inserter per supported base inserter type; do not preserve two parallel families.
+- **Cargo wagons:** the legacy `preservation-wagon` coexists with generated `refrigerated-cargo-wagon-mk1/2/3` variants. Prefer the existing `preservation-wagon` identity as the canonical wagon if its mechanics remain suitable, avoiding an unnecessary rename of already-placed legacy wagons.
+- **Refrigerators:** `refrigerater` and its passive-provider, requester and buffer logistic variants remain separate legacy cold-chain storage prototypes. Preserve their persisted identifiers where practical; the spelling is an established save-facing identifier.
+- **Warehouses:** `preservation-warehouse` uses the legacy `warehouse-power-proxy`; the generated freezer path uses `cold-chain-power-proxy`. The non-Py fallback freezer is `freezing-warehouse`.
+- **Space Age:** `preservation-platform-warehouse` and `preservation-platform-unloading-bay` add bonus capacity to the shared platform hub inventory. They do not own independent cargo inventories.
+- **Transport Drones (Continuous):** refrigerated supply/request depot families are a separate optional integration. They are transitional and scheduled for retirement after portable pods replace the special transit integration; do not build them into the permanent equipment tree.
+
+### Current runtime model
+
+- Legacy refrigerators, preservation wagons, preservation inserters, warehouses and platform bays use separate configurable global rate settings.
+- Generated MK equipment receives immutable tier rates through `fixed_rate`.
+- The executor has distinct paths for ordinary inventories, held inserter stacks, AAI loader lanes, powered warehouses and Space Age platform bonus-slot ranges.
+- The existing scheduler is bounded and should remain the single scheduling mechanism.
+- The current rate history is global. A force-level research system needs per-force rate history so research changes cannot be applied retrospectively to elapsed intervals.
+
+Existing inserter measurements are important: fast, bulk and stack transfers often finish before the scheduler can observe the same held stack twice. Blocked inserters are preserved reliably, but normal short transfers frequently receive little or no recovery. See [inserter preservation measurements](inserter-preservation.md). The progression refactor must not assume that tier removal or a faster polling interval automatically solves this limitation.
 
 ## Target progression model
 
-### 1. Stationary refrigeration
+### 1. Shared thermal research
 
-Create one canonical cold-chain prototype for each supported stationary storage role. Keep ordinary non-refrigerated base storage unchanged.
+Thermal engineering research controls preservation strength for all ordinary cold-chain equipment:
 
-The force's thermal research level controls preservation performance for every canonical cold-chain facility owned by that force. Research upgrades the whole existing fleet; it does not require a new item, recipe, entity replacement or manual upgrade of each building.
+- stationary vanilla and logistic storage;
+- PyIndustry storage roles;
+- preservation inserters;
+- refrigerated cargo wagons;
+- AAI loader variants;
+- legacy refrigerators and warehouses;
+- Space Age platform cargo/unloading bays where their preservation capability is enabled;
+- portable pods while they are actively preserving cargo.
 
-The three current passive preservation levels are a useful starting balance reference, not a requirement to retain MK1/MK2/MK3 entity variants. The player-facing technology names should describe the capabilities, not equipment grades.
+The player researches a capability once per force. Every eligible existing item of equipment owned by that force benefits without replacing the entity or crafting a higher MK version.
 
-### 2. Deep freezing
+The current 5×/10×/20× values are balance references, not a requirement to preserve three equipment MKs. Technology names should describe thermal capabilities, not product grades. Exact stage placement, costs and effects must continue to adapt to Base, partial Py, Full Py and PyHardMode progression.
 
-Keep deep freezing as a distinct advanced capability rather than making every small storage container a powered freezer.
+### 2. One canonical cold-chain variant per mechanical role
 
-The initial target is:
-- portable pods can use cryogenic preservation after the relevant research;
-- the existing designated freezer-class stationary facilities retain their powered deep-freezing role;
-- ordinary smaller cold-chain storage gains the research-driven refrigeration improvements but does not automatically acquire a full freezer power proxy.
+Remove the separate generated MK1/MK2/MK3 entity/item variants and their tier-upgrade recipes. Keep a distinct cold-chain variant where the cold-chain behaviour is materially different from ordinary equipment, but only one per supported mechanical type or storage role.
 
-If later gameplay evidence supports full cryogenic operation in every storage role, assess the power-proxy and scheduler cost separately. Do not add a proxy to every chest by assumption.
+Preserve the base equipment's mechanics:
 
-### 3. Portable energy storage
+- inserter reach, speed, stack size, rotation/hand behaviour and energy characteristics;
+- cargo-wagon inventory and train behaviour;
+- AAI loader direction, belt throughput, lubricant mode and companion pipe/tank behaviour;
+- container/logistic-container type, logistic mode, capacity and PyIndustry storage role;
+- Space Age cargo-bay type and platform bonus-capacity behaviour.
 
-Portable pods share the research tree:
+Do not convert ordinary non-cold-chain equipment into refrigerated equipment merely because it can handle spoilable items.
 
-- thermal engineering improves preservation efficiency;
-- energy-storage research increases the internal reserve and/or charging capability;
-- cryogenic engineering unlocks complete spoilage preservation.
+### 3. Inserter consolidation
 
-The packer charges the pod from factory electricity. Store the charge and the applicable research-derived operating parameters against the pod's stable item identity. Capture those parameters at dispatch so research completed during a journey does not retroactively change its preservation history.
+There must be one cold-chain inserter product per supported base inserter class, not both the generated `refrigerated-…-mk1/2/3` variants and the legacy `preservation-…` variants.
 
-### 4. Individual quality
+The implementation should:
 
-Quality is independent of research:
+1. Map the ordinary inserter classes actually supported in the loaded game (including Space Age stack inserters where present).
+2. Select one canonical prototype/item/recipe ID per class, preferring existing preservation IDs when their mechanical behaviour is suitable.
+3. Preserve intended additional power draw and base mechanical characteristics; do not silently replace a preservation inserter with an ordinary clone that loses its energy behaviour.
+4. Apply the force's thermal research capability to the held-stack preservation rate.
+5. Carry forward old inserter technology and recipe unlock state, including the historical `preservation-inserter` rename and the separate Py long/bulk inserter research.
+6. Retain the existing scheduler observation model unless evidence justifies a measured change. Short active transfers currently receive little benefit; do not promise otherwise.
 
-- the pod's native item-with-inventory quality setting increases its nested inventory slots;
-- the packer's maximum payload mass scales by the same ratio as the pod's actual quality-adjusted slot count;
-- the packer enforces both slot and mass limits before completing a transfer.
+If testing shows the current held-stack preservation has too little practical value, make that a separate gameplay decision rather than disguising the limitation in the progression refactor.
 
-Factorio 2.1.7 added `ItemWithInventoryPrototype.quality_affects_inventory_size`, which is available within the mod's minimum supported Factorio version (2.1.25). See the [Factorio 2.1.7 API change](https://forums.factorio.com/viewtopic.php?t=134095) and [ItemWithInventoryPrototype](https://lua-api.factorio.com/latest/prototypes/ItemWithInventoryPrototype.html).
+### 4. Cargo wagons and AAI loaders
 
-The outer pod's native item weight remains fixed: the P0 test showed that nested cargo weight is not added to it, and the quality API exposes inventory-size scaling but no matching item-weight multiplier. Enforce the quality-scaled payload mass in the packer and use a conservative fixed outer weight representing the maximum allowed payload at the highest supported quality. This avoids a Space Age rocket-cargo bypass, at the cost of lower-quality pods counting as that same conservative weight.
+Use one canonical preservation cargo wagon. The existing `preservation-wagon` is the preferred target because it is already a persisted prototype and avoids migrating legacy preservation wagons to a newly invented name. Map generated `refrigerated-cargo-wagon-mk1/2/3` variants to it if the same-type migration is validated.
+
+Each supported AAI loader family should have one cold-chain variant. Retain AAI's native loader naming contract and mechanical throughput. Include generated companion pipe/tank prototypes in the migration and prototype audit where present. Do not create new AAI speed tiers or alter AAI's loader implementation.
+
+### 5. Deep freezing and portable energy
+
+Keep three capability areas within the shared cold-chain progression:
+
+- **Thermal engineering:** improves ordinary preservation across the fleet.
+- **Energy storage:** increases the portable pod's internal reserve and/or charging capability.
+- **Cryogenic engineering:** unlocks complete spoilage preservation for portable pods and designated powered freezer-class stationary/platform facilities.
+
+Deep freezing remains a specialised capability. Do not make every small logistic chest, inserter, wagon or loader a full powered freezer by default. Preserve the powered warehouse's gradual cooling/warming and its power requirements. Space Age platform bays retain their distinct bonus-slot role, with the relevant cryogenic capability gating their use.
+
+The portable pod is one unstackable item-with-inventory throughout its empty, loaded and unloaded lifecycle. Its charge remains attached to its item number; empty pods retain charge without consuming it. See [portable cold-chain containers](portable-cold-chain-containers.md) for the full lifecycle and payload rules.
+
+### 6. Individual pod quality
+
+Research improves the whole force's technology. Individual pod quality improves that pod's cargo capacity:
+
+- use native quality-scaled nested-inventory capacity;
+- increase the enforced payload-mass limit by the same ratio as actual quality-adjusted slots;
+- enforce both slot and mass limits in the packer;
+- use a conservative fixed outer item weight because nested cargo weight is not reflected in the outer item and quality does not provide a corresponding item-weight multiplier.
+
+Do not apply pod inventory-quality mechanics to stationary storage or other equipment unless separately justified.
 
 ## Runtime changes required
 
-The runtime needs to move from prototype-tier rates to force-level research state.
+1. Replace prototype-tier `fixed_rate` values with a capability descriptor and the owning entity's `force_index`.
+2. Cache each force's thermal/cryogenic research capability. Refresh it on research-finished, research-reversed, force-created, force-reset, force-merge and relevant force-change events.
+3. Record per-force rate history with tick boundaries. The executor must split elapsed preservation accounting at each research change so new rates never receive credit for time before the research was completed.
+4. Apply the same rate-resolution path to inventory containers, warehouses, inserter-held stacks, loader lanes, cargo-wagon inventories and platform hub slot ranges.
+5. Rebuild or refresh an entity's force association when it is captured, transferred or otherwise changes force.
+6. Store dispatch-time research/energy parameters with portable pod state so research completed during transit does not retroactively change that journey.
+7. Reuse the existing bounded scheduler, slot walker, loader-lane visitor, inserter visitor and platform-range logic. No per-tick technology lookups, extra world scans, second scheduler or unbounded work.
+8. Retain the existing no-retroactive-credit invariant for power loss/restoration, new arrivals and research changes.
 
-1. Replace the generated storage variant's immutable `fixed_rate` with a storage progression descriptor and the owning `force_index`.
-2. Cache each force's researched thermal capability. Do not query technologies for every slot or every tick.
-3. Reuse the existing research-finished, research-reversed, force-created, force-reset and force-merge lifecycle handling. Refresh the cache when a relevant event occurs.
-4. Record research-level changes with their tick. The executor must split elapsed preservation accounting at a research change so a new capability is never credited to time before it was researched.
-5. Keep the existing bounded scheduler and slot walker. Research progression must not add a world scan, a second scheduler or unbounded work.
-6. Ensure entity force changes and save/configuration reloads rebuild the correct force association and rate history.
-7. For portable pods, store the dispatch-time thermal/energy parameters with the pod state. A later research change applies to subsequent charging/dispatch, not retroactively to a pod already in transit.
+## Prototype, recipe and technology changes required
 
-The current global runtime-setting history is not sufficient by itself for force-specific research progression. Add per-force history or an equivalent bounded representation that preserves the same no-retroactive-credit invariant.
-
-## Prototype and recipe changes required
-
-- Stop generating separate MK1/MK2/MK3 storage entity/item prototypes and their tier-upgrade recipes.
-- Generate one canonical cold-chain entity/item/recipe per supported storage role.
-- Keep each target's original entity type: container remains container; logistic-container remains logistic-container. Preserve the original inventory role, capacity, quality behaviour, logistic mode and other mechanical properties.
-- Keep the cold-chain identity distinct from the ordinary non-refrigerated base building.
-- Retain the current Full Py/PyHardMode science-pack adaptation and research-stage alignment. Rework effects and recipes without replacing them with generic vanilla science costs.
-- Reconcile the existing legacy refrigerator/logistic refrigerator, preservation warehouse and platform bay paths with the same research model.
-- Leave inserter, wagon and AAI loader MK variants unchanged in this task. They are not stationary storage and should not be silently converted as part of the storage migration. Their future progression can be assessed separately.
+- Stop generating MK1/MK2/MK3 cold-chain variants and their tier-upgrade recipes for storage, inserters, cargo wagons and AAI loaders.
+- Generate one canonical cold-chain variant per supported role/type, retaining original entity types and mechanical behaviour.
+- Consolidate generated refrigerated inserters with legacy preservation inserters; consolidate generated refrigerated cargo wagons with the legacy preservation wagon.
+- Keep AAI loader variants optional and derive them from the prototypes actually loaded. Preserve companion pipe/tank behaviour.
+- Keep Full Py/PyHardMode science-stage adaptation. Rework technology effects and unlocks without replacing Py progression with generic vanilla science costs.
+- Reconcile legacy refrigerators, logistic refrigerators, warehouses, freezer variants and Space Age platform bays with the same force-level progression.
+- Reuse current thermal technology identifiers where practical so existing researched levels are retained. Carry forward the old refrigerator, logistic refrigerator, warehouse, wagon, inserter and platform research explicitly.
+- Retire cooling-unit MK1/MK2/MK3 items and tier-upgrade recipes only with a deliberate inventory/queued-crafting migration.
+- Keep the special Transport Drones integration outside the permanent progression; retire it only after the portable replacement and existing-save policy are verified.
 
 ## Existing-save migration
 
-Stationary cold-chain storage is already present in saves. Unlike portable pods, it requires a real migration.
+Stationary storage and handling equipment are already present in saves. The migration must cover every existing cold-chain family, not only chests.
 
 ### Entity and item names
 
-Create a static JSON migration mapping every old tiered storage entity and item name to its canonical same-type cold-chain prototype.
+Create explicit JSON prototype migrations for all retired generated variants and any duplicate legacy family being consolidated:
 
-This includes:
-- the generated `refrigerated-…-mk1`, `refrigerated-…-mk2` and `refrigerated-…-mk3` storage variants;
-- the generated `freezing-…` storage variants;
-- any legacy refrigerator/storage prototypes that are deliberately folded into the canonical family.
+- vanilla steel and logistic storage variants;
+- PyIndustry shed, storehouse, warehouse and deposit variants, including logistic roles;
+- generated cold-chain inserters and legacy preservation inserters;
+- generated refrigerated cargo wagons and the legacy preservation wagon;
+- AAI loader variants and their companion pipe/tank prototypes;
+- legacy refrigerators/logistic refrigerators where a prototype rename is genuinely needed;
+- legacy and generated freezer-class storage;
+- Space Age platform cargo and unloading bays if their canonical IDs change.
 
-Do not map a refrigerated variant directly to an ordinary non-refrigerated vanilla/PyIndustry chest. That would erase its cold-chain identity and make the research effect ambiguous.
+Keep the target prototype's entity type identical to the source: container remains container, logistic-container remains logistic-container, inserter remains inserter, cargo-wagon remains cargo-wagon, loader-1x1 remains loader-1x1, and cargo-bay remains cargo-bay. Same-type renames are required to preserve unit numbers and mod-storage references where Factorio supports that migration. Do not map a cold-chain entity to an ordinary non-cold-chain prototype and silently remove its preservation identity.
 
-Factorio's [JSON migration system](https://lua-api.factorio.com/latest/auxiliary/migrations.html) can rename entity and item prototypes. When an entity's name changes without changing its type, Factorio retains its `unit_number` and references to it in mod storage. Changing its entity type creates a new unit number and invalidates stored references. Use same-type targets so the engine can migrate the placed building rather than relying on a destroy-and-recreate script.
+Prefer established persisted IDs where they fit the target design. In particular, retain `preservation-wagon` as the likely canonical wagon and existing preservation-inserter IDs for their corresponding mechanical classes where their behaviour is suitable. Preserve the misspelled legacy IDs such as `refrigerater`; do not rename them as incidental cleanup.
 
-### Research and recipes
+Factorio's [JSON migration system](https://lua-api.factorio.com/latest/auxiliary/migrations.html) applies prototype migrations before Lua migrations. Same-type entity renames preserve unit numbers and mod-storage references; changing entity type does not. Validate ghosts, blueprints and less common entity states in generated upgrade saves.
 
-- Prefer retaining the existing `cold-chain-refrigeration-mk1`, `cold-chain-refrigeration-mk2`, `cold-chain-refrigeration-mk3` and `cold-chain-freezing` technology IDs, changing their player-facing names/effects as needed. This carries forward the research flags already stored in saves.
-- Explicitly account for researched legacy technologies such as `refrigerater`, `logistic-refrigerater`, `preservation-warehouse-tech` and the old platform-warehouse research. Map their earned capability into the new progression or retain them as valid prerequisites; do not silently make players research an already-earned capability again.
-- Migrate or retain old tier-upgrade recipe IDs so queued crafting, assembler state and existing recipe references do not point at removed prototypes.
-- Decide how existing `cold-chain-cooling-unit-mk1/2/3` items are handled. If they no longer have a use, provide a deliberate conversion or salvage path rather than silently deleting player inventory.
-- Factorio resets recipe and technology state when prototypes change and reapplies the resulting prototype state. Use the migration system for identifier changes; do not add unnecessary manual recipe/technology reset logic.
+### Research, recipes and materials
 
-### Runtime settings and power proxies
+- Prefer reusing `cold-chain-refrigeration-mk1`, `cold-chain-refrigeration-mk2`, `cold-chain-refrigeration-mk3` and `cold-chain-freezing` as internal persisted technology IDs if they can safely represent the new thermal/cryogenic progression. Player-facing names and effects can change without discarding the researched flags.
+- Explicitly carry forward `refrigerater`, `logistic-refrigerater`, `preservation-warehouse-tech`, `preservation-wagon`, `preservation-fast-inserter`, `preservation-long-inserter-tech`, `preservation-bulk-inserter-tech` and `preservation-platform-warehouse` research.
+- Preserve the old `preservation-inserter` rename migration and verify its ordering with the new canonical inserter mapping.
+- Migrate/retain recipe IDs for queued crafting and existing assembler references. Do not leave recipes pointing at removed tier variants.
+- Decide how existing `cold-chain-cooling-unit-mk1/2/3` inventory is converted, refunded or salvaged. Do not silently delete player-held items.
 
-- Audit existing global settings for refrigerator, wagon, inserter, warehouse and platform preservation rates. Preserve player-configured values or translate them into a documented baseline/override; do not silently discard them when research becomes authoritative.
-- Preserve energy in both `warehouse-power-proxy` and `cold-chain-power-proxy` during the transition. If proxy names or ownership change, explicitly transfer the stored energy before the old proxy is removed.
-- Rebuild scheduler entries using the migrated entity identity and the new force-level progression state.
+### Settings, proxies and runtime state
+
+- Audit the existing configurable rates for refrigerators, wagons, inserters, warehouses and platforms. Preserve player-configured values or map them to a documented compatibility override; do not silently reset them.
+- Preserve charge in both `warehouse-power-proxy` and `cold-chain-power-proxy` when the warehouse/freezer paths are consolidated.
+- Retain Space Age platform bay bonus capacity and rebuild the correct shared hub inventory ranges after migration.
+- Rebuild scheduler entries against migrated entity identities and owning forces. Preserve elapsed-time baselines conservatively; do not grant preservation retroactively during the update.
 
 ### Generated-save verification
 
-Create a generated upgrade save containing representative examples of:
+Generate an upgrade save with representative examples of every family:
 
-- each supported PyIndustry storage family and logistic role;
-- vanilla/logistic cold-chain storage variants;
-- MK1/MK2/MK3 and freezer variants;
-- non-empty inventories, mixed item quality and spoil metadata;
-- logistic requests/sections and other relevant entity settings;
-- each relevant researched/partially researched technology state;
-- powered warehouse proxies with non-zero energy;
-- platform cargo/unloading bays when Space Age is enabled.
+- each supported vanilla and PyIndustry storage role;
+- legacy refrigerators and logistic refrigerators;
+- legacy preservation warehouse and generated freezer;
+- all relevant preservation inserter types and generated MK variants;
+- legacy preservation wagon and generated refrigerated cargo wagons, with cargo present;
+- AAI loaders in representative lubricated/expensive modes, including companion entities where applicable;
+- Space Age platform storage/unloading bays and cargo in the shared hub inventory;
+- researched and partially researched old technologies, queued recipes, player inventories containing cooling units, legacy runtime settings and powered warehouse proxies with non-zero energy.
 
-Load it through the migration and verify entity identity, contents, quality, logistic behaviour, research progression, proxy energy and scheduler registration. Ghosts can fail to migrate in some cases, so include representative ghosts and blueprints where the old prototypes are referenced.
+Load through the migration and verify entity identity, inventory/cargo, quality, spoil metadata, logistic requests, train state, loader throughput, platform capacity, research progression, proxy energy and scheduler registration. Use generated saves, never the maintainer's personal save.
 
-Portable pods have not been released. There is no portable-pod save migration to write; the new same-item lifecycle can be established before the first release.
+Portable pods have not been released, so no pod save migration is required. Their final single-item lifecycle must be established before the first release.
 
 ## Recommended implementation order
 
-1. Finalise the canonical storage-role list and the exact player-facing research branches.
-2. Implement force-level research caching and elapsed-time history in the existing executor.
-3. Generate one canonical cold-chain storage prototype per role and connect it to the new research progression.
-4. Reconcile legacy refrigerators, warehouses, platform bays, runtime settings and proxy energy.
-5. Generate the JSON prototype migration for old entity/item/recipe/technology IDs.
-6. Run the generated-save migration test and the relevant Base, Full Py/PyHardMode and Space Age CI profiles.
-7. Only after the portable system and stationary migration are proven, retire the Transport Drones integration.
+1. Finalise the canonical prototype/item/recipe ID for each equipment family, with particular attention to duplicate inserters and cargo wagons.
+2. Implement force-level research caching and per-force elapsed-time history in the existing executor.
+3. Convert all generated tiered families (storage, inserters, cargo wagons and AAI loaders) to one canonical variant per role/type.
+4. Reconcile legacy refrigerators, preservation warehouses, preservation inserters/wagon, platform bays, runtime settings and power-proxy energy.
+5. Add JSON migrations for old entities/items/recipes and research-state carry-forward.
+6. Verify generated historical saves and representative Base, Full Py/PyHardMode, AAI and Space Age configurations.
+7. Complete the portable pod lifecycle and integrated route tests.
+8. Retire Transport Drones integration only after the portable replacement and existing-save policy are proven.
 
-## Open balance decisions
+## Open balance and implementation decisions
 
-- Exact player-facing names and science costs for thermal engineering, energy storage and cryogenic engineering.
-- Whether the old 5x/10x/20x preservation values remain the balance points or change after practical route measurements.
-- Battery reserve, charging rate and preservation duration for the pod.
-- The base pod slot count, base payload-mass limit and conservative fixed outer item weight.
-- Exact compatibility treatment for legacy user-configured preservation rates and old cooling-unit inventory.
-- Whether handling equipment (inserters, wagons and AAI loaders) should later move to the same global research progression.
+- Exact player-facing research names, prerequisites, science costs and stage placement.
+- Whether the existing 5×/10×/20× values remain the thermal balance points or change after route measurements.
+- Exact per-family rates and whether some equipment should have a capability cap.
+- Whether existing preservation inserter energy draw remains appropriate after consolidation.
+- The canonical identifier for each generated storage and AAI loader family.
+- Cooling-unit conversion/refund policy and compatibility treatment for user-configured legacy rate settings.
+- Battery reserve, charging rate, preservation duration, base pod slots, base payload mass and conservative outer item weight.
+- The extent of the platform's cryogenic capability while preserving its special shared-inventory model.

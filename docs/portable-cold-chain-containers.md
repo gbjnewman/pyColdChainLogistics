@@ -20,7 +20,7 @@ The complete route must be automatable with inserters, belts, chests, trains and
 - The powered packer tops up the reserve from the factory electric network before dispatch. The pod has no live electrical connection while travelling.
 - Remaining charge is retained while the pod is empty. Charge is consumed only while the pod contains eligible cargo that is receiving preservation. Non-spoilable-only cargo remains transportable without needing charge.
 - When charge is exhausted, eligible cargo resumes native spoilage for the remainder of the elapsed interval.
-- Research progression improves the cold-chain fleet. Pod quality is a separate per-unit improvement.
+- The pod shares the force's thermal/cryogenic research progression. Its dispatch-time operating parameters are captured when it leaves the packer.
 - Pod quality increases both internal cargo slots and the enforced maximum payload mass. The mass limit scales in proportion to the pod's actual quality-adjusted inventory capacity.
 - The packer checks both available slots and total cargo mass. It must not load cargo that exceeds either limit.
 - The pod travels as an ordinary Factorio item. The player never manually opens or empties it.
@@ -87,46 +87,41 @@ The current PR #131 uses the earlier shell-to-loaded-item design. Its charge/sch
 
 Quality and research are separate progression systems:
 
-- Research improves thermal performance, battery capacity and access to cryogenic preservation.
+- Research improves thermal performance, battery capacity and access to cryogenic preservation for the owning force.
 - The quality of an individual pod increases its native nested-inventory slot count through **quality_affects_inventory_size**.
 - The pod's maximum payload mass increases in the same proportion as its actual quality-adjusted slot capacity. For example, if quality increases available slots by 30%, the enforced payload-mass allowance also increases by 30%.
 - The packer calculates the weight of the actual cargo stacks and checks the total before completing a transfer. It must handle mixed items and stack counts.
 - Do not increase slots without increasing the permitted payload mass. Conversely, do not allow higher-quality pods to carry extra mass without checking their slot capacity.
 
-**Space Age weight limitation:** P0 established that Factorio does not add nested cargo weight to the outer pod's native item weight. Factorio's quality system also provides inventory-size scaling but no corresponding item-weight multiplier. Therefore, enforce the quality-scaled payload mass in the packer, and give the outer pod a conservative fixed native weight representing the maximum permitted payload at the highest supported quality. This is intentionally conservative for lower-quality pods but prevents nested cargo from bypassing rocket payload limits. Do not claim that the outer item's displayed/native weight dynamically changes with quality.
+**Space Age weight limitation:** P0 established that Factorio does not add nested cargo weight to the outer pod's native item weight. Factorio's quality system also provides inventory-size scaling but no corresponding item-weight multiplier. Therefore, enforce the quality-scaled payload mass in the packer, and give the outer pod a conservative fixed native weight representing the maximum permitted payload at the highest supported quality. This is intentionally conservative for lower-quality pods but prevents nested cargo from bypassing Space Age rocket payload limits. Do not claim that the outer item's displayed/native weight dynamically changes with quality.
 
-## Unified research progression
+## Shared cold-chain research
 
-Portable pods and stationary cold-chain storage use the same research progression; separate MK1/MK2/MK3 storage buildings are not the progression model.
+The pod is part of the same force-level thermal progression as stationary storage, inserters, cargo wagons, AAI loaders and Space Age platform bays.
 
-The progression has three capability areas:
+- Thermal engineering improves the preservation rate available to the force's cold-chain equipment.
+- Energy-storage research increases the pod's internal reserve and/or charging capability.
+- Cryogenic engineering unlocks complete spoilage preservation for pods and designated powered freezer/platform facilities.
+- The pod stores the applicable research-derived operating parameters at dispatch. Research completed during the journey does not retroactively change its preservation history.
 
-1. **Thermal engineering:** improves preservation efficiency for existing stationary cold-chain facilities and portable pods.
-2. **Energy storage:** increases the portable pod's internal reserve and/or charging capability.
-3. **Cryogenic engineering:** unlocks complete spoilage preservation for portable pods and designated powered freezer-class stationary facilities.
+The equipment-wide scope and existing-save conversion are documented in [unified cold-chain equipment progression](cold-chain-progression.md).
 
-The exact research names, prerequisites, science costs and balance values remain subject to Full Py/PyHardMode and practical route assessment. Preserve the existing science-stage adaptation rather than replacing it with generic vanilla costs.
+## Existing equipment and save migration
 
-Stationary cold-chain facilities improve automatically when their force researches the relevant technology. Research does not replace the building or require players to rebuild their factory. Ordinary non-refrigerated base storage remains ordinary storage; canonical cold-chain variants retain a distinct identity. The final cryogenic capability remains specialised rather than making every small logistic chest a full powered freezer.
+Portable pods have not been released, so there are no existing pod inventories to migrate. Existing stationary and handling equipment is already present in saves and requires deliberate migration.
 
-See [unified cold-chain progression and storage migration](cold-chain-progression.md) for the current implementation audit and migration design.
+The migration covers more than storage:
 
-## Existing storage facilities and save migration
+- vanilla and PyIndustry cold-chain storage;
+- the overlapping generated and legacy preservation inserter families;
+- generated refrigerated cargo wagons and the legacy preservation wagon;
+- AAI loader variants and companion pipe/tank prototypes;
+- legacy refrigerators, warehouses, freezer facilities and power proxies;
+- Space Age preservation cargo/unloading bays and their shared hub bonus-slot ranges.
 
-Portable pods have not been released, so there are no existing pod inventories to migrate. The existing stationary refrigeration system is already used in saves and must be migrated deliberately.
+Use same-type prototype migrations where possible. Preserve equipment identity, inventories/cargo, quality, logistic configuration, research, recipes, runtime rate settings and stored warehouse energy. Generated historical saves must verify the migration before persisted prototypes are removed.
 
-The current thermal generator creates separate tiered variants for supported storage containers and logistic containers, including PyIndustry storage families. It also generates tiered inserters, wagons and AAI loaders; those handling/transport variants are outside the stationary-storage conversion unless separately approved.
-
-The migration plan is to:
-
-- Create one canonical cold-chain prototype per existing storage role, keeping its entity type and normal storage/logistic behaviour.
-- Use JSON entity and item migrations to map old MK1/MK2/MK3/freezing variant names to the canonical same-type prototype.
-- Preserve placed entity identity, inventory, quality and logistic configuration through prototype renames rather than destroying and recreating buildings.
-- Reuse current thermal technology identifiers where practical so existing researched progression is retained. Explicitly carry forward research from older legacy refrigerator/warehouse technologies.
-- Reconcile old tier-upgrade recipes, cooling-unit items, user-configured preservation-rate settings and both warehouse power-proxy types.
-- Verify the migration using generated saves containing representative storage variants, contents, qualities, logistic requests, technology states and powered warehouse energy.
-
-Factorio's [migration system](https://lua-api.factorio.com/latest/auxiliary/migrations.html) applies JSON prototype migrations before Lua migrations. Renaming an entity without changing its type preserves its **unit_number** and references stored by mods; changing its type does not. Same-type canonical targets are therefore a design requirement, not merely a convenience. Ghosts and less common entity states still require generated-save verification.
+The special Transport Drones (Continuous) integration remains transitional and is retired only after the portable replacement and its existing-save policy are proven.
 
 ## Current implementation and staged work
 
@@ -146,18 +141,13 @@ Integrate the same-item lifecycle with the existing scheduler/executor. Keep the
 
 **Current status:** PR #131 is open and must be revised. Its current Core Regression failure is the blocked-output unpacking assertion. Do not merge until the assertion passes and the implementation uses the same-item lifecycle.
 
-### P3 — Research, quality and stationary storage progression
+### P3 — Unified equipment research and quality progression
 
-- Replace static storage MK variants with canonical cold-chain facility prototypes.
-- Make the preservation level a force-level research capability, cached and updated on research/force events. Do not perform technology lookups for every inventory slot or every tick.
-- Record research-derived pod parameters at dispatch so a research change does not retroactively change an in-flight pod's operating interval.
-- Apply native quality-based inventory capacity to pods and scale the enforced payload-mass limit by the same ratio.
-- Preserve the distinction between local refrigeration and specialised deep freezing.
-- Reconcile legacy refrigerators, logistic refrigerators, preservation warehouses and Space Age platform bays with the shared progression.
+Convert all generated tiered equipment families (storage, inserters, cargo wagons and AAI loaders) to one canonical variant per supported role/type. Consolidate duplicate legacy preservation inserters and wagons. Apply force-level research to every equipment visitor in the existing executor, including storage, held inserter stacks, loader lanes, wagon inventories and platform bonus slots. Keep pod energy and cryogenic capability as specialised branches.
 
-### P4 — Existing storage migration
+### P4 — Existing-equipment migration
 
-Create explicit prototype migrations for old storage variants, carry forward research and settings, preserve warehouse proxy energy, and test representative generated save upgrades. No pod migration is needed before pods are released.
+Create same-type JSON migrations for all retired entity/item variants, carry forward research, recipes and settings, preserve proxy energy and test representative generated historical saves. No pod migration is needed before release.
 
 ### P5 — Integrated correctness, save and performance verification
 
@@ -169,20 +159,21 @@ Use generated test worlds, never the maintainer's personal save. Keep verificati
 - quality-scaled slots and payload mass;
 - a representative eligible spoil transformation and the existing Py exclusions;
 - blocked output, partial unpacking, pod removal and invalid-reference cleanup;
-- a generated stationary-storage save migration with contents, quality, logistic settings, research and powered warehouse energy.
+- representative research changes affecting storage, inserter, loader, wagon and platform preservation;
+- generated save migration for the old equipment families, research, settings and powered warehouse energy.
 
-Run the existing required CI suite on the exact implementation commit. Use representative Base, Full Py/PyHardMode and Space Age profiles. Do not create a tier × quality × transport × mod-pack Cartesian matrix. Check deterministic work counts and the existing scheduler budget. Run manual performance comparisons only when warranted.
+Run the existing required CI suite on the exact implementation commit. Use representative Base, Full Py/PyHardMode, AAI and Space Age profiles. Do not create a tier × quality × transport × mod-pack Cartesian matrix. Check deterministic work counts and the existing scheduler budget. Run manual performance comparisons only when warranted.
 
 ### P6 — Retire Transport Drones integration
 
-Only after the portable system and stationary-storage migration have passed P5:
+Only after the portable system and existing-equipment migration have passed P5:
 
 1. Inventory the released Transport Drones prototypes, depot variants, recipes, startup settings, transit wrappers, saved runtime state, CI profiles and documentation.
 2. Use generated saves to determine whether existing refrigerated depots can be safely converted to ordinary upstream depots while preserving cargo, quality, requests, force, position and other player state.
 3. If conversion is not reliably safe, choose an explicit legacy-retention/deprecation policy rather than deleting persisted identifiers or silently losing depots.
 4. Remove refrigerated depot progression and special transit behaviour according to that policy.
 5. Remove compatibility modules, obsolete startup settings, pinned drone CI inputs and tests only when no longer needed for migration or legacy saves.
-6. Update README, mod portal description, TODO and compatibility documentation together. Do not claim that Transport Drones can carry loaded pods unless its virtual cargo path is independently shown to preserve nested item data.
+6. Update README, Mod Portal description, TODO and compatibility documentation together. Do not claim that Transport Drones can carry loaded pods unless its virtual cargo path is independently shown to preserve nested item data.
 
 ## Test and change-size policy
 
@@ -199,5 +190,6 @@ Only after the portable system and stationary-storage migration have passed P5:
 - The outer pod's native item weight is fixed and does not include nested cargo weight. The runtime payload-mass limit and conservative outer weight must be validated together in Space Age.
 - The pod's charge is mod state keyed by item number, not a visible physical battery item. A charge display is a later presentation decision, not required for the first working system.
 - A pod is a mod-defined item with internal data. Disabling/removing the mod while pods contain cargo may destroy access to their contents; release documentation and a safe emptying/decommission path are required.
-- Stationary storage already exists in saves. Do not remove or rename its prototypes without explicit same-type migrations and generated-save tests.
+- Existing cold-chain storage and handling equipment already exist in saves. Do not remove or rename persisted prototypes without explicit same-type migrations and generated-save tests.
+- Inserter preservation is observation-based; short transfers may receive little or no benefit. Any scheduler-frequency change requires evidence of sufficient benefit to justify its ongoing cost.
 - Transport Drones (Continuous) virtual cargo tracks scalar item metadata rather than an opaque **LuaItem** reference. Do not assume it can preserve loaded pods. Its special integration is scheduled for retirement.

@@ -1,34 +1,29 @@
 # Cold-chain design direction
 
-**Status:** Approved product direction for unified research progression and reusable portable pods; balance and implementation details remain in the technical plans  
+**Status:** Approved product direction for unified cold-chain equipment progression and reusable portable pods  
 **Last updated:** 18 December 2026
 
 ## Purpose
 
-pyColdChainLogistics should be a coherent refrigeration and cold-chain system for Pyanodons, with capabilities that become more sophisticated as the player progresses. It should give players useful choices about preserving, handling, storing and moving perishable products, rather than presenting a collection of unrelated machines with larger numbers.
+pyColdChainLogistics should be a coherent refrigeration and cold-chain system for Pyanodons, with capabilities that become more sophisticated as the player progresses. It should provide useful choices about preserving, handling, storing and moving perishable products, rather than a collection of unrelated machines with larger numbers.
 
-This document records the product direction. The [portable cold-chain container plan](portable-cold-chain-containers.md) records the portable item lifecycle. [Unified cold-chain progression](cold-chain-progression.md) records the research model and stationary-storage migration.
+The design applies to the complete cold-chain equipment family: storage, inserters, wagons, AAI loaders, platform bays and portable pods. The [unified equipment progression and migration plan](cold-chain-progression.md) records the implementation audit and save-conversion requirements.
 
 ## Core design distinction
 
-The central distinction is between **preserving goods at a factory** and **preparing goods for logistics**.
+The central distinction is between **preserving goods within a factory** and **preparing goods for logistics**.
 
-- **Refrigeration is primarily local infrastructure.** Stationary cold-chain facilities preserve products while they are stored or handled within a factory or production site.
+- **Refrigeration is primarily local infrastructure.** Stationary cold-chain facilities preserve products while stored or handled within a factory or production site.
 - **Deep freezing is a logistics capability.** Portable pods prepare eligible products for movement through the wider logistics network without requiring every transport method to have its own refrigeration integration.
-- **Powered freezer-class stationary storage** remains useful for large-scale local preservation and demanding production buffers.
-
-In short:
-
-> Refrigeration keeps products usable within the factory. Portable deep freezing prepares products to travel through the logistics network.
+- **Powered freezer-class stationary storage and platform bays** remain useful for large-scale local preservation and demanding logistics buffers.
+- **Cold-chain inserters, cargo wagons and AAI loaders** extend preservation through handling and transport interfaces. They share thermal research progression, but retain their own mechanical roles.
 
 The distinction is about purpose, not merely temperature or a larger preservation multiplier. Stationary refrigeration and transport-oriented freezing should complement one another.
 
 ## Approved portable logistics loop
 
-The agreed player experience is:
-
 1. Produce eligible spoilable goods.
-2. Feed the goods and an empty, reusable pod into a powered packing building.
+2. Feed the goods and an empty reusable pod into a powered packing building.
 3. The building loads the goods into that pod's internal inventory and charges its internal reserve.
 4. Move that same pod through ordinary Factorio logistics.
 5. Feed it into an unpacking building at the destination.
@@ -37,96 +32,119 @@ The agreed player experience is:
 
 Packing and unpacking must be automated with inserters and ordinary factory infrastructure. Players should not need to open the pod or manually manage its cargo. The pod remains unstackable even when empty; there is no separate shell item.
 
-## Unified progression
+## Unified equipment progression
 
-Research improves the cold-chain capabilities available to a force. It does not require players to replace every building or manufacture a succession of MK storage variants.
+Research improves the cold-chain capabilities available to a force. It does not require players to replace every cold-chain building or machine with a succession of MK variants.
 
-The progression has three capability areas:
+The shared thermal research progression covers:
 
-1. **Thermal engineering:** improves preservation efficiency across stationary cold-chain facilities and portable pods.
+- vanilla steel and logistic cold-chain storage;
+- PyIndustry sheds, storehouses, warehouses and deposits, including supported logistic roles;
+- preservation inserters for supported fast, long-handed, bulk and stack inserter classes;
+- refrigerated cargo wagons;
+- AAI loader variants;
+- legacy refrigerators and logistic refrigerators;
+- preservation warehouses and designated powered freezer facilities;
+- Space Age preservation cargo bays and unloading bays;
+- portable pods while they actively preserve cargo.
+
+Each supported mechanical type or storage role has one canonical cold-chain prototype. Research improves its preservation capability for the owning force. It does not replace the entity or require the player to craft a higher MK version.
+
+### Capability areas
+
+1. **Thermal engineering:** improves preservation efficiency across the cold-chain fleet.
 2. **Energy storage:** increases the portable pod's internal energy reserve and/or charging capability.
-3. **Cryogenic engineering:** unlocks complete spoilage preservation for portable pods and designated powered freezer-class stationary facilities.
+3. **Cryogenic engineering:** unlocks complete spoilage preservation for portable pods and designated powered freezer-class stationary/platform facilities.
 
-Existing stationary cold-chain facilities improve automatically when their force researches the relevant technology. Their entity identity, inventory and location remain unchanged. Ordinary non-refrigerated base storage remains ordinary storage; dedicated cold-chain variants retain their identity.
+The exact research names, prerequisites, science costs, rates, charging values and Full Py/PyHardMode placement are implementation work, not yet final balance decisions.
 
-The final cryogenic capability remains specialised. It should not turn every small logistic chest into a powered deep freezer by default. The existing large freezer-class storage and portable pods are the natural places for this capability.
+Ordinary non-refrigerated storage and equipment remain unchanged. The final cryogenic capability remains specialised; it should not turn every small logistic chest, inserter, wagon or loader into a powered freezer.
 
-The exact research names, prerequisites, science costs, rates, charging values and Full Py/PyHardMode placement are documented as implementation work in [unified cold-chain progression](cold-chain-progression.md).
-
-## Individual equipment quality
+## Individual pod quality
 
 Research and quality serve different purposes:
 
 - Research improves the technology available to the whole force.
 - The quality of an individual portable pod improves that unit's cargo capacity.
 
-The pod uses Factorio's native quality-scaled item-with-inventory capacity. Its enforced maximum payload mass increases in the same proportion as its actual quality-adjusted slot capacity. The packer must enforce both limits.
+The pod uses Factorio's native quality-scaled item-with-inventory capacity. Its enforced maximum payload mass increases in the same proportion as its actual quality-adjusted slot capacity. The packer enforces both limits.
 
-Factorio does not add nested cargo weight to the outer pod's native weight, and item quality does not provide a matching native item-weight multiplier. The outer pod therefore uses a conservative fixed weight representing the maximum permitted payload. This is a deliberate Space Age rocket-balance constraint.
+Factorio does not add nested cargo weight to the outer pod's native item weight, and item quality does not provide a matching native item-weight multiplier. The outer pod therefore uses a conservative fixed weight representing the maximum permitted payload. This is a deliberate Space Age rocket-balance constraint.
+
+## Inserter design constraint
+
+Cold-chain inserters remain a supported equipment family, with one canonical variant per supported base inserter class. The generated refrigerated MK variants and the older preservation inserter family must be consolidated rather than retained as parallel products.
+
+Existing measurements show that fast, bulk and stack inserter transfers often complete before the scheduler observes the same held stack twice. Blocked inserters are more likely to receive preservation. The new research progression does not, by itself, remove this observation limitation. Any change to the polling interval or inserter mechanic must be justified by a measured gameplay benefit and scheduler cost. See [inserter preservation measurements](inserter-preservation.md).
 
 ## Technical architecture
 
-The portable pod is one **item-with-inventory** item throughout its lifecycle:
-
-- Empty and loaded are states of the same item, distinguished by whether its nested inventory contains cargo.
-- The item is unstackable in both states.
-- Packing fills its nested inventory; unpacking empties it. Neither operation creates a replacement shell or pod.
+- The portable pod is one **item-with-inventory** item throughout its lifecycle. Empty and loaded are states of the same unstackable item.
 - Its unique **item_number** and stable **LuaItem** reference identify it while it moves between inventories.
-- Its internal rechargeable reserve is stored in persistent mod state keyed by item number. It is not an equipment grid, item tag or separate disposable battery.
-- Remaining charge is retained while empty. Charge is consumed only while eligible cargo is being preserved.
-- The existing preservation scheduler and executor perform bounded nested-inventory work. No second scheduler, per-pod tick handler or per-tick world scan is introduced.
+- Its rechargeable reserve is stored in persistent mod state keyed by item number.
+- Remaining charge is retained while empty; charge is consumed only while eligible cargo is being preserved.
+- Research-derived operating parameters are captured at dispatch for pods.
+- Force-level thermal research is cached and applied to all cold-chain equipment through the existing preservation scheduler/executor.
+- The runtime records per-force rate history so research changes do not grant preservation retroactively.
+- The existing bounded scheduler and equipment-specific visitors remain the single processing system. No second scheduler, per-tick world scan or per-pod tick handler is introduced.
 
-The equipment-grid approach is rejected because Factorio's inventory-bearing and entity-data-bearing item prototype types are distinct.
+## Existing equipment and save migration
 
-## Existing stationary storage and migration
+Cold-chain storage, inserters, wagons, loaders and platform bays already exist in saves. They require an explicit migration from the old tiered/parallel product families.
 
-The current MK1/MK2/MK3/freezing storage variants should become one canonical cold-chain prototype per supported storage role. Research progression determines preservation performance for the owning force; researching a new capability does not replace the entity.
+The migration must:
 
-Existing saves require an explicit migration:
+- map old MK1/MK2/MK3/freezer variants to one canonical cold-chain prototype per mechanical role;
+- consolidate generated refrigerated inserters with legacy preservation inserters;
+- consolidate generated refrigerated cargo wagons with the legacy preservation wagon;
+- preserve AAI loader companion pipe/tank prototypes;
+- preserve entity type, unit identity, inventory/cargo, quality, logistic settings, train state and platform bonus capacity;
+- carry forward research from old thermal and legacy technologies;
+- reconcile old tier-upgrade recipes, cooling-unit inventory, runtime rate settings and warehouse proxy energy;
+- verify the result using generated historical saves.
 
-- Map old tiered entity and item names to canonical same-type prototypes.
-- Preserve placed buildings, inventories, quality, logistic configuration and unit identity.
-- Carry forward existing research and custom preservation settings.
-- Preserve stored warehouse power-proxy energy.
-- Reconcile old tier-upgrade recipes and cooling-unit items.
-- Verify the migration using generated saves.
+Prefer established persisted identifiers where they fit the new design. Keep legacy identifiers such as `refrigerater` intact. Do not destroy and recreate placed equipment as the default migration strategy.
 
-Portable pods have not been released, so there is no existing portable-pod save data to migrate. The stationary storage migration is still required because those facilities are already used in saves.
+Portable pods have not been released, so no pod save migration is required. The Transport Drones (Continuous) special integration is scheduled for retirement only after the portable replacement and existing-save policy are proven.
 
-Do not remove persisted prototype identifiers or rely on a runtime destroy-and-recreate pass where Factorio's same-type JSON prototype migration can preserve the existing entity. See the [migration design](cold-chain-progression.md).
+## Universal snowflake placeholder
 
-## Relationship to other equipment and integrations
+The temporary visual standard is deliberately simple: use the **same plain snowflake marker on every player-facing cold-chain item/menu icon and placed entity**.
 
-- Dedicated stationary cold-chain storage and portable pods use the unified research progression.
-- Existing tiered inserters, cargo wagons and AAI loaders are handling/transport equipment, not stationary storage. Their progression is not silently changed as part of the storage conversion; revisit them separately if a unified equipment progression is wanted.
-- Powered freezer-class warehouses and Space Age platform storage remain part of stationary infrastructure, with their power and inventory behaviour explicitly preserved.
-- The special Transport Drones (Continuous) integration is transitional and is planned for retirement after portable containers replace it and existing-save handling is verified.
-- Do not claim that Transport Drones' virtual cargo can carry nested-inventory pods intact. No special support is planned.
+- No MK1/MK2/MK3 badges.
+- No separate freezer badge.
+- No unique artwork per equipment family.
+- Use the same snowflake on storage, refrigerators, warehouses, inserters, wagons, AAI loaders, Space Age bays, portable pods and packer/unpacker buildings.
+- Keep original equipment sprites, animations, directions, shadows, lights and mechanical visuals. Add the snowflake as a small overlay with only the placement/scale needed to fit the source.
+- Hidden helpers and power proxies do not need player-facing marks.
+- Detailed artwork is deferred until the functional system is built and the maintainer has inspected it in-game.
 
 ## Player experience goals
 
 The system should:
 
-- Create worthwhile factory-layout and logistics decisions.
-- Let players automate the entire packing, transport, unpacking and recharging loop.
-- Make transport-oriented preservation valuable when distance, travel time or spoilage pressure creates a real logistics problem.
-- Avoid turning every perishable item movement into a compulsory sequence of extra machines and handling steps.
-- Feel like a natural extension of Pyanodons rather than a separate logistics network.
-- Avoid routine temperature micromanagement.
-- Make higher-quality portable equipment meaningfully better without creating unlimited payload or rocket-cargo exploits.
+- create worthwhile factory-layout and logistics decisions;
+- let players automate the complete pod packing, transport, unpacking and recharging loop;
+- make transport-oriented preservation valuable when distance, travel time or spoilage pressure creates a real problem;
+- avoid making every perishable item movement a compulsory chain of extra machines;
+- make existing cold-chain equipment improve through research rather than requiring repeated replacement;
+- preserve useful distinctions between stationary refrigeration, handling equipment and transport-oriented freezing;
+- avoid routine temperature micromanagement;
+- avoid unlimited payload and Space Age rocket-cargo exploits.
 
 ## Design guardrails
 
 - Do not make freezing mandatory for every transported perishable item by default.
-- Keep stationary refrigeration useful; transport-oriented freezing should not make it obsolete.
-- Preserve existing equipment, saves and integrations until a deliberate replacement and migration are verified.
+- Keep stationary refrigeration useful; transport-oriented freezing should complement it.
+- Apply the shared research progression to all cold-chain equipment, including inserters, wagons and AAI loaders.
+- Consolidate duplicate equipment families rather than carrying both old and new variants forward.
+- Preserve existing equipment, saves, research, settings and integrations until deliberate migration is verified.
 - Preserve actual item stacks and their metadata; do not recreate cargo from item names and counts.
 - Account for quality, spoilage progress, spoil results and natural transformations.
 - Reuse the existing preservation scheduler and keep work bounded.
-- Enforce both slot capacity and payload mass; quality improves both in proportion.
+- Enforce both pod slot capacity and payload mass; quality improves both in proportion.
 - Keep the outer pod's native weight conservative because nested cargo is not included automatically.
-- Prevent recursive/nested portable pods unless a measured and balanced use case justifies them.
-- Keep implementation and testing proportionate to the value and risk of the feature.
+- Keep the placeholder snowflake consistent and defer polished art.
 
 ## Decision record
 
@@ -141,3 +159,7 @@ The maintainer approved a fully automated packing/transport/unpacking loop. Powe
 **18 December 2026 — Unified progression and same-item lifecycle**
 
 The maintainer approved research-based progression and native item quality as complementary systems, and approved keeping the same unstackable item-with-inventory pod through empty, loaded and unloaded states. Quality must increase both cargo slots and the permitted payload mass. No separate shell or disposable battery is used. Existing stationary storage is to move from separate MK1/MK2/MK3/freezing building variants to research progression, with an explicit save migration.
+
+**18 December 2026 — Complete equipment scope**
+
+The maintainer extended the shared research progression to cold-chain inserters and the rest of the cold-chain equipment family. Generated MK tiers and overlapping legacy families are to be consolidated, including preservation inserters and cargo wagons. The temporary visual standard is one universal snowflake marker; detailed artwork is deferred until the functional system is complete.
