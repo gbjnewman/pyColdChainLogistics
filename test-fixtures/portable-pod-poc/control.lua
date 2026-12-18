@@ -135,8 +135,13 @@ local function create_rocket_feasibility_test(surface)
     storage.rocket_test = {
         stage = "waiting-for-rocket",
         started_tick = game.tick,
+        silo = silo,
+        source = source,
         silo_unit_number = silo.unit_number,
         source_unit_number = source.unit_number,
+        surface_index = surface.index,
+        silo_position = {x = silo.position.x, y = silo.position.y},
+        source_position = {x = source.position.x, y = source.position.y},
         platform_index = platform.index,
         hub_unit_number = hub.unit_number,
         pod_items = pod_items,
@@ -153,8 +158,20 @@ local function run_rocket_feasibility_test(event)
     if not test or test.stage == "complete" then return end
 
     if test.stage == "waiting-for-rocket" then
-        local silo = game.get_entity_by_unit_number(test.silo_unit_number)
-        check(silo and silo.valid, "Test rocket silo disappeared")
+        local silo = test.silo
+        if not (silo and silo.valid) and test.silo_unit_number then
+            silo = game.get_entity_by_unit_number(test.silo_unit_number)
+        end
+        if not (silo and silo.valid) then
+            local surface = game.surfaces[test.surface_index]
+            local found = surface and surface.find_entities_filtered {
+                name = "pccl-poc-rocket-silo",
+                position = test.silo_position,
+                radius = 1,
+            }
+            silo = found and found[1]
+        end
+        check(silo and silo.valid, "Test rocket silo could not be recovered after save/load")
         if silo.rocket_silo_status ~= defines.rocket_silo_status.rocket_ready then
             if event.tick - test.started_tick > 1800 then
                 error("PORTABLE-POD ROCKET POC FAIL: rocket silo did not become ready; status="
@@ -163,8 +180,20 @@ local function run_rocket_feasibility_test(event)
             return
         end
 
-        local source = game.get_entity_by_unit_number(test.source_unit_number)
-        check(source and source.valid, "Rocket payload source disappeared")
+        local source = test.source
+        if not (source and source.valid) and test.source_unit_number then
+            source = game.get_entity_by_unit_number(test.source_unit_number)
+        end
+        if not (source and source.valid) then
+            local surface = game.surfaces[test.surface_index]
+            local found = surface and surface.find_entities_filtered {
+                name = "steel-chest",
+                position = test.source_position,
+                radius = 1,
+            }
+            source = found and found[1]
+        end
+        check(source and source.valid, "Rocket payload source could not be recovered after save/load")
         local source_inventory = source.get_inventory(defines.inventory.chest)
         local rocket_inventory = silo.get_inventory(defines.inventory.rocket_silo_rocket)
         check(source_inventory and rocket_inventory and rocket_inventory.valid,
