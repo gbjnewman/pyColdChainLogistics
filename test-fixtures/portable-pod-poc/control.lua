@@ -82,8 +82,8 @@ script.on_init(function()
     check(not perishable.valid_for_read, "The source spoilable stack was not consumed by transfer")
 
     local quality_stack = cargo_inventory[2]
-    check(quality_stack.set_stack {name = "yumako", count = 2, quality = "rare"},
-        "Could not create the rare yumako stack")
+    check(quality_stack.set_stack {name = SPOILABLE, count = 2, quality = "rare"},
+        "Could not create the rare-quality spoilable stack")
     quality_stack.spoil_tick = game.tick + 3600
     local quality_spoil_tick = quality_stack.spoil_tick
     local quality_spoil_percent = quality_stack.spoil_percent
@@ -93,7 +93,7 @@ script.on_init(function()
     check(pod_inventory[1].name == SPOILABLE
         and pod_inventory[1].spoil_tick == original_spoil_tick,
         "Spoilable stack metadata changed during nested-inventory transfer")
-    check(pod_inventory[2].name == "yumako"
+    check(pod_inventory[2].name == SPOILABLE
         and pod_inventory[2].quality.name == "rare"
         and pod_inventory[2].spoil_tick == quality_spoil_tick,
         "Quality or spoil metadata changed during nested-inventory transfer")
@@ -219,8 +219,8 @@ script.on_event(defines.events.on_tick, function(event)
 
     -- Quality and freshness metadata must remain native and continue advancing.
     local rare = pod_inventory[2]
-    check(rare.valid_for_read and rare.name == "yumako" and rare.quality.name == "rare",
-        "Rare yumako or its quality was lost inside the pod")
+    check(rare.valid_for_read and rare.name == SPOILABLE and rare.quality.name == "rare",
+        "Rare-quality spoilable cargo or its quality was lost inside the pod")
     check(rare.spoil_tick == saved.expected_quality_spoil_tick,
         "Rare yumako spoil_tick changed across save/load")
     check(rare.spoil_percent > saved.expected_quality_spoil_percent + 0.01,
@@ -235,7 +235,7 @@ script.on_event(defines.events.on_tick, function(event)
     check(not pod_inventory[1].valid_for_read and not pod_inventory[2].valid_for_read,
         "Unpacking left duplicate cargo in the pod")
     check(output_inventory[1].name == "iron-plate"
-        and output_inventory[2].name == "yumako"
+        and output_inventory[2].name == SPOILABLE
         and output_inventory[2].quality.name == "rare"
         and output_inventory[2].spoil_tick == saved.expected_quality_spoil_tick,
         "Unpacking did not preserve the original cargo metadata")
