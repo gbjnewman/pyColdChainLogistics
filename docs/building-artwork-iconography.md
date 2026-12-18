@@ -25,11 +25,13 @@ Use the same snowflake asset and visual treatment on:
 - portable pods;
 - portable pod packer and unpacker buildings;
 - any other player-facing cold-chain item or placeable prototype found during the final audit;
-- cold-chain research/technology and recipe icons where a cold-chain marker is appropriate.
+- cold-chain research/technology and recipe icons where a cold-chain marker is appropriate;
+- legacy cooling-unit items while they remain player-visible;
+- refrigerated Transport Drones supply/request depots while that transitional integration remains supported.
 
 The snowflake does not encode equipment tier or distinguish refrigeration from freezing. It is simply the family identifier. There are no separate MK badges, freezer badges, tier colours or bespoke artwork per equipment family.
 
-Do not badge unrelated ordinary vanilla equipment. Hidden helpers, internal quality chests, power proxies and other non-player-facing entities do not need independent marks. The Transport Drones depot integration is transitional; retain its current visuals only until the integration is retired safely.
+Do not badge unrelated ordinary vanilla equipment. Hidden helpers, internal quality chests, power proxies and other non-player-facing entities do not need independent marks. Apply the same snowflake to refrigerated Transport Drones depots while the transitional integration remains supported; remove those marks with the integration at P6.
 
 ## Placeholder asset and implementation
 

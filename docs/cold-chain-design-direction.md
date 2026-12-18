@@ -114,7 +114,7 @@ The temporary visual standard is deliberately simple: use the **same plain snowf
 - No MK1/MK2/MK3 badges.
 - No separate freezer badge.
 - No unique artwork per equipment family.
-- Use the same snowflake on storage, refrigerators, warehouses, inserters, wagons, AAI loaders, Space Age bays, portable pods and packer/unpacker buildings.
+- Use the same snowflake on storage, refrigerators, warehouses, inserters, wagons, AAI loaders, Space Age bays, portable pods and packer/unpacker buildings. Keep it on legacy cooling-unit items and refrigerated Transport Drones depots while those remain player-visible.
 - Keep original equipment sprites, animations, directions, shadows, lights and mechanical visuals. Add the snowflake as a small overlay with only the placement/scale needed to fit the source.
 - Hidden helpers and power proxies do not need player-facing marks.
 - Detailed artwork is deferred until the functional system is built and the maintainer has inspected it in-game.
