@@ -48,7 +48,12 @@ script.on_init(function()
             tiles[#tiles + 1] = {name = "landfill", position = {x = x, y = y}}
         end
     end
-    surface.set_tiles(tiles, false, false, false, false)
+    for x = 970, 1032 do
+        for y = 76, 86 do
+            tiles[#tiles + 1] = {name = "landfill", position = {x = x, y = y}}
+        end
+    end
+    surface.set_tiles(tiles, false, true, true, false)
 
     local source = create_chest(surface, {x = 0.5, y = 0.5})
     local transfer = create_chest(surface, {x = 8.5, y = 0.5})
