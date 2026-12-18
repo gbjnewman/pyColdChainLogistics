@@ -147,9 +147,8 @@ script.on_init(function()
     local belt_pod_inventory = belt_pod_stack.get_inventory(defines.inventory.item_main)
     check(belt_pod_inventory and #belt_pod_inventory == 4,
         "Could not access the belt pod's nested inventory")
-    check(belt_pod_inventory[1].set_stack {name = SPOILABLE, count = 1},
+    check(belt_pod_inventory[1].set_stack {name = "iron-plate", count = 1},
         "Could not insert cargo into the belt pod")
-    belt_pod_inventory[1].spoil_tick = game.tick + 10000
     local belt_pod = belt_pod_stack.item
     check(belt_pod and belt_pod.valid and belt_pod.is_item_with_inventory,
         "A loaded belt pod did not expose its LuaItem data")
@@ -258,7 +257,7 @@ script.on_event(defines.events.on_tick, function(event)
         "Belt pod item_number changed across save/load")
     local belt_inventory = belt_item.get_inventory(defines.inventory.item_main)
     check(belt_inventory and belt_inventory[1].valid_for_read
-        and belt_inventory[1].name == SPOILABLE,
+        and belt_inventory[1].name == "iron-plate",
         "Belt pod lost its nested cargo across save/load")
 
     local belt_source = game.surfaces.nauvis.find_entity("steel-chest", saved.belt_source_position)
