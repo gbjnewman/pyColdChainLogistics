@@ -71,6 +71,7 @@ script.on_init(function()
         "The item stack does not report an inventory-bearing item")
     local pod_inventory = pod_stack.get_inventory(defines.inventory.item_main)
     check(pod_inventory and #pod_inventory == 4, "Could not access the pod's four-slot inner inventory")
+    local outer_weight_before = source_inventory.weight
 
     -- Move real stacks into the pod, including quality and an exact spoil deadline.
     local perishable = cargo_inventory[1]
@@ -96,6 +97,9 @@ script.on_init(function()
         and pod_inventory[2].quality.name == "rare"
         and pod_inventory[2].spoil_tick == quality_spoil_tick,
         "Quality or spoil metadata changed during nested-inventory transfer")
+
+    local outer_weight_after = source_inventory.weight
+    local nested_cargo_weight = pod_inventory.weight
 
     local pod = pod_stack.item
     check(pod and pod.valid and pod.is_item_with_inventory,
@@ -173,12 +177,19 @@ script.on_init(function()
         wagon_unit_number = wagon.unit_number,
         expected_quality_spoil_tick = quality_spoil_tick,
         expected_quality_spoil_percent = quality_spoil_percent,
+        outer_weight_before = outer_weight_before,
+        outer_weight_after = outer_weight_after,
+        nested_cargo_weight = nested_cargo_weight,
         belt_item = belt_pod,
         belt_item_number = belt_pod_number,
         belt_source_position = {x = belt_source.position.x, y = belt_source.position.y},
         belt_positions = belt_positions,
     }
 
+    log("PORTABLE-POD POC WEIGHT: outer-before=" .. tostring(outer_weight_before)
+        .. " outer-after=" .. tostring(outer_weight_after)
+        .. " nested-cargo=" .. tostring(nested_cargo_weight)
+        .. " prototype=" .. tostring(prototypes.item[POD].weight))
     log("PORTABLE-POD POC INIT PASS: nested inventory, stack metadata transfer, chest movement, cargo wagon, loaded belt transfer")
 end)
 
