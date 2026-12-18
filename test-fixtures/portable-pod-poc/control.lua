@@ -1,6 +1,7 @@
 local POD = "pccl-poc-loaded-pod"
 local SPOILABLE = "pccl-poc-spoilable"
 local ROCKET_SPOILABLE = "pccl-poc-rocket-spoilable"
+local ROCKET_SLOT = "pccl-poc-rocket-slot"
 local PACK_IDLE_TICKS = 120
 
 local loaded_from_save = false
@@ -35,17 +36,6 @@ local function find_item_stack_by_number(inventory, name, item_number)
         if stack.valid_for_read and stack.name == name
             and stack.item and stack.item.valid
             and stack.item.item_number == item_number then
-            return stack
-        end
-    end
-end
-
-local function find_untracked_pod_stack(inventory, known_numbers)
-    for index = 1, #inventory do
-        local stack = inventory[index]
-        if stack.valid_for_read and stack.name == POD
-            and stack.item and stack.item.valid
-            and not known_numbers[stack.item.item_number] then
             return stack
         end
     end
@@ -210,20 +200,16 @@ local function run_rocket_feasibility_test(event)
         check(source_inventory and rocket_inventory and rocket_inventory.valid,
             "Could not access the source or rocket payload inventory")
 
-        local known_numbers = {}
-        for _, item_number in ipairs(test.pod_numbers) do
-            known_numbers[item_number] = true
-        end
-
         for index = 1, 3 do
             local source_stack = find_item_stack_by_number(
                 source_inventory, POD, test.pod_numbers[index])
             check(source_stack, "Source chest lost preloaded pod " .. index)
 
-            -- Rocket payload inventories are dynamically sized. Insert a same-quality
-            -- placeholder to allocate the slot, then swap in the already-packed pod.
+            -- The rocket payload inventory is dynamically sized. A zero-weight
+            -- fixture item allocates the slot without consuming the pod's weight
+            -- allowance; swap then places the original preloaded item in that slot.
             local inserted = rocket_inventory.insert {
-                name = POD, count = 1, quality = "rare",
+                name = ROCKET_SLOT, count = 1, quality = "rare",
             }
             check(inserted == 1,
                 "Could not allocate rocket payload slot " .. index
@@ -231,17 +217,18 @@ local function run_rocket_feasibility_test(event)
                     .. " weight=" .. rocket_inventory.weight
                     .. " max_weight=" .. tostring(rocket_inventory.max_weight))
 
-            local target_stack = find_untracked_pod_stack(rocket_inventory, known_numbers)
+            local target_stack = rocket_inventory.find_item_stack(ROCKET_SLOT)
             check(target_stack, "Could not find newly allocated rocket payload slot " .. index)
             check(target_stack.swap_stack(source_stack),
                 "Rocket payload rejected preloaded item-with-inventory pod " .. index
                     .. "; weight=" .. rocket_inventory.weight
                     .. " max_weight=" .. tostring(rocket_inventory.max_weight))
 
-            -- The placeholder was swapped back into the source chest.
+            -- The zero-weight slot item was swapped back into the source chest.
             source_stack.clear()
             verify_rocket_pod(test, index, test.pod_items[index], "rocket payload")
-            check(target_stack.item.item_number == test.pod_numbers[index],
+            check(target_stack.name == POD
+                and target_stack.item.item_number == test.pod_numbers[index],
                 "Rocket payload slot does not contain the original pod item " .. index)
         end
 

@@ -25,6 +25,15 @@ rocket_spoilable.order = "z[pccl]-portable-pod-rocket-poc"
 rocket_spoilable.spoil_ticks = 200000
 rocket_spoilable.weight = 1000
 
+-- A zero-weight, test-only item used to allocate dynamic rocket payload slots.
+-- It is swapped out for the real loaded pod before launch.
+local rocket_slot = table.deepcopy(data.raw.item["iron-plate"])
+rocket_slot.name = "pccl-poc-rocket-slot"
+rocket_slot.order = "z[pccl]-rocket-slot"
+rocket_slot.stack_size = 1
+rocket_slot.weight = 0
+rocket_slot.hidden = true
+
 local single_slot_source = table.deepcopy(data.raw.container["steel-chest"])
 single_slot_source.name = "pccl-poc-single-slot-chest"
 single_slot_source.icon = "__base__/graphics/icons/steel-chest.png"
@@ -51,4 +60,4 @@ rocket_silo.active_energy_usage = "1W"
 rocket_silo.minable = nil
 rocket_silo.fast_replaceable_group = nil
 
-data:extend({pod, spoilable, rocket_spoilable, single_slot_source, rocket_silo})
+data:extend({pod, spoilable, rocket_spoilable, rocket_slot, single_slot_source, rocket_silo})
