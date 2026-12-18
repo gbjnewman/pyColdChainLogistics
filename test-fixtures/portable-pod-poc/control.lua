@@ -147,6 +147,10 @@ local function create_portable_loop_test(surface)
     script.raise_script_built {entity = unpacker}
     local transfer_fuel = transfer_inserter.get_fuel_inventory()
     check(transfer_fuel, "Could not access the pod transfer inserter fuel inventory")
+    -- Keep the transport inserter stationary while the test observes the
+    -- pod's charged interval and depletion. Its burner buffer may allow a
+    -- movement even before the test explicitly inserts fuel.
+    transfer_inserter.active = false
 
     local unpacker_output_position = {x = unpacker.position.x + 1, y = unpacker.position.y}
     local unpacker_output = surface.find_entity("portable-pod-output-port", unpacker_output_position)
@@ -279,8 +283,18 @@ local function run_portable_loop_test(event)
 
     if state.phase == "charging-in-transit" then
         local pod = packer_output_inventory[1]
-        check(pod.valid_for_read and pod.name == "portable-cold-chain-pod",
-            "Loaded pod left the packer before the charge test completed")
+        if not pod.valid_for_read or pod.name ~= "portable-cold-chain-pod" then
+            local held = state.transfer_inserter.held_stack
+            log("PORTABLE-LOOP POC CHARGE DIAG: packer-output="
+                .. tostring(packer_output_inventory.get_item_count("portable-cold-chain-pod"))
+                .. " unpacker-input="
+                .. tostring(unpacker_inventory.get_item_count("portable-cold-chain-pod"))
+                .. " inserter-held="
+                .. tostring(held and held.valid_for_read and held.name or "empty")
+                .. " inserter-active=" .. tostring(state.transfer_inserter.active)
+                .. " inserter-fuel=" .. tostring(state.transfer_fuel.get_item_count()))
+            error("PORTABLE-LOOP POC FAIL: loaded pod left the packer before the charge test completed")
+        end
         check(pod.item and pod.item.item_number == state.pod_item_number,
             "Loaded pod identity changed while waiting in the output chest")
         local nested = pod.get_inventory(defines.inventory.item_main)
@@ -322,6 +336,7 @@ local function run_portable_loop_test(event)
                 "Native spoilage did not resume after charge depletion")
             check(state.transfer_fuel.insert {name = "coal", count = 5} == 5,
                 "Could not fuel the pod transfer inserter after the charge test")
+            state.transfer_inserter.active = true
             state.transfer_started_tick = event.tick
             state.phase = "waiting-for-first-unpack"
             log("PORTABLE-LOOP POC CHARGE PASS: factory-powered charging, charged preservation, depletion and native spoilage")

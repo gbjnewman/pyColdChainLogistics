@@ -139,7 +139,7 @@ The initial engineering baseline is a 36,000-tick (10-minute) reserve, costing 1
 
 The reserve provides a full spoilage pause while charged: this is the logistics/deep-freeze capability, distinct from the reduced spoilage rate used by in-factory refrigeration. P2 represents the battery as an internal finite charge reserve; a separate battery item in the shell recipe is not included yet and remains a P3 design/balance decision.
 
-The packer uses a hidden roboport-derived electric buffer at its own position. Its buffer is debited once per charged pod and refills from the factory network; the loaded pod has no live electrical connection in transit. The charge clock and stable LuaItem reference are stored by item number. Portable pod visits use the existing executor's slot walker and queue; no per-pod on_tick handler, location scan or second scheduler is added.
+The packer uses a hidden roboport-derived electric buffer on an adjacent tile, clear of inserter drop positions. Its buffer is debited once per charged pod and refills from the factory network; the loaded pod has no live electrical connection in transit. The charge clock and stable LuaItem reference are stored by item number. Portable pod visits use the existing executor's slot walker and queue; no per-pod on_tick handler, location scan or second scheduler is added.
 
 **Acceptance:** charged pods preserve their contents during transport; depleted pods stop preserving; no time before a newly observed/replaced stack is credited; existing scheduler bounds still hold; no new per-tick scan or duplicate scheduler is introduced.
 
