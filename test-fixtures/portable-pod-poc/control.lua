@@ -133,24 +133,21 @@ local function create_portable_loop_test(surface)
     local packer_output = surface.find_entity("portable-pod-output-port", packer_output_position)
     check(packer_output and packer_output.valid, "Packer output chest was not created")
 
-    local transfer_inserter = create_entity(surface, "burner-inserter",
+    local transfer_inserter = create_entity(surface, "filter-inserter",
         {x = packer.position.x + 2, y = packer.position.y}, defines.direction.east)
     if not same_position(transfer_inserter.pickup_position, packer_output_position) then
         transfer_inserter.destroy()
-        transfer_inserter = create_entity(surface, "burner-inserter",
+        transfer_inserter = create_entity(surface, "filter-inserter",
             {x = packer.position.x + 2, y = packer.position.y}, defines.direction.west)
     end
     check(same_position(transfer_inserter.pickup_position, packer_output_position),
         "Could not orient the pod transfer inserter to the packer output chest")
+    -- It can move only the selected cargo type. The output chest contains a
+    -- pod, so hold it with a non-matching filter until the charge test ends.
+    transfer_inserter.set_filter(1, "copper-ore")
 
     local unpacker = create_entity(surface, "portable-pod-unpacker", transfer_inserter.drop_position)
     script.raise_script_built {entity = unpacker}
-    local transfer_fuel = transfer_inserter.get_fuel_inventory()
-    check(transfer_fuel, "Could not access the pod transfer inserter fuel inventory")
-    -- Keep the transport inserter stationary while the test observes the
-    -- pod's charged interval and depletion. Its burner buffer may allow a
-    -- movement even before the test explicitly inserts fuel.
-    transfer_inserter.active = false
 
     local unpacker_output_position = {x = unpacker.position.x + 1, y = unpacker.position.y}
     local unpacker_output = surface.find_entity("portable-pod-output-port", unpacker_output_position)
@@ -173,7 +170,7 @@ local function create_portable_loop_test(surface)
         source_b = source_b, feed_inserter_b = feed_inserter_b,
         packer = packer, packer_output = packer_output,
         power_proxy = power_proxy, charger_pole = charger_pole, accumulator = accumulator,
-        transfer_inserter = transfer_inserter, transfer_fuel = transfer_fuel, unpacker = unpacker,
+        transfer_inserter = transfer_inserter, unpacker = unpacker,
         unpacker_output = unpacker_output,
         normal_spoil_tick = normal_spoil_tick, rare_spoil_tick = rare_spoil_tick,
         started_tick = game.tick, phase = "feeding",
@@ -291,8 +288,7 @@ local function run_portable_loop_test(event)
                 .. tostring(unpacker_inventory.get_item_count("portable-cold-chain-pod"))
                 .. " inserter-held="
                 .. tostring(held and held.valid_for_read and held.name or "empty")
-                .. " inserter-active=" .. tostring(state.transfer_inserter.active)
-                .. " inserter-fuel=" .. tostring(state.transfer_fuel.get_item_count()))
+                .. " inserter-filter=" .. tostring(state.transfer_inserter.get_filter(1)))
             error("PORTABLE-LOOP POC FAIL: loaded pod left the packer before the charge test completed")
         end
         check(pod.item and pod.item.item_number == state.pod_item_number,
@@ -334,9 +330,7 @@ local function run_portable_loop_test(event)
             check(normal.spoil_percent > state.depleted_normal_spoil_percent + 0.01
                 and rare.spoil_percent > state.depleted_rare_spoil_percent + 0.01,
                 "Native spoilage did not resume after charge depletion")
-            check(state.transfer_fuel.insert {name = "coal", count = 5} == 5,
-                "Could not fuel the pod transfer inserter after the charge test")
-            state.transfer_inserter.active = true
+            state.transfer_inserter.set_filter(1, "portable-cold-chain-pod")
             state.transfer_started_tick = event.tick
             state.phase = "waiting-for-first-unpack"
             log("PORTABLE-LOOP POC CHARGE PASS: factory-powered charging, charged preservation, depletion and native spoilage")
