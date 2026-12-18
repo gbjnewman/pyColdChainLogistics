@@ -24,6 +24,11 @@ local function valid(entity) return entity and entity.valid end
 local function output_position(entity)
     return {x = entity.position.x + 1, y = entity.position.y}
 end
+local function power_proxy_position(entity)
+    -- The hidden roboport must not occupy the packer's inserter drop tile.
+    -- Keep it adjacent to the machine, within the packer's local power area.
+    return {x = entity.position.x, y = entity.position.y + 1}
+end
 local function set_status(entity, label, diode)
     if not valid(entity) then return end
     if label then
@@ -38,14 +43,15 @@ local function create_or_find(surface, name, position, force)
     return surface.create_entity {name = name, position = position, force = force}
 end
 local function ensure_power_proxy(entity)
-    local proxy = entity.surface.find_entity(POWER_PROXY_NAME, entity.position)
+    local position = power_proxy_position(entity)
+    local proxy = entity.surface.find_entity(POWER_PROXY_NAME, position)
     if valid(proxy) then
         proxy.destructible = false
         return proxy
     end
     proxy = entity.surface.create_entity {
         name = POWER_PROXY_NAME,
-        position = entity.position,
+        position = position,
         force = entity.force,
     }
     if valid(proxy) then
@@ -372,7 +378,7 @@ function M.remove(entity)
     local output = valid(entry and entry.output) and entry.output
         or entity.surface.find_entity(PORT_NAME, output_position(entity))
     local power_proxy = valid(entry and entry.power_proxy) and entry.power_proxy
-        or entity.surface.find_entity(POWER_PROXY_NAME, entity.position)
+        or entity.surface.find_entity(POWER_PROXY_NAME, power_proxy_position(entity))
     executor.probe_remove(key)
     executor.forget(key)
     scheduler.queue_remove(key)

@@ -79,7 +79,9 @@ local function create_portable_loop_test(surface)
     local packer_inventory = packer.get_inventory(defines.inventory.chest)
     check(packer_inventory, "Packer has no input inventory")
 
-    local power_proxy = surface.find_entity("portable-pod-power-proxy", packer.position)
+    local power_proxy = surface.find_entity("portable-pod-power-proxy", {
+        x = packer.position.x, y = packer.position.y + 1,
+    })
     check(power_proxy and power_proxy.valid, "Packer power proxy was not created")
     local charger_pole = create_entity(surface, "medium-electric-pole",
         {x = packer.position.x, y = packer.position.y + 2})
