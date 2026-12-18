@@ -66,10 +66,10 @@ if ! factorio --create "$dir/portable-pod-poc.zip" --map-gen-seed 12345 \
 fi
 grep -Fq "PORTABLE-POD POC INIT PASS:" "$dir/portable-pod-create.log"
 
-if ! factorio --benchmark "$dir/portable-pod-poc.zip" --benchmark-ticks 1200 \
+if ! factorio --benchmark "$dir/portable-pod-poc.zip" --benchmark-ticks 3600 \
     --benchmark-runs 1 --mod-directory "$mods" -c "$dir/config.ini" \
     2>&1 | tee "$dir/portable-pod-reload.log"; then
-    tail -160 "$dir/portable-pod-reload.log"
+    tail -200 "$dir/portable-pod-reload.log"
     exit 1
 fi
 
@@ -77,8 +77,33 @@ for marker in \
     "PORTABLE-POD POC RELOAD PASS:" \
     "PORTABLE-POD POC BELT PASS:" \
     "PORTABLE-POD POC PASS:" \
-    "PORTABLE-LOOP POC PASS:"; do
+    "PORTABLE-LOOP POC PASS:" \
+    "PORTABLE-POD ROCKET CAPACITY PASS:" \
+    "PORTABLE-POD ROCKET TRANSIT SAVE REQUESTED:"; do
     grep -Fq "$marker" "$dir/portable-pod-reload.log"
 done
 
-echo "PORTABLE-POD POC PASS: Factorio 2.1.25 native item-with-inventory probe"
+transit_save="$(find "$dir" -type f -name '*pccl-rocket-transit*.zip' -print -quit)"
+if [[ -z "$transit_save" ]]; then
+    echo "Portable pod rocket POC: transit autosave was not created" >&2
+    find "$dir" -maxdepth 3 -type f -print >&2
+    tail -200 "$dir/portable-pod-reload.log" >&2
+    exit 1
+fi
+
+if ! factorio --benchmark "$transit_save" --benchmark-ticks 2400 \
+    --benchmark-runs 1 --mod-directory "$mods" -c "$dir/config.ini" \
+    2>&1 | tee "$dir/portable-pod-rocket-resume.log"; then
+    tail -200 "$dir/portable-pod-rocket-resume.log"
+    exit 1
+fi
+
+for marker in \
+    "PORTABLE-POD ROCKET RELOAD PASS:" \
+    "PORTABLE-POD ROCKET ARRIVAL PASS:" \
+    "PORTABLE-POD ROCKET PLATFORM UNLOAD PASS:" \
+    "PORTABLE-POD ROCKET POC PASS:"; do
+    grep -Fq "$marker" "$dir/portable-pod-rocket-resume.log"
+done
+
+echo "PORTABLE-POD POC PASS: native item-with-inventory rocket and platform lifecycle probe"

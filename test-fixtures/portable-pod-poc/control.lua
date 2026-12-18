@@ -5,6 +5,7 @@ local PACK_IDLE_TICKS = 120
 local loaded_from_save = false
 local reload_start_tick
 local completed = false
+local loaded_rocket_transit_save = false
 
 local function check(condition, message)
     if not condition then
@@ -25,6 +26,227 @@ end
 
 local function create_chest(surface, position)
     return create_entity(surface, "steel-chest", position)
+end
+
+local function find_item_stack_by_number(inventory, name, item_number)
+    for index = 1, #inventory do
+        local stack = inventory[index]
+        if stack.valid_for_read and stack.name == name
+            and stack.item and stack.item.valid
+            and stack.item.item_number == item_number then
+            return stack
+        end
+    end
+end
+
+local function verify_rocket_pod(test, index, item, location)
+    check(item and item.valid and item.is_item_with_inventory,
+        location .. ": pod LuaItem is missing or invalid")
+    check(item.item_number == test.pod_numbers[index],
+        location .. ": pod item_number changed")
+    local stack = item.item_stack
+    check(stack and stack.valid_for_read and stack.name == POD
+        and stack.quality.name == "rare",
+        location .. ": pod item or its quality changed")
+    local nested = item.get_inventory(defines.inventory.item_main)
+    check(nested and nested[1].valid_for_read,
+        location .. ": pod nested inventory is missing")
+    local cargo = nested[1]
+    check(cargo.name == SPOILABLE and cargo.count == 1
+        and cargo.quality.name == "rare"
+        and cargo.spoil_tick == test.spoil_ticks[index],
+        location .. ": nested cargo, quality or spoil metadata changed")
+    check(storage.poc_pod_charge_by_item_number[item.item_number]
+        == test.charge_values[index],
+        location .. ": item-number-keyed charge state changed")
+end
+
+local function create_rocket_feasibility_test(surface)
+    surface.request_to_generate_chunks({1100, 100}, 2)
+    surface.force_generate_chunk_requests()
+    local tiles = {}
+    for x = 1078, 1122 do
+        for y = 78, 122 do
+            tiles[#tiles + 1] = {name = "landfill", position = {x = x, y = y}}
+        end
+    end
+    surface.set_tiles(tiles, false, true, true, false)
+
+    local force = game.forces.player
+    force.unlock_space_platforms()
+    local platform = force.create_space_platform {
+        name = "PCCl rocket feasibility",
+        planet = "nauvis",
+        starter_pack = "space-platform-starter-pack",
+    }
+    check(platform and platform.valid, "Could not create the Space Age test platform")
+    local hub = platform.apply_starter_pack(true)
+    check(hub and hub.valid, "Could not apply the platform starter pack")
+    local input_hatch
+    for _, hatch in ipairs(hub.cargo_hatches) do
+        if hatch.valid and hatch.is_input_compatible and not hatch.busy and not hatch.reserved then
+            input_hatch = hatch
+            break
+        end
+    end
+    check(input_hatch, "The test platform has no available incoming cargo hatch")
+
+    local silo = create_entity(surface, "pccl-poc-rocket-silo", {x = 1100.5, y = 100.5})
+    silo.send_to_orbit_automatically = false
+    silo.rocket_parts = 100
+
+    local source = create_chest(surface, {x = 1080.5, y = 100.5})
+    local source_inventory = source.get_inventory(defines.inventory.chest)
+    check(source_inventory, "Rocket payload source has no inventory")
+
+    local pod_items, pod_numbers, spoil_ticks, charge_values = {}, {}, {}, {}
+    storage.poc_pod_charge_by_item_number = {}
+    for index = 1, 4 do
+        local stack = source_inventory[index]
+        check(stack.set_stack {name = POD, count = 1, quality = "rare"},
+            "Could not create rocket test pod " .. index)
+        local nested = stack.get_inventory(defines.inventory.item_main)
+        check(nested and #nested >= 1, "Rocket test pod has no nested inventory")
+        check(nested[1].set_stack {
+            name = SPOILABLE, count = 1, quality = "rare",
+        }, "Could not create heavy nested cargo for pod " .. index)
+        local spoil_tick = game.tick + 100000 + index
+        nested[1].spoil_tick = spoil_tick
+
+        local item = stack.item
+        check(item and item.valid and item.item_number,
+            "Rocket test pod has no stable LuaItem identity")
+        pod_items[index] = item
+        pod_numbers[index] = item.item_number
+        spoil_ticks[index] = spoil_tick
+        charge_values[index] = 987650 + index
+        storage.poc_pod_charge_by_item_number[item.item_number] = charge_values[index]
+        check(nested.weight > 300,
+            "Nested test cargo must weigh more than the test rocket's total lift limit")
+    end
+
+    check(prototypes.item[POD].weight == prototypes.item["portable-cold-chain-pod"].weight,
+        "Rocket POC pod weight differs from the production pod prototype")
+    check(prototypes.item[POD].weight == 100,
+        "Production portable pod's conservative outer weight changed; review the test lift limit")
+
+    storage.rocket_test = {
+        stage = "waiting-for-rocket",
+        started_tick = game.tick,
+        silo_unit_number = silo.unit_number,
+        source_unit_number = source.unit_number,
+        platform = platform,
+        hub = hub,
+        input_hatch = input_hatch,
+        pod_items = pod_items,
+        pod_numbers = pod_numbers,
+        spoil_ticks = spoil_ticks,
+        charge_values = charge_values,
+        lift_weight = 300,
+    }
+    log("PORTABLE-POD ROCKET POC INIT PASS: Space Age platform, weight-limited rocket silo and four loaded pods created")
+end
+
+local function run_rocket_feasibility_test(event)
+    local test = storage.rocket_test
+    if not test or test.stage == "complete" then return end
+
+    if test.stage == "waiting-for-rocket" then
+        local silo = game.get_entity_by_unit_number(test.silo_unit_number)
+        check(silo and silo.valid, "Test rocket silo disappeared")
+        if silo.rocket_silo_status ~= defines.rocket_silo_status.rocket_ready then
+            if event.tick - test.started_tick > 1800 then
+                error("PORTABLE-POD ROCKET POC FAIL: rocket silo did not become ready; status="
+                    .. tostring(silo.rocket_silo_status) .. " parts=" .. tostring(silo.rocket_parts))
+            end
+            return
+        end
+
+        local source = game.get_entity_by_unit_number(test.source_unit_number)
+        check(source and source.valid, "Rocket payload source disappeared")
+        local source_inventory = source.get_inventory(defines.inventory.chest)
+        local rocket_inventory = silo.get_inventory(defines.inventory.rocket_silo_rocket)
+        check(source_inventory and rocket_inventory and rocket_inventory.valid,
+            "Could not access the source or rocket payload inventory")
+
+        for index = 1, 3 do
+            local source_stack = find_item_stack_by_number(
+                source_inventory, POD, test.pod_numbers[index])
+            local target_stack = rocket_inventory.find_empty_stack(POD)
+            check(source_stack and target_stack and target_stack.transfer_stack(source_stack),
+                "Could not load pod " .. index .. " into the rocket payload")
+            verify_rocket_pod(test, index, test.pod_items[index], "rocket payload")
+        end
+
+        check(rocket_inventory.get_item_count(POD) == 3,
+            "Rocket payload does not contain exactly three pods")
+        check(rocket_inventory.weight == test.lift_weight,
+            "Rocket payload weight does not equal three fixed outer pod weights; actual="
+                .. tostring(rocket_inventory.weight))
+        check(not rocket_inventory.can_insert {name = POD, count = 1},
+            "Rocket accepted another pod after reaching its fixed outer-weight limit")
+        check(rocket_inventory.insert {name = POD, count = 1} == 0,
+            "Rocket inventory inserted a fourth pod beyond its fixed outer-weight limit")
+        local fourth = find_item_stack_by_number(source_inventory, POD, test.pod_numbers[4])
+        check(fourth and fourth.valid_for_read,
+            "The rejected fourth pod was lost or partially transferred")
+
+        local input_hatch = test.input_hatch
+        check(input_hatch and input_hatch.valid and input_hatch.is_input_compatible
+            and not input_hatch.reserved,
+            "The platform's incoming cargo hatch is no longer available")
+        local destination = {
+            type = defines.cargo_destination.station,
+            station = test.hub,
+            hatch = input_hatch,
+        }
+        check(silo.launch_rocket(destination),
+            "Rocket silo refused to launch the loaded pod payload")
+        test.stage = "launching"
+        test.launch_tick = event.tick
+        log("PORTABLE-POD ROCKET CAPACITY PASS: three 100-weight pods fit a 300-weight rocket; nested cargo weight is excluded and a fourth pod is rejected")
+        return
+    end
+
+    if test.stage == "transit-saved" and loaded_rocket_transit_save then
+        local cargo_pod = test.cargo_pod
+        check(cargo_pod and cargo_pod.valid,
+            "Cargo pod reference did not survive save/load during rocket transit")
+        local cargo_inventory = cargo_pod.get_inventory(defines.inventory.cargo_unit)
+        check(cargo_inventory and cargo_inventory.get_item_count(POD) == 3,
+            "Rocket cargo pod lost its three item-with-inventory pods across transit save/load")
+        for index = 1, 3 do
+            local stack = find_item_stack_by_number(
+                cargo_inventory, POD, test.pod_numbers[index])
+            check(stack, "Rocket cargo pod lost item_number " .. test.pod_numbers[index])
+            verify_rocket_pod(test, index, stack.item, "reloaded rocket cargo pod")
+        end
+        test.stage = "resuming"
+        test.resume_tick = event.tick
+        loaded_rocket_transit_save = false
+        log("PORTABLE-POD ROCKET RELOAD PASS: cargo pod, nested cargo, quality, item numbers and charge state survived a transit save/load")
+        return
+    end
+
+    if test.stage == "resuming" then
+        local cargo_pod = test.cargo_pod
+        if not (cargo_pod and cargo_pod.valid) then
+            if event.tick - test.resume_tick > 1200 then
+                error("PORTABLE-POD ROCKET POC FAIL: cargo pod disappeared before platform delivery")
+            end
+            return
+        end
+
+        local state = cargo_pod.cargo_pod_state
+        if state == "ascending" then
+            cargo_pod.force_finish_ascending()
+        elseif state == "descending" then
+            cargo_pod.force_finish_descending()
+        elseif event.tick - test.resume_tick > 1200 then
+            error("PORTABLE-POD ROCKET POC FAIL: cargo pod did not reach platform delivery; state="
+                .. tostring(state))
+        end
+    end
 end
 
 
@@ -482,6 +704,7 @@ script.on_init(function()
 
     -- Persist LuaItem references, not slot-bound LuaItemStack or inventory handles.
     create_portable_loop_test(surface)
+    create_rocket_feasibility_test(surface)
 
     storage.portable_pod_poc = {
         wagon_item = pod,
@@ -508,11 +731,81 @@ end)
 
 script.on_load(function()
     loaded_from_save = true
+    local test = storage.rocket_test
+    loaded_rocket_transit_save = test and test.stage == "transit-saved" or false
+end)
+
+script.on_event(defines.events.on_cargo_pod_finished_ascending, function(event)
+    local test = storage.rocket_test
+    if not test or test.stage ~= "launching" then return end
+    check(event.launched_by_rocket,
+        "Rocket cargo pod ascent was not attributed to a rocket launch")
+    local cargo_pod = event.cargo_pod
+    check(cargo_pod and cargo_pod.valid,
+        "Rocket ascent event did not provide a valid cargo pod")
+    local cargo_inventory = cargo_pod.get_inventory(defines.inventory.cargo_unit)
+    check(cargo_inventory and cargo_inventory.get_item_count(POD) == 3,
+        "Rocket cargo pod did not contain all three loaded pods at ascent")
+    for index = 1, 3 do
+        local stack = find_item_stack_by_number(
+            cargo_inventory, POD, test.pod_numbers[index])
+        check(stack, "Rocket cargo pod lost item_number " .. test.pod_numbers[index] .. " at ascent")
+        verify_rocket_pod(test, index, stack.item, "rocket ascent")
+    end
+
+    test.cargo_pod = cargo_pod
+    test.stage = "transit-saved"
+    test.transit_tick = event.tick
+    log("PORTABLE-POD ROCKET ASCENDING PASS: loaded pods entered the native rocket cargo pod")
+    game.auto_save("pccl-rocket-transit", true)
+    log("PORTABLE-POD ROCKET TRANSIT SAVE REQUESTED: autosave captured the cargo pod in transit")
+end)
+
+script.on_event(defines.events.on_cargo_pod_delivered_cargo, function(event)
+    local test = storage.rocket_test
+    if not test or test.stage ~= "resuming" then return end
+    local hub = test.hub
+    check(hub and hub.valid, "Destination platform hub disappeared")
+    local hub_inventory = hub.get_inventory(defines.inventory.hub_main)
+    check(hub_inventory and hub_inventory.get_item_count(POD) == 3,
+        "Platform hub did not receive all three portable pods")
+
+    for index = 1, 3 do
+        local stack = find_item_stack_by_number(
+            hub_inventory, POD, test.pod_numbers[index])
+        check(stack, "Platform hub lost item_number " .. test.pod_numbers[index])
+        verify_rocket_pod(test, index, stack.item, "platform hub")
+    end
+
+    local platform_surface = test.platform.surface
+    check(platform_surface and platform_surface.valid,
+        "Destination platform surface is unavailable")
+    platform_surface.request_to_generate_chunks({10, 10}, 1)
+    platform_surface.force_generate_chunk_requests()
+    platform_surface.set_tiles({
+        {name = "space-platform-foundation", position = {x = 10, y = 10}},
+    }, false, true, true, false)
+    local output = create_chest(platform_surface, {x = 10.5, y = 10.5})
+    local output_inventory = output.get_inventory(defines.inventory.chest)
+    local hub_stack = find_item_stack_by_number(
+        hub_inventory, POD, test.pod_numbers[1])
+    check(output_inventory and hub_stack and output_inventory[1].transfer_stack(hub_stack),
+        "Could not transfer a delivered pod from the platform hub into ordinary platform storage")
+    verify_rocket_pod(test, 1, test.pod_items[1], "offloaded platform pod")
+    check(hub_inventory.get_item_count(POD) == 2
+        and output_inventory.get_item_count(POD) == 1,
+        "Platform offload duplicated or lost a pod")
+
+    test.stage = "complete"
+    log("PORTABLE-POD ROCKET ARRIVAL PASS: all three pods reached the platform hub with nested cargo intact")
+    log("PORTABLE-POD ROCKET PLATFORM UNLOAD PASS: a pod moved from hub cargo into ordinary platform storage")
+    log("PORTABLE-POD ROCKET POC PASS: weight-limited rocket transport, transit save/load and platform offload")
 end)
 
 script.on_event(defines.events.on_tick, function(event)
     if not loaded_from_save then return end
     run_portable_loop_test(event)
+    run_rocket_feasibility_test(event)
     if completed then return end
     if not reload_start_tick then reload_start_tick = event.tick end
     if event.tick - reload_start_tick < 300 then return end
