@@ -6,4 +6,4 @@ The previous tier-labelled badge family (`thermal-mk1.png`, `thermal-mk2.png`, `
 
 These files remain in the repository temporarily because the current production graphics helper still references them. Do not delete them until the universal snowflake implementation replaces every reference and a repository-wide search confirms they are unused.
 
-See [universal snowflake placeholder](../../docs/building-artwork-iconography.md). Detailed equipment-specific artwork is deferred until the functional system is complete and the maintainer has reviewed it in-game.
+See [universal snowflake placeholder](../../../docs/building-artwork-iconography.md). Detailed equipment-specific artwork is deferred until the functional system is complete and the maintainer has reviewed it in-game.
