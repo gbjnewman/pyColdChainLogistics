@@ -153,4 +153,46 @@ if mods["space-age"] then
   end
 end
 
+
+-- Portable cold-chain logistics. Technology and final balance are deferred.
+table.insert(recipes, {
+  type = "recipe",
+  name = "portable-cold-chain-shell",
+  enabled = false,
+  energy_required = 10,
+  ingredients = {
+    {type = "item", name = "steel-plate", amount = 4},
+    {type = "item", name = "plastic-bar", amount = 4},
+    {type = "item", name = "battery", amount = 1},
+    {type = "item", name = "electronic-circuit", amount = 1},
+  },
+  results = {{type = "item", name = "portable-cold-chain-shell", amount = 1}},
+})
+table.insert(recipes, {
+  type = "recipe",
+  name = "portable-pod-packer",
+  enabled = false,
+  energy_required = 10,
+  ingredients = {
+    {type = "item", name = "steel-chest", amount = 1},
+    {type = "item", name = "refrigerater", amount = 1},
+    {type = "item", name = "processing-unit", amount = 2},
+    {type = "item", name = "electric-engine-unit", amount = 1},
+  },
+  results = {{type = "item", name = "portable-pod-packer", amount = 1}},
+})
+table.insert(recipes, {
+  type = "recipe",
+  name = "portable-pod-unpacker",
+  enabled = false,
+  energy_required = 10,
+  ingredients = {
+    {type = "item", name = "steel-chest", amount = 1},
+    {type = "item", name = "refrigerater", amount = 1},
+    {type = "item", name = "processing-unit", amount = 2},
+    {type = "item", name = "electric-engine-unit", amount = 1},
+  },
+  results = {{type = "item", name = "portable-pod-unpacker", amount = 1}},
+})
+
 data:extend(recipes)

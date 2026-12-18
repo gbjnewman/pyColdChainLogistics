@@ -17,6 +17,14 @@
 local config = require("script.config")
 local scheduler = require("script.scheduler")
 local executor = require("script.executor")
+local portable_pods = require("script.portable-pods")
+
+local function process_scheduled_entry(entry, tick)
+    if portable_pods.is_entry(entry) then
+        return portable_pods.process_entry(entry, tick)
+    end
+    return executor.process_entry(entry, tick)
+end
 local thermal = require("shared.thermal")
 local transport_drones = require("shared.transport-drones")
 local unlocks = require("script.thermal-unlocks")
@@ -328,6 +336,11 @@ local function OnEntityCreated(event)
         return
     end
 
+    if portable_pods.is_machine(entity.name) then
+        portable_pods.track(entity)
+        return
+    end
+
     local spec = TRACKED[entity.name]
     if spec then
         track(entity)
@@ -378,6 +391,11 @@ local function OnEntityRemoved(event)
         local queue = storage.transport_drone_depot_discovery
         local record = queue and queue.records[entity.unit_number]
         if record then record.cancelled = true end
+        return
+    end
+
+    if portable_pods.is_machine(entity.name) then
+        portable_pods.remove(entity)
         return
     end
 
@@ -481,7 +499,7 @@ local function OnTick(event)
     executor.check_warehouse_power(event.tick)
     discover_transport_drone_cargo(event.tick)
     if config.probes_on then executor.run_probes(event.tick) end
-    scheduler.tick(event.tick, executor.process_entry)
+    scheduler.tick(event.tick, process_scheduled_entry)
 end
 
 --- @function OnSurfaceRenamed
@@ -518,6 +536,12 @@ local function sync_probes()
     for _, entry in pairs(storage.queue) do
         if entry.kind == "platform" then
             executor.probe_add { surface = entry.surface }
+        elseif portable_pods.is_entry(entry) and entry.entity and entry.entity.valid then
+            executor.probe_add {
+                entity = entry.entity,
+                inventory = defines.inventory.chest,
+                uid = entry.entity.unit_number,
+            }
         elseif entry.inventory and entry.entity and entry.entity.valid then
             executor.probe_add {
                 entity = entry.entity,
@@ -597,6 +621,7 @@ local function init_entities(reset_timing)
     -- The configuration-change scan below rediscovers any existing cargo
     -- chests, so pending one-tick build notifications need not survive an update.
     storage.transport_drone_depot_discovery = nil
+    portable_pods.rebuild_all()
 
     local names = tracked_names()
     if #names == 0 then return end
@@ -747,6 +772,9 @@ local function init_events()
     for _, name in pairs(tracked_names()) do
         filter[#filter + 1] = { filter = "name", name = name }
     end
+    for _, name in ipairs(portable_pods.names()) do
+        filter[#filter + 1] = { filter = "name", name = name }
+    end
     local depot_names = {}
     for name in pairs(TRANSPORT_DEPOT_BUILD_NAMES) do
         depot_names[#depot_names + 1] = name
@@ -764,10 +792,14 @@ local function init_events()
     local clone_filter = {table.unpack(filter)}
     clone_filter[#clone_filter + 1] = { filter = "name", name = config.PROXY_NAME }
     clone_filter[#clone_filter + 1] = { filter = "name", name = config.COLD_PROXY_NAME }
+    for _, name in ipairs(portable_pods.helper_names()) do
+        clone_filter[#clone_filter + 1] = { filter = "name", name = name }
+    end
     script.on_event(defines.events.on_entity_cloned, function(event)
         local destination = event.destination
         if not destination.valid then return end
-        if destination.name == config.PROXY_NAME or destination.name == config.COLD_PROXY_NAME then
+        if destination.name == config.PROXY_NAME or destination.name == config.COLD_PROXY_NAME
+            or portable_pods.is_helper(destination.name) then
             destination.destroy()
         else
             OnEntityCreated(event)

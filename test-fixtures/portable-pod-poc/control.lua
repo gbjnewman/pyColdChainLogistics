@@ -26,6 +26,296 @@ local function create_chest(surface, position)
     return create_entity(surface, "steel-chest", position)
 end
 
+
+local function same_position(a, b)
+    return a and b and math.abs(a.x - b.x) < 0.01 and math.abs(a.y - b.y) < 0.01
+end
+local function reaches_entity(position, entity_position)
+    return math.floor(position.x) == math.floor(entity_position.x)
+        and math.floor(position.y) == math.floor(entity_position.y)
+        and math.abs(position.x - entity_position.x) <= 0.3
+        and math.abs(position.y - entity_position.y) <= 0.3
+end
+local function count_filled_slots(inventory)
+    local count = 0
+    for index = 1, #inventory do
+        if inventory[index].valid_for_read then count = count + 1 end
+    end
+    return count
+end
+local function create_portable_loop_test(surface)
+    surface.request_to_generate_chunks({60, 60}, 2)
+    surface.force_generate_chunk_requests()
+    local tiles = {}
+    for x = 40, 80 do
+        for y = 40, 80 do tiles[#tiles + 1] = {name = "landfill", position = {x = x, y = y}} end
+    end
+    surface.set_tiles(tiles, false, false, false, false)
+
+    -- First input inserter feeds the shell and quality-bearing spoilable stacks.
+    local feed_inserter = create_entity(surface, "burner-inserter",
+        {x = 60.5, y = 60.5}, defines.direction.north)
+    local source = create_chest(surface, feed_inserter.pickup_position)
+    local packer = create_entity(surface, "portable-pod-packer", feed_inserter.drop_position)
+    script.raise_script_built {entity = packer}
+    local packer_inventory = packer.get_inventory(defines.inventory.chest)
+    check(packer_inventory, "Packer has no input inventory")
+
+    local source_inventory = source.get_inventory(defines.inventory.chest)
+    check(source_inventory[4].set_stack {name = "portable-cold-chain-shell", count = 1},
+        "Could not create the portable pod shell")
+    check(source_inventory[5].set_stack {name = "pccl-poc-spoilable", count = 2},
+        "Could not create normal-quality spoilable cargo")
+    check(source_inventory[6].set_stack {name = "pccl-poc-spoilable", count = 1, quality = "rare"},
+        "Could not create rare-quality spoilable cargo")
+    local normal_spoil_tick = game.tick + 3000
+    local rare_spoil_tick = game.tick + 3200
+    source_inventory[5].spoil_tick = normal_spoil_tick
+    source_inventory[6].spoil_tick = rare_spoil_tick
+
+    -- A second inserter feeds non-spoilable raw material from a single-slot source.
+    local feed_inserter_b = create_entity(surface, "burner-inserter",
+        {x = packer.position.x - 1, y = packer.position.y}, defines.direction.east)
+    if not reaches_entity(feed_inserter_b.drop_position, packer.position) then
+        feed_inserter_b.destroy()
+        feed_inserter_b = create_entity(surface, "burner-inserter",
+            {x = packer.position.x - 1, y = packer.position.y}, defines.direction.west)
+    end
+    check(reaches_entity(feed_inserter_b.drop_position, packer.position),
+        "Could not orient the second input inserter toward the packer")
+    local source_b = create_entity(surface, "pccl-poc-single-slot-chest",
+        feed_inserter_b.pickup_position)
+    local source_b_inventory = source_b.get_inventory(defines.inventory.chest)
+    check(source_b_inventory and source_b_inventory[1].set_stack {name = "copper-ore", count = 4},
+        "Could not create non-spoilable mixed cargo")
+
+    -- An already-loaded pod is deliberately placed in the input by script;
+    -- the packer must reject it rather than create a nested pod.
+    check(packer_inventory.insert {name = "portable-cold-chain-pod", count = 1} == 1,
+        "Could not create the nested-pod exclusion fixture")
+
+    local feed_fuel = feed_inserter.get_fuel_inventory()
+    check(feed_fuel and feed_fuel.insert {name = "coal", count = 5} == 5,
+        "Could not fuel the first packer input inserter")
+    local feed_fuel_b = feed_inserter_b.get_fuel_inventory()
+    check(feed_fuel_b and feed_fuel_b.insert {name = "coal", count = 5} == 5,
+        "Could not fuel the second packer input inserter")
+
+    local packer_output_position = {x = packer.position.x + 1, y = packer.position.y}
+    local packer_output = surface.find_entity("portable-pod-output-port", packer_output_position)
+    check(packer_output and packer_output.valid, "Packer output chest was not created")
+
+    local transfer_inserter = create_entity(surface, "burner-inserter",
+        {x = packer.position.x + 2, y = packer.position.y}, defines.direction.east)
+    if not same_position(transfer_inserter.pickup_position, packer_output_position) then
+        transfer_inserter.destroy()
+        transfer_inserter = create_entity(surface, "burner-inserter",
+            {x = packer.position.x + 2, y = packer.position.y}, defines.direction.west)
+    end
+    check(same_position(transfer_inserter.pickup_position, packer_output_position),
+        "Could not orient the pod transfer inserter to the packer output chest")
+
+    local unpacker = create_entity(surface, "portable-pod-unpacker", transfer_inserter.drop_position)
+    script.raise_script_built {entity = unpacker}
+    local transfer_fuel = transfer_inserter.get_fuel_inventory()
+    check(transfer_fuel and transfer_fuel.insert {name = "coal", count = 5} == 5,
+        "Could not fuel the pod transfer inserter")
+
+    local unpacker_output_position = {x = unpacker.position.x + 1, y = unpacker.position.y}
+    local unpacker_output = surface.find_entity("portable-pod-output-port", unpacker_output_position)
+    check(unpacker_output and unpacker_output.valid, "Unpacker output chest was not created")
+    local unpacker_output_inventory = unpacker_output.get_inventory(defines.inventory.chest)
+    check(unpacker_output_inventory, "Unpacker output chest did not expose its inventory")
+
+    local fillers = {
+        "iron-plate", "copper-plate", "steel-plate", "plastic-bar", "stone-brick",
+        "concrete", "electronic-circuit", "advanced-circuit", "processing-unit",
+        "battery", "coal", "stone", "wood", "copper-cable",
+    }
+    for _, name in ipairs(fillers) do
+        check(unpacker_output_inventory.insert {name = name, count = 1} == 1,
+            "Could not fill unpacker output slot with " .. name)
+    end
+
+    storage.portable_pod_loop = {
+        source = source, feed_inserter = feed_inserter,
+        source_b = source_b, feed_inserter_b = feed_inserter_b,
+        packer = packer, packer_output = packer_output,
+        transfer_inserter = transfer_inserter, unpacker = unpacker,
+        unpacker_output = unpacker_output,
+        normal_spoil_tick = normal_spoil_tick, rare_spoil_tick = rare_spoil_tick,
+        started_tick = game.tick, phase = "feeding",
+    }
+    log("PORTABLE-LOOP POC INIT PASS: two inserter-fed mixed inputs and blocked-output unpacker fixtures created")
+end
+local function find_pod_for_test(state)
+    local unpacker_inventory = state.unpacker.get_inventory(defines.inventory.chest)
+    if unpacker_inventory[1].valid_for_read
+        and unpacker_inventory[1].name == "portable-cold-chain-pod" then return unpacker_inventory[1] end
+    local output_inventory = state.packer_output.get_inventory(defines.inventory.chest)
+    if output_inventory[1].valid_for_read
+        and output_inventory[1].name == "portable-cold-chain-pod" then return output_inventory[1] end
+    local held = state.transfer_inserter.held_stack
+    if held and held.valid_for_read and held.name == "portable-cold-chain-pod" then return held end
+end
+local function run_portable_loop_test(event)
+    local state = storage.portable_pod_loop
+    if not state or state.done then return end
+    local source_inventory = state.source.get_inventory(defines.inventory.chest)
+    local output_inventory = state.unpacker_output.get_inventory(defines.inventory.chest)
+    local unpacker_inventory = state.unpacker.get_inventory(defines.inventory.chest)
+
+    if state.phase == "feeding" then
+        local held_a = state.feed_inserter.held_stack
+        local held_b = state.feed_inserter_b.held_stack
+        local source_b_inventory = state.source_b.get_inventory(defines.inventory.chest)
+        if source_inventory.get_item_count() == 0 and source_b_inventory.get_item_count() == 0
+            and not (held_a and held_a.valid_for_read)
+            and not (held_b and held_b.valid_for_read) then
+            state.feed_finished_tick = event.tick
+            state.phase = "waiting-for-pack"
+        elseif event.tick - state.started_tick > 360 then
+            local fuel_a = state.feed_inserter.get_fuel_inventory()
+            local fuel_b = state.feed_inserter_b.get_fuel_inventory()
+            local pickup_a, drop_a = state.feed_inserter.pickup_position, state.feed_inserter.drop_position
+            local pickup_b, drop_b = state.feed_inserter_b.pickup_position, state.feed_inserter_b.drop_position
+            local packer_inventory = state.packer.get_inventory(defines.inventory.chest)
+            log("PORTABLE-LOOP POC INPUT DIAG: source-a=" .. source_inventory.get_item_count()
+                .. " source-b=" .. source_b_inventory.get_item_count()
+                .. " held-a=" .. tostring(held_a and held_a.valid_for_read and held_a.name or "empty")
+                .. " held-b=" .. tostring(held_b and held_b.valid_for_read and held_b.name or "empty")
+                .. " active-a=" .. tostring(state.feed_inserter.active)
+                .. " active-b=" .. tostring(state.feed_inserter_b.active)
+                .. " fuel-a=" .. tostring(fuel_a and fuel_a.get_item_count("coal") or -1)
+                .. " fuel-b=" .. tostring(fuel_b and fuel_b.get_item_count("coal") or -1)
+                .. " pickup-a=(" .. pickup_a.x .. "," .. pickup_a.y .. ")"
+                .. " drop-a=(" .. drop_a.x .. "," .. drop_a.y .. ")"
+                .. " pickup-b=(" .. pickup_b.x .. "," .. pickup_b.y .. ")"
+                .. " drop-b=(" .. drop_b.x .. "," .. drop_b.y .. ")"
+                .. " packer-items=" .. tostring(packer_inventory and packer_inventory.get_item_count() or -1)
+                .. " shell=" .. tostring(packer_inventory and packer_inventory.get_item_count("portable-cold-chain-shell") or -1)
+                .. " spoilable=" .. tostring(packer_inventory and packer_inventory.get_item_count("pccl-poc-spoilable") or -1)
+                .. " copper-ore=" .. tostring(packer_inventory and packer_inventory.get_item_count("copper-ore") or -1)
+                .. " nested-pod=" .. tostring(packer_inventory and packer_inventory.get_item_count("portable-cold-chain-pod") or -1))
+            error("PORTABLE-LOOP POC FAIL: input inserters did not feed the packer")
+        end
+        return
+    end
+
+    if state.phase == "waiting-for-pack" then
+        local any_pod = find_pod_for_test(state)
+        if event.tick - state.feed_finished_tick < 30 then
+            check(not any_pod, "Packer sealed before the 60-tick input-idle interval")
+        elseif unpacker_inventory[1].valid_for_read then
+            local pod = unpacker_inventory[1]
+            check(pod.name == "portable-cold-chain-pod", "Inserter delivered the wrong item")
+            local nested = pod.get_inventory(defines.inventory.item_main)
+            check(nested and nested.get_item_count("pccl-poc-spoilable") == 3
+                and nested.get_item_count("copper-ore") == 4,
+                "Packer did not move mixed spoilable and non-spoilable cargo into the pod")
+            local normal_found, rare_found, copper_ore_found = false, false, false
+            for index = 1, #nested do
+                local stack = nested[index]
+                if stack.valid_for_read and stack.name == "pccl-poc-spoilable" then
+                    if stack.quality.name == "normal" then
+                        normal_found = stack.count == 2 and stack.spoil_tick == state.normal_spoil_tick
+                    elseif stack.quality.name == "rare" then
+                        rare_found = stack.count == 1 and stack.spoil_tick == state.rare_spoil_tick
+                    end
+                elseif stack.valid_for_read and stack.name == "copper-ore" then
+                    copper_ore_found = stack.count == 4
+                end
+            end
+            check(normal_found and rare_found and copper_ore_found,
+                "Packer did not preserve mixed cargo, quality/count/spoil deadlines")
+            local packer_inventory = state.packer.get_inventory(defines.inventory.chest)
+            check(packer_inventory.get_item_count("portable-cold-chain-pod") == 1,
+                "Packer incorrectly nested a loaded pod inside another pod")
+            state.packed_tick = event.tick
+            state.phase = "waiting-for-first-unpack"
+        elseif event.tick - state.feed_finished_tick > 240 then
+            error("PORTABLE-LOOP POC FAIL: packer did not produce and transfer a loaded pod")
+        end
+        return
+    end
+
+    if state.phase == "waiting-for-first-unpack" then
+        local pod = unpacker_inventory[1]
+        check(pod.valid_for_read and pod.name == "portable-cold-chain-pod",
+            "Unpacker lost the loaded pod while output was blocked")
+        local nested = pod.get_inventory(defines.inventory.item_main)
+        local cargo_out = output_inventory.get_item_count("pccl-poc-spoilable")
+            + output_inventory.get_item_count("copper-ore")
+        local cargo_left = nested.get_item_count("pccl-poc-spoilable")
+            + nested.get_item_count("copper-ore")
+        if cargo_out > 0 and cargo_left > 0 and count_filled_slots(output_inventory) == 16 then
+            check(output_inventory.get_item_count("portable-cold-chain-shell") == 0,
+                "Unpacker returned the shell before all cargo was transferred")
+            check(output_inventory[1].name == "iron-plate" and output_inventory[1].count == 1,
+                "Unexpected first filler slot")
+            output_inventory[1].clear()
+            state.phase = "waiting-for-second-unpack"
+            state.first_unpacked_tick = event.tick
+        elseif event.tick - state.packed_tick > 180 then
+            error("PORTABLE-LOOP POC FAIL: unpacker did not transfer its first cargo stack")
+        end
+        return
+    end
+
+    if state.phase == "waiting-for-second-unpack" then
+        local pod = unpacker_inventory[1]
+        check(pod.valid_for_read and pod.name == "portable-cold-chain-pod",
+            "Unpacker discarded a partially unloaded pod")
+        local nested = pod.get_inventory(defines.inventory.item_main)
+        local cargo_out = output_inventory.get_item_count("pccl-poc-spoilable")
+            + output_inventory.get_item_count("copper-ore")
+        local cargo_left = nested.get_item_count("pccl-poc-spoilable")
+            + nested.get_item_count("copper-ore")
+        if cargo_out == 7 and cargo_left == 0 then
+            check(count_filled_slots(output_inventory) == 16,
+                "Unpacker output should be full before shell return")
+            check(output_inventory.get_item_count("portable-cold-chain-shell") == 0,
+                "Unpacker returned the shell while its output was still full")
+            check(output_inventory[2].name == "copper-plate" and output_inventory[2].count == 1,
+                "Unexpected second filler slot")
+            output_inventory[2].clear()
+            state.phase = "waiting-for-shell"
+            state.second_unpacked_tick = event.tick
+        elseif event.tick - state.first_unpacked_tick > 180 then
+            error("PORTABLE-LOOP POC FAIL: unpacker did not resume after output space was freed")
+        end
+        return
+    end
+
+    if state.phase == "waiting-for-shell" then
+        if not unpacker_inventory[1].valid_for_read
+            and output_inventory.get_item_count("portable-cold-chain-shell") == 1 then
+            check(output_inventory.get_item_count("pccl-poc-spoilable") == 3
+                and output_inventory.get_item_count("copper-ore") == 4,
+                "Unpacker lost or duplicated mixed cargo")
+            local normal_found, rare_found, copper_ore_found = false, false, false
+            for index = 1, #output_inventory do
+                local stack = output_inventory[index]
+                if stack.valid_for_read and stack.name == "pccl-poc-spoilable" then
+                    if stack.quality.name == "normal" then
+                        normal_found = stack.count == 2 and stack.spoil_tick == state.normal_spoil_tick
+                    elseif stack.quality.name == "rare" then
+                        rare_found = stack.count == 1 and stack.spoil_tick == state.rare_spoil_tick
+                    end
+                elseif stack.valid_for_read and stack.name == "copper-ore" then
+                    copper_ore_found = stack.count == 4
+                end
+            end
+            check(normal_found and rare_found and copper_ore_found,
+                "Unpacker did not preserve mixed cargo, quality or spoil deadlines")
+            state.done = true
+            log("PORTABLE-LOOP POC PASS: inserter-fed packer, metadata-preserving pod, blocked/partial unpack and empty-shell return")
+        elseif event.tick - state.second_unpacked_tick > 180 then
+            error("PORTABLE-LOOP POC FAIL: unpacker did not return the empty shell after output space was freed")
+        end
+    end
+end
+
 local function find_pod_stack(inventory)
     for index = 1, #inventory do
         local stack = inventory[index]
@@ -181,6 +471,8 @@ script.on_init(function()
     end
 
     -- Persist LuaItem references, not slot-bound LuaItemStack or inventory handles.
+    create_portable_loop_test(surface)
+
     storage.portable_pod_poc = {
         wagon_item = pod,
         wagon_item_number = pod_number,
@@ -209,7 +501,9 @@ script.on_load(function()
 end)
 
 script.on_event(defines.events.on_tick, function(event)
-    if not loaded_from_save or completed then return end
+    if not loaded_from_save then return end
+    run_portable_loop_test(event)
+    if completed then return end
     if not reload_start_tick then reload_start_tick = event.tick end
     if event.tick - reload_start_tick < 300 then return end
 

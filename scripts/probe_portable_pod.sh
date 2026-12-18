@@ -66,7 +66,7 @@ if ! factorio --create "$dir/portable-pod-poc.zip" --map-gen-seed 12345 \
 fi
 grep -Fq "PORTABLE-POD POC INIT PASS:" "$dir/portable-pod-create.log"
 
-if ! factorio --benchmark "$dir/portable-pod-poc.zip" --benchmark-ticks 420 \
+if ! factorio --benchmark "$dir/portable-pod-poc.zip" --benchmark-ticks 1200 \
     --benchmark-runs 1 --mod-directory "$mods" -c "$dir/config.ini" \
     2>&1 | tee "$dir/portable-pod-reload.log"; then
     tail -160 "$dir/portable-pod-reload.log"
@@ -76,7 +76,8 @@ fi
 for marker in \
     "PORTABLE-POD POC RELOAD PASS:" \
     "PORTABLE-POD POC BELT PASS:" \
-    "PORTABLE-POD POC PASS:"; do
+    "PORTABLE-POD POC PASS:" \
+    "PORTABLE-LOOP POC PASS:"; do
     grep -Fq "$marker" "$dir/portable-pod-reload.log"
 done
 
