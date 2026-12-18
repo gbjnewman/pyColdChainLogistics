@@ -217,8 +217,18 @@ local function run_rocket_feasibility_test(event)
                     .. " weight=" .. rocket_inventory.weight
                     .. " max_weight=" .. tostring(rocket_inventory.max_weight))
 
-            local target_stack = rocket_inventory.find_item_stack(ROCKET_SLOT)
-            check(target_stack, "Could not find newly allocated rocket payload slot " .. index)
+            local target_stack
+            for slot = 1, #rocket_inventory do
+                local candidate = rocket_inventory[slot]
+                if candidate.valid_for_read and candidate.name == ROCKET_SLOT then
+                    target_stack = candidate
+                    break
+                end
+            end
+            check(target_stack,
+                "Could not find newly allocated rocket payload slot " .. index
+                    .. "; slots=" .. #rocket_inventory
+                    .. " placeholder_count=" .. rocket_inventory.get_item_count(ROCKET_SLOT))
             check(target_stack.swap_stack(source_stack),
                 "Rocket payload rejected preloaded item-with-inventory pod " .. index
                     .. "; weight=" .. rocket_inventory.weight
