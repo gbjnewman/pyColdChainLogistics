@@ -4,7 +4,7 @@ set -euo pipefail
 
 root="$(git rev-parse --show-toplevel)"
 source_dir="${1:-$root/factorio-test-data-dir}"
-dir="$(mktemp -d "$root/factorio-test-portable-pod-XXXXXX-data-dir")"
+dir="$(mktemp -d "${RUNNER_TEMP:-/tmp}/pccl-portable-pod-poc.XXXXXX")"
 mods="$dir/mods"
 
 if [[ ! -d "$source_dir/mods" ]]; then
@@ -58,20 +58,20 @@ read-data=$HOME/factorio/data
 write-data=$dir
 EOF
 
-factorio --create "$dir/portable-pod-poc.zip" --map-gen-seed 12345 \
+if ! factorio --create "$dir/portable-pod-poc.zip" --map-gen-seed 12345 \
     --mod-directory "$mods" -c "$dir/config.ini" \
-    > "$dir/portable-pod-create.log" 2>&1 || {
-        tail -120 "$dir/portable-pod-create.log"
-        exit 1
-    }
+    2>&1 | tee "$dir/portable-pod-create.log"; then
+    tail -120 "$dir/portable-pod-create.log"
+    exit 1
+fi
 grep -Fq "PORTABLE-POD POC INIT PASS:" "$dir/portable-pod-create.log"
 
-factorio --benchmark "$dir/portable-pod-poc.zip" --benchmark-ticks 420 \
+if ! factorio --benchmark "$dir/portable-pod-poc.zip" --benchmark-ticks 420 \
     --benchmark-runs 1 --mod-directory "$mods" -c "$dir/config.ini" \
-    > "$dir/portable-pod-reload.log" 2>&1 || {
-        tail -160 "$dir/portable-pod-reload.log"
-        exit 1
-    }
+    2>&1 | tee "$dir/portable-pod-reload.log"; then
+    tail -160 "$dir/portable-pod-reload.log"
+    exit 1
+fi
 
 for marker in \
     "PORTABLE-POD POC RELOAD PASS:" \
