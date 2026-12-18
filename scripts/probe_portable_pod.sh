@@ -4,7 +4,7 @@ set -euo pipefail
 
 root="$(git rev-parse --show-toplevel)"
 source_dir="${1:-$root/factorio-test-data-dir}"
-dir="$root/factorio-test-portable-pod-data-dir"
+dir="$(mktemp -d "$root/factorio-test-portable-pod-XXXXXX-data-dir")"
 mods="$dir/mods"
 
 if [[ ! -d "$source_dir/mods" ]]; then
@@ -12,8 +12,6 @@ if [[ ! -d "$source_dir/mods" ]]; then
     exit 1
 fi
 
-mkdir -p "$dir"
-rm -rf "$mods"
 mkdir -p "$mods"
 
 for archive in "$source_dir/mods/"*.zip; do
