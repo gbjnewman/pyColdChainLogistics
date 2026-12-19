@@ -44,7 +44,8 @@ local PRESERVATION_STATE_VERSION = 4
 --   kind         how the entry is processed
 --   inventory    which inventory to walk
 --   rate_key     which legacy setting or thermal tier controls it
---   fixed_rate   immutable Mk rate (nil for configurable legacy equipment)
+--   fixed_rate   transitional Mk minimum or immutable drone tier rate
+--   shared_thermal   use the owning force's research progression
 local TRACKED = {}
 local TRANSPORT_DEPOT_BUILD_NAMES = script.active_mods[transport_drones.mod_name]
     and transport_drones.build_by_name or {}
@@ -99,6 +100,7 @@ local function describe_thermal_equipment()
                 inventory = inventory,
                 rate_key = spec.rate_key,
                 fixed_rate = spec.rate,
+                shared_thermal = true,
             }
         end
         if equipment.freezing then
@@ -170,6 +172,8 @@ local function track(entity)
             kind = spec.kind,
             rate_key = spec.rate_key,
             fixed_rate = spec.fixed_rate,
+            shared_thermal = spec.shared_thermal,
+            force_index = spec.shared_thermal and entity.force.index or nil,
             entity = entity,
             stack_state_ready = spec.kind == "inserter",
             work = spec.kind == "loader" and 2 or nil,
@@ -205,6 +209,8 @@ local function track(entity)
             kind = spec.kind,
             rate_key = spec.rate_key,
             fixed_rate = spec.fixed_rate,
+            shared_thermal = spec.shared_thermal,
+            force_index = spec.shared_thermal and entity.force.index or nil,
             entity = entity,
             uid = entity.unit_number,
             proxy = proxy,
@@ -496,6 +502,8 @@ local function OnTick(event)
         reset_preservation_timing(event.tick)
     end
     executor.ensure_rate_history(event.tick)
+    -- One-time initialization for same-version development upgrades.
+    if not storage.force_thermal_history then unlocks.sync_all() end
     executor.check_warehouse_power(event.tick)
     discover_transport_drone_cargo(event.tick)
     if config.probes_on then executor.run_probes(event.tick) end

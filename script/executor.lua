@@ -299,10 +299,12 @@ local RATE_KEY_BY_KIND = {
 }
 
 local cold = require("script.thermal-state")
+local research = require("script.thermal-research")
 local space_age = script.active_mods["space-age"] ~= nil
 
 local function rate_for(entry)
     if entry.cold_state then return 0 end -- always maintain slot baselines
+    if entry.shared_thermal then return research.rate(entry) end
     return entry.fixed_rate or config.rates[entry.rate_key or RATE_KEY_BY_KIND[entry.kind]]
 end
 
@@ -404,8 +406,11 @@ end
 local function recovery_for(entry, elapsed, tick)
     if entry.cold_state then return cold.recovery(entry, elapsed) end
     local from_tick = tick - elapsed
-    -- The new thermal tiers have immutable rates, so their visits need not
-    -- consult the legacy settings history at all.
+    if entry.shared_thermal then
+        return research.recovery(entry, from_tick, tick, recovery_at_rate)
+    end
+    -- Transitional drone tiers keep their fixed rate and legacy equipment
+    -- continues to use its existing global-setting history.
     if entry.fixed_rate then
         return recovery_at_rate(from_tick, tick, entry.fixed_rate)
     end
@@ -1152,6 +1157,7 @@ end
 
 --- Visit one due entry, whatever its kind. The scheduler's tick callback.
 function executor.process_entry(entry, tick)
+    if entry.shared_thermal then research.observe(entry, tick) end
     local kind = entry.kind
     if kind == "portable-pod" then
         return process_portable_pod(entry, tick)

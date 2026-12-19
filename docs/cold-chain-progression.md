@@ -1,6 +1,6 @@
 # Unified cold-chain equipment progression and save migration
 
-**Status:** Approved design direction; research caps are defined in principle, with final costs and measured balance validation outstanding  
+**Status:** Approved design direction; P3a introduces the force-level passive preservation foundation. Research caps are defined in principle, with final costs and measured balance validation outstanding  
 **Last updated:** 19 December 2026
 
 ## Objective
@@ -8,6 +8,12 @@
 Replace separate MK1/MK2/MK3 cold-chain equipment variants with one shared force-level research progression. Research improves the preservation capability of the player's entire cold-chain fleet; it does not require players to manufacture and replace every chest, inserter, wagon or loader.
 
 The target includes all cold-chain equipment, not just stationary storage. The portable pod's energy reserve and cryogenic capability are additional research branches within the same overall progression. Individual pod quality remains a separate per-unit capacity improvement.
+
+## Transitional implementation (P3a)
+
+The existing three cumulative refrigeration research IDs now feed a force-scoped rate history for generated passive storage, cargo wagons, inserters and AAI loaders. Rates are 1× without research, then 5×, 10× and 20× as the existing research chain is completed. An existing MK prototype retains its original rate as a temporary minimum, so script-built or previously acquired higher-tier equipment is not downgraded ahead of migration. The same placed MK1 equipment can benefit from higher research without replacement. Research reversals, force resets and merges refresh the cache; a changed owner observed during the existing visit conservatively resets elapsed timing. No technology polling or new scheduler is introduced.
+
+The following audit describes the pre-consolidation architecture. Legacy rate settings, powered freezer behaviour, pod dispatch energy and cryogenic parameters, research branches, prototype/recipe consolidation and safe migration remain outstanding. No MK identifiers or old unlocks are removed in P3a.
 
 ## Current implementation audit
 

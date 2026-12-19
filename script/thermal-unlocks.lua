@@ -1,9 +1,10 @@
 -- Synchronize only the explicit supported equipment variants, and only
--- when a force's research/recipe state may have changed. There is no tick
--- handler and no per-force cache that could become stale across saves.
+-- when a force's research/recipe state may have changed. The same events
+-- record force-level preservation capability without technology polling.
 local thermal = require("shared.thermal")
 local transport_drones = require("shared.transport-drones")
 local legacy = require("script.legacy-recipe-access")
+local research = require("script.thermal-research")
 
 local unlocks = {}
 
@@ -23,6 +24,12 @@ function unlocks.sync(force)
             and component and component.enabled or false
         ready[tier] = previous_ready
     end
+
+    local rate = 1
+    for tier = 1, thermal.active_tiers do
+        if ready[tier] then rate = thermal.tiers[tier].rate end
+    end
+    research.record(force, game.tick, rate)
 
     local freezing = technologies[thermal.tiers[4].id]
     local freezing_ready = ready[3] and freezing and freezing.researched or false
@@ -84,6 +91,7 @@ function unlocks.register_events()
     end)
     script.on_event(defines.events.on_forces_merged, function(event)
         legacy.forget(event.source_index)
+        research.forget(event.source_index)
         unlocks.sync(event.destination)
     end)
     script.on_event(defines.events.on_game_created_from_scenario, unlocks.sync_all)
