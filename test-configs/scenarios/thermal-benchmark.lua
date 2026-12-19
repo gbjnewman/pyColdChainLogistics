@@ -82,6 +82,12 @@ local function setup()
         assert(not config.skip_unchanged, "Expected default full-walk configuration")
     end
     local surface = game.surfaces.nauvis
+    -- The same instrumentation also runs on historical revisions lacking
+    -- these technologies. Set the current force rate when applicable.
+    for level = 1, (tier or (accelerated and 2 or 0)) do
+        local tech = game.forces.player.technologies["cold-chain-refrigeration-mk" .. level]
+        if tech then tech.researched = true end
+    end
     surface.request_to_generate_chunks({x = 50, y = 50}, 5)
     surface.force_generate_chunk_requests()
     local area = {{-8, -8}, {112, 112}}

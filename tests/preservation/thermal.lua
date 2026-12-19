@@ -3,6 +3,8 @@ local config = require("script.config")
 local scheduler = require("script.scheduler")
 local executor = require("script.executor")
 local cold = require("script.thermal-state")
+local research = require("script.thermal-research")
+local thermal = require("shared.thermal")
 local DEFAULT_RATES = fixtures.DEFAULT_RATES
 local WAREHOUSE_POWER_CAPACITY = fixtures.WAREHOUSE_POWER_CAPACITY
 local WAREHOUSE_POWER_THRESHOLD = fixtures.WAREHOUSE_POWER_THRESHOLD
@@ -47,6 +49,71 @@ local function assert_only_proxy_consumes(stats, proxy_name)
 end
 
 return function()
+    test("Existing equipment follows its force research without retroactive credit", function()
+        local a = game.create_force("pccl-thermal-rate-a")
+        local b = game.create_force("pccl-thermal-rate-b")
+        local chest_a = create_entity("refrigerated-steel-chest-mk1")
+        local chest_b = create_entity("refrigerated-steel-chest-mk3")
+        chest_a.force, chest_b.force = a, b
+        a.technologies[thermal.tiers[1].id].researched = true
+        b.technologies[thermal.tiers[1].id].researched = true
+        local entry_a = assert(scheduler.entry_for(chest_a.unit_number))
+        local entry_b = assert(scheduler.entry_for(chest_b.unit_number))
+        local sa = add_spoilable_at(chest_a.get_inventory(defines.inventory.chest), 1)
+        local sb = add_spoilable_at(chest_b.get_inventory(defines.inventory.chest), 1)
+        local start = game.tick
+        executor.process_entry(entry_a, start)
+        executor.process_entry(entry_b, start)
+        -- Keep a genuinely outstanding interval across the research event.
+        -- Completed intervals are deliberately pruned from rate history.
+        executor.probe_remove(chest_a.unit_number)
+        executor.probe_remove(chest_b.unit_number)
+        scheduler.schedule_at(entry_a, start, 1000)
+        scheduler.schedule_at(entry_b, start, 1000)
+        local initial_a, initial_b = sa.spoil_tick, sb.spoil_tick
+        assert(entry_a.shared_thermal and entry_b.shared_thermal)
+        assert(research.rate(entry_a) == 5 and research.rate(entry_b) == 5,
+            "Prototype MK number overrode force research")
+
+        local function recovered(from_tick, to_tick, rate)
+            return to_tick - from_tick - (math.floor(to_tick / rate) - math.floor(from_tick / rate))
+        end
+
+        after_ticks(60, function()
+            local boundary = game.tick
+            a.technologies[thermal.tiers[2].id].researched = true
+            a.technologies[thermal.tiers[3].id].researched = true
+            assert(research.rate(entry_a) == 20 and research.rate(entry_b) == 5,
+                "Research did not update the existing machine or leaked across forces")
+            -- The history function must split an interval which spans the
+            -- research event, even when the scheduler has not visited yet.
+            assert(entry_a.last == start, "The test interval was already visited")
+            assert(research.recovery(entry_a, boundary - 20, boundary + 20, recovered)
+                == recovered(boundary - 20, boundary, 5) + recovered(boundary, boundary + 20, 20),
+                "Research retroactively changed the previous interval")
+            after_ticks(60, function()
+                local now = game.tick
+                executor.process_entry(entry_a, now)
+                executor.process_entry(entry_b, now)
+                assert(sa.spoil_tick - initial_a ==
+                    recovered(start, boundary, 5) + recovered(boundary, now, 20),
+                    "Existing chest did not follow the force's elapsed research history")
+                assert(sb.spoil_tick - initial_b == recovered(start, now, 5),
+                    "Other force's chest changed preservation rate")
+                a.technologies[thermal.tiers[2].id].researched = false
+                assert(research.rate(entry_a) == 5, "Research reversal did not restore the lower capability")
+                a.technologies[thermal.tiers[1].id].researched = false
+                assert(research.rate(entry_a) == 1, "Unresearched equipment retained a prototype rate")
+                chest_a.force = b
+                executor.process_entry(entry_a, game.tick)
+                assert(entry_a.force_index == b.index and entry_a.last == game.tick,
+                    "Ownership change did not rebase the preservation interval")
+                game.merge_forces(a, game.forces.neutral)
+                game.merge_forces(b, game.forces.neutral)
+            end)
+        end)
+    end)
+
     test("Temperature history integration", function()
         local state = cold.new(100, 0, 0)
         local a = {cold_state = state, cold_seen = 0}

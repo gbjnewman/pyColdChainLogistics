@@ -9,6 +9,9 @@ local east = defines.direction.east
 local function setup()
     local surface = game.surfaces.nauvis
     local force = game.forces.player
+    for tier = 1, 3 do
+        force.technologies["cold-chain-refrigeration-mk" .. tier].researched = true
+    end
     local area = {{90, 90}, {350, 350}}
     surface.request_to_generate_chunks({x = 220, y = 220}, 7)
     surface.force_generate_chunk_requests()

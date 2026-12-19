@@ -176,10 +176,16 @@ script.on_init(function()
     storage.tests={}
     for i,name in ipairs(names) do
         local y=i*3+0.5
-        local chest=assert(surface.create_entity{name="steel-chest",position={0.5,y},force="player"})
+        -- Each route uses a real force with its own thermal research.
+        -- The prototype MK suffix no longer grants a preservation rate.
+        local force = game.create_force("aai-preservation-" .. i)
+        for tier = 1, i - 1 do
+            force.technologies["cold-chain-refrigeration-mk" .. tier].researched = true
+        end
+        local chest=assert(surface.create_entity{name="steel-chest",position={0.5,y},force=force})
         chest.insert{name=part,count=100,spoil_percent=0.5}
-        local belt=assert(surface.create_entity{name="transport-belt",position={2.5,y},direction=defines.direction.east,force="player"})
-        local loader=assert(surface.create_entity{name=name,position={1.5,y},direction=defines.direction.east,type="output",force="player",raise_built=true})
+        local belt=assert(surface.create_entity{name="transport-belt",position={2.5,y},direction=defines.direction.east,force=force})
+        local loader=assert(surface.create_entity{name=name,position={1.5,y},direction=defines.direction.east,type="output",force=force,raise_built=true})
         storage.tests[i]={chest=chest,belt=belt,loader=loader}
     end
     extended.setup(surface, names)

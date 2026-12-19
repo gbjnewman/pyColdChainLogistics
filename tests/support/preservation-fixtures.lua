@@ -44,7 +44,7 @@ local function register_fixture(entity)
     return entity
 end
 
-local function create_entity(name)
+local function create_entity(name, force)
     local next_position = reserve_position()
     local surface = game.surfaces.nauvis
     local target = { x = next_position * 12, y = 0 }
@@ -61,7 +61,7 @@ local function create_entity(name)
     local entity = surface.create_entity {
         name = name,
         position = position,
-        force = game.forces.player,
+        force = force or game.forces.player,
         raise_built = true,
     }
     assert(entity, "Could not create " .. name)
@@ -122,7 +122,7 @@ local function create_platform_bay(platform, name, position, quality)
 end
 
 --- Create rolling stock without a build event, so on_train_created must track it.
-local function create_preservation_wagon(name)
+local function create_preservation_wagon(name, force)
     local surface = game.surfaces.nauvis
     local x, y = 1001, 81
 
@@ -131,7 +131,7 @@ local function create_preservation_wagon(name)
             name = "straight-rail",
             position = { x = rail_x, y = y },
             direction = defines.direction.east,
-            force = game.forces.player,
+            force = force or game.forces.player,
         }
         assert(rail, "Could not create test rail at " .. rail_x)
         register_fixture(rail)
@@ -141,7 +141,7 @@ local function create_preservation_wagon(name)
         name = name or "preservation-wagon",
         position = { x = x, y = y },
         direction = defines.direction.east,
-        force = game.forces.player,
+        force = force or game.forces.player,
     }
     assert(wagon, "Could not create preservation wagon on the test rail")
     register_fixture(wagon)
@@ -150,7 +150,7 @@ local function create_preservation_wagon(name)
         name = "locomotive",
         position = { x = x + 6, y = y },
         direction = defines.direction.east,
-        force = game.forces.player,
+        force = force or game.forces.player,
     }
     assert(locomotive, "Could not create test locomotive")
     register_fixture(locomotive)

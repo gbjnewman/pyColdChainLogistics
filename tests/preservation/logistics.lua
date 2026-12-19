@@ -2,6 +2,8 @@ local fixtures = require("tests.support.preservation-fixtures")
 local config = require("script.config")
 local executor = require("script.executor")
 local scheduler = require("script.scheduler")
+local research = require("script.thermal-research")
+local research_force = require("tests.support.thermal-force")
 local SPOILABLE_ITEM = fixtures.SPOILABLE_ITEM
 local WAREHOUSE_POWER_CAPACITY = fixtures.WAREHOUSE_POWER_CAPACITY
 local add_spoilable = fixtures.add_spoilable
@@ -476,7 +478,7 @@ return function()
                     {x = next_position * 12, y = 0}, 32, 1))
                 local entity = register_fixture(assert(surface.create_entity{
                     name = name, position = position, quality = "rare",
-                    force = game.forces.player, raise_built = true,
+                    force = research_force(tier), raise_built = true,
                 }))
                 local inv = entity.get_inventory(defines.inventory.chest)
                 assert(#inv == prototypes.entity[ordinary].get_inventory_size(
@@ -498,7 +500,7 @@ return function()
         after_ticks(100, function()
             local now = game.tick
             for i, entry in ipairs(entries) do
-                local rate = entry.fixed_rate
+                local rate = research.rate(entry)
                 assert(entry.last == start)
                 executor.process_entry(entry, now)
                 local aged = math.floor(now / rate) - math.floor(start / rate)
@@ -508,15 +510,15 @@ return function()
         end)
     end)
 
-    test("Fixed-tier preservation across equipment", function()
+    test("Shared research preservation across equipment", function()
         local entries, stacks, baselines, rates, chest_counts, chest_work = {}, {}, {}, {}, {}, {}
         local start = game.tick
 
         local function add(entity, stack, tier)
             local entry = assert(scheduler.entry_for(entity.unit_number), "New variant untracked")
             local rate = ({5, 10, 20})[tier]
-            assert(entry.fixed_rate == rate and entry.rate_key == "mk" .. tier,
-                "Wrong fixed rate on " .. entity.name)
+            assert(entry.shared_thermal and not entry.fixed_rate and research.rate(entry) == rate,
+                "Wrong shared research rate on " .. entity.name)
             executor.probe_remove(entity.unit_number)
             local cost = executor.process_entry(entry, start)
             scheduler.schedule_at(entry, start, 1000)
@@ -531,18 +533,19 @@ return function()
         assert(not scheduler.entry_for(ordinary.unit_number),
             "Ordinary equipment was automatically upgraded or tracked")
         for tier = 1, 3 do
-            local chest = create_entity("refrigerated-steel-chest-mk" .. tier)
+            local force = research_force(tier)
+            local chest = create_entity("refrigerated-steel-chest-mk1", force)
             local chest_stack = add_spoilable(chest.get_inventory(defines.inventory.chest))
             chest_counts[tier] = #scheduler.chunk_keys(chest.unit_number)
             chest_work[tier] = add(chest, chest_stack, tier)
 
-            local inserter = create_entity("refrigerated-inserter-mk" .. tier)
+            local inserter = create_entity("refrigerated-inserter-mk1", force)
             local held = inserter.held_stack
             assert(held.set_stack {name = SPOILABLE_ITEM, count = 1})
             held.spoil_tick = start + 10000
             assert(add(inserter, held, tier) == 1, "Inserter cost more than one slot")
         end
-        local wagon = create_preservation_wagon("refrigerated-cargo-wagon-mk2")
+        local wagon = create_preservation_wagon("refrigerated-cargo-wagon-mk1", research_force(2))
         add(wagon, add_spoilable(wagon.get_inventory(defines.inventory.cargo_wagon)), 2)
         assert(chest_counts[1] == chest_counts[2] and chest_counts[2] == chest_counts[3],
             "Thermal tier multiplied the number of queue entries")
@@ -550,8 +553,7 @@ return function()
             "Same equipment capacity incurred different scan costs")
 
         after_ticks(50, function()
-            -- Change every legacy rate mid-interval; fixed tiers bypass the
-            -- history and must keep exactly their original recovery.
+            -- Legacy settings must not affect shared-research equipment.
             set_rate("fridge", 1)
             set_rate("inserter", 1)
             set_rate("wagon", 1)
@@ -563,7 +565,7 @@ return function()
                     local aged = math.floor(now / rates[i]) - math.floor(start / rates[i])
                     local expected = baselines[i] + (now - start) - aged
                     assert(stacks[i].spoil_tick == expected,
-                        entry.entity.name .. ": fixed recovery mismatch")
+                        entry.entity.name .. ": shared research recovery mismatch")
                 end
             end)
         end)
@@ -608,10 +610,10 @@ return function()
         return surface
     end
 
-    local function route_entity(surface, name, x, y, direction)
+    local function route_entity(surface, name, x, y, direction, force)
         return register_fixture(assert(surface.create_entity {
             name = name, position = {x = x, y = y},
-            direction = direction, force = game.forces.player, raise_built = true,
+            direction = direction, force = force or game.forces.player, raise_built = true,
         }, "Could not create route entity " .. name))
     end
 
@@ -653,22 +655,23 @@ return function()
         local belt_length, dwell = 32, 600
         for tier = 0, 3 do
             local row = y + tier * 20
+            local force = research_force(tier)
             local first
             for offset = 0, belt_length - 1 do
-                local belt = route_entity(surface, "transport-belt", x + offset + 0.5, row + 0.5, east)
+                local belt = route_entity(surface, "transport-belt", x + offset + 0.5, row + 0.5, east, force)
                 if offset == 0 then first = belt end
             end
-            local arm = route_entity(surface, "fast-inserter", x + belt_length + 0.5, row + 0.5, east)
+            local arm = route_entity(surface, "fast-inserter", x + belt_length + 0.5, row + 0.5, east, force)
             -- Resolve native inserter geometry rather than assuming its
             -- prototype direction convention matches belt direction.
             if arm.pickup_position.x > arm.position.x then arm.direction = defines.direction.west end
             local name = tier == 0 and "steel-chest" or "refrigerated-steel-chest-mk" .. tier
-            local chest = route_entity(surface, name, arm.drop_position.x, arm.drop_position.y, east)
+            local chest = route_entity(surface, name, arm.drop_position.x, arm.drop_position.y, east, force)
             arm.drop_target = chest
             assert(arm.drop_target == chest and arm.pickup_position.x < arm.position.x,
                 "Belt unloading inserter does not face the destination")
-            local pole = route_entity(surface, "substation", arm.position.x, row + 5, east)
-            local source = route_entity(surface, "electric-energy-interface", arm.position.x, row + 8, east)
+            local pole = route_entity(surface, "substation", arm.position.x, row + 5, east, force)
+            local source = route_entity(surface, "electric-energy-interface", arm.position.x, row + 8, east, force)
             source.power_production = 100000000 / 60
             source.power_usage = 0
             source.energy = source.electric_buffer_size
@@ -722,12 +725,13 @@ return function()
         local rigs = {}
         for tier = 0, 3 do
             local row = y + tier * 16
+            local force = research_force(tier)
             for rail_x = x - 150, x + 150, 2 do
-                route_entity(surface, "straight-rail", rail_x, row, east)
+                route_entity(surface, "straight-rail", rail_x, row, east, force)
             end
             local name = tier == 0 and "cargo-wagon" or "refrigerated-cargo-wagon-mk" .. tier
-            local wagon = route_entity(surface, name, x, row, east)
-            local loco = route_entity(surface, "locomotive", x + 6, row, east)
+            local wagon = route_entity(surface, name, x, row, east, force)
+            local loco = route_entity(surface, "locomotive", x + 6, row, east, force)
             local train = assert(wagon.train, "Wagon has no train")
             assert(train.id == loco.train.id and #train.carriages == 2, "Route train did not couple")
             train.manual_mode = true

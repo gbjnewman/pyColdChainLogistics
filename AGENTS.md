@@ -8,6 +8,8 @@ pyColdChainLogistics is a Factorio 2.1 mod that adds refrigeration and preservat
 
 Work on this repository must preserve the mod's existing gameplay, save compatibility, performance characteristics and supported integrations unless the user explicitly approves a change to them.
 
+**Approved unreleased cold-chain overhaul exception:** During P3 development, implement the target design directly. Intermediate development commits need not maintain backward compatibility with historical equipment or saves, and must not add transitional gameplay or compatibility layers solely for that purpose. Complete the explicit P4 migration against the established target design before release. This exception does not authorize skipping unrelated integration checks or publishing incompatible builds.
+
 ## 2. Sources of truth and task selection
 
 Before making changes:

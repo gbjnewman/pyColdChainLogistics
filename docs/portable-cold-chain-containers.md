@@ -1,6 +1,6 @@
 # Portable cold-chain containers
 
-**Status:** P0, P0.1 and P1.1 passed (PRs #129, #133 and #134). P2 charging is under implementation.  
+**Status:** P0, P0.1, P1.1 and P2 passed (PRs #129, #133, #134 and #135). Shared research and final balance remain outstanding.  
 **Decision date:** 19 December 2026  
 **Implementation status:** P0 merged in PR #129, P0.1 in PR #133. PR #130 provided the initial automated loop. The single-item lifecycle is P1.1; the earlier charging PR #131 is superseded and must not be merged as written.
 
@@ -81,7 +81,7 @@ Reuse the existing preservation scheduler and executor. Do not add a second sche
 - Preserve only eligible cargo. Keep Py nuclear and natural-transformation exclusions in the preservation layer, not at the general packing boundary.
 - Non-spoilable-only cargo can be packed without charge. Reject nested item-with-inventory cargo to prevent recursive pods and unbounded nested inventories.
 
-The current PR #131 uses the earlier shell-to-loaded-item design. Its charge/scheduler work must be reconciled with the same-item lifecycle; the open PR's blocked-output failure must be fixed at its root, not hidden by weakening the assertion.
+PR #131 was superseded by PR #135, which implemented charging on the same-item lifecycle and passed the integrated blocked-output and reuse regression.
 
 ## Quality, capacity and payload mass
 
@@ -155,7 +155,7 @@ Replace the shell with the same unstackable pod through pack, unload and reuse. 
 
 Integrate the same-item lifecycle with the existing scheduler/executor. Keep the reserve while empty, top it up at the packer, consume it only while eligible cargo is being preserved, and resume native spoilage at depletion.
 
-**Current status:** PR #131 is superseded; P2 builds on the verified same-item lifecycle from PR #134. Provisional reserve: 36 MJ at 1 kJ/tick (10 game minutes), charged by a 10 MW buffer. Force-level research, cryogenic unlock, quality/energy balance and final power curve remain P3; this engineering baseline uses full preservation for the charged interval.
+**Passed:** PR #135 integrated rechargeable preservation with the same-item lifecycle; both required workflows passed. Provisional reserve: 36 MJ at 1 kJ/tick (10 game minutes), charged by a 10 MW buffer. Force-level research, cryogenic unlock, quality/energy balance and final power curve remain P3; this engineering baseline uses full preservation for the charged interval.
 
 ### P3 — Unified equipment research and quality progression
 
