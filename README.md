@@ -91,7 +91,7 @@ The published 0.4.0 Py Cold Chain Logistics release and Cold Chain Rework 1.0.x 
 
 ## In-game settings
 
-Legacy equipment and Space Age storage use configurable rates (0 stops spoilage, 1 is normal, 2–100 slows by the selected factor). Research-driven refrigeration and temperature-based deep freezing do not use those rates. Legacy capacity settings may be hidden when Py overrides them; generated equipment inherits its ordinary counterpart's capacity.
+Legacy refrigerators, preservation wagons, powered warehouses and Space Age platform storage retain configurable rates. Canonical preservation inserters and generated refrigerated equipment use the owning force's Thermal Engineering research instead. Legacy capacity settings may be hidden when Py overrides them; generated equipment inherits its ordinary counterpart's capacity.
 
 | Setting | Default | Purpose |
 |---|---:|---|
@@ -100,7 +100,6 @@ Legacy equipment and Space Age storage use configurable rates (0 stops spoilage,
 | Space Freezing Warehouse Bonus Capacity | 20 slots | Freezing cargo bay bonus slots. |
 | Refrigerator Preservation Rate | 5 | Legacy refrigerators. |
 | Preservation Wagon Rate | 10 | Legacy preservation wagons. |
-| Preservation Inserter Rate | 20 | Legacy held-stack preservation. |
 | Freezing Warehouse Rate | 0 | Legacy powered warehouse preservation. |
 | Space Age Storage Rate | 0 | Freezing bay bonus-slot preservation. |
 | Power Consumption | 10 MW | Base freezer maintenance demand. |

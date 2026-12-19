@@ -70,27 +70,9 @@ for _, kind in ipairs({"passive-provider", "requester", "buffer"}) do
 end
 research("logistic-refrigerater", {"refrigerater", "logistic-system"})
 
--- Separate the long, fast and bulk inserters to match their Py counterparts.
--- Keep the original fast-inserter technology ID for existing saves.
-local fast = tech["preservation-fast-inserter"]
-local function split_inserter(item, count, prerequisites)
-    local new = table.deepcopy(fast)
-    new.name = item .. "-tech"
-    new.localised_name = {"item-name." .. item}
-    new.icons = table.deepcopy(data.raw.item[item].icons)
-    new.unit.count = count
-    new.effects = {{type = "unlock-recipe", recipe = item}}
-    data:extend({new})
-    research(new.name, prerequisites)
-end
-fast.effects = {{type = "unlock-recipe", recipe = "preservation-fast-inserter"}}
-research("preservation-fast-inserter", {"refrigerater", "fast-inserter"})
-split_inserter("preservation-long-inserter", 50, {"refrigerater", "rubber"})
--- In Py, basic-electronics unlocks the red circuit; advanced-circuit
--- (the technology, not the item) unlocks the blue circuit at Py3.
-split_inserter("preservation-bulk-inserter", 100, {
-    "preservation-fast-inserter", "bulk-inserter", "basic-electronics"
-})
+-- Inserter recipes are gated by their ordinary inserter recipe and
+-- Thermal Engineering 1. The ordinary inserter technologies retain their
+-- native Py progression; no parallel preservation-inserter research is added.
 
 -- Py3: retain the existing powered, full-freeze warehouse recipe and its
 -- substantial research cost, gated by the actual blue-circuit technology.

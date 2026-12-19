@@ -16,7 +16,6 @@ local SPOILABLE_ITEM = "yumako"
 local DEFAULT_RATES = {
     fridge = 5,
     wagon = 10,
-    inserter = 20,
     warehouse = 0,
     platform = 0,
 }
@@ -211,7 +210,6 @@ local function reset_rates()
     config.rates = {
         fridge = DEFAULT_RATES.fridge,
         wagon = DEFAULT_RATES.wagon,
-        inserter = DEFAULT_RATES.inserter,
         warehouse = DEFAULT_RATES.warehouse,
         platform = DEFAULT_RATES.platform,
     }

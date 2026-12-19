@@ -101,9 +101,8 @@ function config.set_min_spoil(min_spoil)
     derive()
 end
 
---- Copy the old shared rate to the new wagon and inserter settings once.
--- Existing saves used fridge-freeze-rate for all three equipment categories.
--- Keep its value for refrigerators and migrate it to the two new settings.
+--- Copy the old shared rate to the wagon setting once.
+-- Inserters now use the owning force's Thermal Engineering research.
 function config.migrate_legacy_rates()
     if (storage.preservation_rate_settings_version or 0) >= 1 then
         return false
@@ -111,7 +110,6 @@ function config.migrate_legacy_rates()
 
     local legacy_rate = settings.global["fridge-freeze-rate"].value
     settings.global["fridge-wagon-freeze-rate"] = { value = legacy_rate }
-    settings.global["fridge-inserter-freeze-rate"] = { value = legacy_rate }
     storage.preservation_rate_settings_version = 1
     return true
 end
@@ -131,7 +129,6 @@ function config.refresh()
     config.rates = {
         fridge = settings.global["fridge-freeze-rate"].value,
         wagon = settings.global["fridge-wagon-freeze-rate"].value,
-        inserter = settings.global["fridge-inserter-freeze-rate"].value,
         warehouse = settings.global["fridge-warehouse-freeze-rate"].value,
         platform = settings.global["fridge-platform-freeze-rate"].value,
     }

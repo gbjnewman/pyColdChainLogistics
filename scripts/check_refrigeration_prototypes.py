@@ -8,9 +8,6 @@ from pathlib import Path
 
 EQUIPMENT = {
     "inserter": ("inserter", 1),
-    "long-handed-inserter": ("inserter", 1),
-    "fast-inserter": ("inserter", 1),
-    "bulk-inserter": ("inserter", 2),
     "steel-chest": ("container", 4),
     "passive-provider-chest": ("logistic-container", 4),
     "active-provider-chest": ("logistic-container", 4),
@@ -44,6 +41,33 @@ MECHANICAL_FIELDS = (
     "pickup_position", "insert_position", "stack_size_bonus",
     "max_health", "heating_energy", "surface_conditions",
 )
+
+PRESERVATION_INSERTERS = {
+    "fast-inserter": {
+        "variant": "preservation-fast-inserter",
+        "movement": "10kJ", "rotation": "10kJ", "drain": "0.5kW",
+        "ingredients": {"fast-inserter": 1, "electronic-circuit": 2,
+                        "cold-chain-cooling-unit-mk1": 1},
+    },
+    "long-handed-inserter": {
+        "variant": "preservation-long-inserter",
+        "movement": "15kJ", "rotation": "15kJ", "drain": "0.7kW",
+        "ingredients": {"long-handed-inserter": 1, "electronic-circuit": 3,
+                        "cold-chain-cooling-unit-mk1": 1},
+    },
+    "bulk-inserter": {
+        "variant": "preservation-bulk-inserter",
+        "movement": "25kJ", "rotation": "25kJ", "drain": "1kW",
+        "ingredients": {"bulk-inserter": 1, "advanced-circuit": 2,
+                        "cold-chain-cooling-unit-mk1": 2},
+    },
+    "stack-inserter": {
+        "variant": "preservation-stack-inserter",
+        "movement": "40kJ", "rotation": "40kJ", "drain": "2kW",
+        "ingredients": {"stack-inserter": 1, "advanced-circuit": 4,
+                        "processing-unit": 1, "cold-chain-cooling-unit-mk1": 4},
+    },
+}
 
 
 TIER_TINTS = (
@@ -251,16 +275,53 @@ def check_transport_drones(data, items):
           f"{len(active_qualities)} upstream cargo-chest quality variants.")
 
 
+def check_preservation_inserters(data, items, space_age):
+    """Check the canonical legacy-identity inserters and their powered mechanics."""
+    recipes = data["recipe"]
+    energy_fields = {"energy_per_movement", "energy_per_rotation", "energy_source"}
+    for ordinary, spec in PRESERVATION_INSERTERS.items():
+        if ordinary == "stack-inserter" and not space_age:
+            continue
+        variant = spec["variant"]
+        base = data["inserter"][ordinary]
+        entity = data["inserter"][variant]
+        item = items[variant]
+        minable = entity.get("minable") or {}
+        mined = ({minable["result"]: 1} if minable.get("result")
+                 else quantities(minable.get("results", [])))
+        assert mined == {variant: 1}, (variant, minable)
+        assert item["place_result"] == variant, variant
+        assert item["stack_size"] == items[ordinary]["stack_size"], variant
+        for field in MECHANICAL_FIELDS:
+            if field not in energy_fields:
+                assert base.get(field) == entity.get(field), (
+                    variant, field, base.get(field), entity.get(field))
+        assert entity["energy_per_movement"] == spec["movement"], variant
+        assert entity["energy_per_rotation"] == spec["rotation"], variant
+        energy = entity["energy_source"]
+        assert energy["type"] == "electric" and energy["usage_priority"] == "secondary-input", variant
+        assert energy["drain"] == spec["drain"], variant
+        recipe = recipes[variant]
+        assert not recipe.get("enabled", True) and not recipe.get("hidden", False), variant
+        assert quantities(recipe["ingredients"]) == spec["ingredients"], (
+            variant, quantities(recipe["ingredients"]))
+        assert quantities(recipe["results"]) == {variant: 1}, variant
+
+    for ordinary in ("fast-inserter", "long-handed-inserter", "bulk-inserter", "stack-inserter"):
+        obsolete = "refrigerated-" + ordinary
+        assert obsolete not in items and obsolete not in data["inserter"] and obsolete not in recipes, obsolete
+    print("PASS canonical preservation inserters: ordinary mechanics, powered draw and Mk1 research material.")
+
+
 def check(data, full_py, industry, space_age, transport_drones=False):
     if not full_py:
         check_legacy_refrigerator_recipe(data)
     recipes, tech = data["recipe"], data["technology"]
     items = {**data["item"], **data.get("item-with-entity-data", {})}
+    check_preservation_inserters(data, items, space_age)
     equipment = dict(EQUIPMENT)
     if industry:
         equipment.update(PY_STORAGE)
-    if space_age:
-        equipment["stack-inserter"] = ("inserter", 4)
 
     expected = {}
     for ordinary, (kind, units) in equipment.items():

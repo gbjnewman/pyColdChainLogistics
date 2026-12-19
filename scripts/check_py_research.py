@@ -14,13 +14,10 @@ SCIENCE = [
 EXPECTED = {
     "refrigerater": (2, ["refrigerater"]),
     "preservation-wagon": (2, ["preservation-wagon"]),
-    "preservation-long-inserter-tech": (2, ["preservation-long-inserter"]),
-    "preservation-fast-inserter": (3, ["preservation-fast-inserter"]),
     "logistic-refrigerater": (3, [
         "logistic-refrigerater-passive-provider",
         "logistic-refrigerater-requester", "logistic-refrigerater-buffer",
     ]),
-    "preservation-bulk-inserter-tech": (4, ["preservation-bulk-inserter"]),
     "preservation-warehouse-tech": (6, ["preservation-warehouse"]),
 }
 
@@ -280,7 +277,7 @@ def check(data):
         expected = data[prototype_type][source]["inventory_size"]
         assert actual == expected, (target, actual, expected)
         print(f"PASS {target}: {actual} slots, matching {source}")
-    print("PASS: 7 technologies, 9 recipe unlocks and ingredient prerequisites, "
+    print("PASS: 4 technologies, 6 recipe unlocks and ingredient prerequisites, "
           "and 6 inherited capacities.")
     audit_thermal_inputs(recipes, visible_unlocks, producers, ancestors, science)
     audit_thermal_balance(data)

@@ -62,7 +62,7 @@ function research_test.run()
     local b = game.create_force("cold-chain-research-thermal-first")
     local mk1, mk2, mk3 = thermal.tiers[1].id, thermal.tiers[2].id, thermal.tiers[3].id
     local fast = "fast-inserter"
-    local refrigerated_fast = "refrigerated-fast-inserter"
+    local refrigerated_fast = "preservation-fast-inserter"
 
     -- Retired technology is hidden at the prototype level and disabled on
     -- a fresh force. Its original recipes must not be automatically granted.
@@ -84,6 +84,18 @@ function research_test.run()
             end
         end
     end
+    for _, obsolete in ipairs({
+        "refrigerated-fast-inserter", "refrigerated-long-handed-inserter",
+        "refrigerated-bulk-inserter", "refrigerated-stack-inserter",
+    }) do
+        assert(not prototypes.item[obsolete] and not prototypes.entity[obsolete]
+            and not prototypes.recipe[obsolete], "Duplicate generated inserter remains: " .. obsolete)
+    end
+    assert(prototypes.entity["preservation-fast-inserter"]
+        and prototypes.entity["preservation-long-inserter"]
+        and prototypes.entity["preservation-bulk-inserter"]
+        and prototypes.recipe["preservation-fast-inserter"],
+        "Canonical preservation inserter family is incomplete")
     check_matrix(a)
     check_matrix(b)
     assert(not a.recipes[fast].enabled and not b.recipes[fast].enabled,
