@@ -1,6 +1,6 @@
 # Portable cold-chain containers
 
-**Status:** P0 and P0.1 passed. The initial shell-based P1 loop is superseded by the single-item lifecycle; P2 charging is outstanding.  
+**Status:** P0, P0.1 and P1.1 passed (PRs #129, #133 and #134). P2 charging is under implementation.  
 **Decision date:** 19 December 2026  
 **Implementation status:** P0 merged in PR #129, P0.1 in PR #133. PR #130 provided the initial automated loop. The single-item lifecycle is P1.1; the earlier charging PR #131 is superseded and must not be merged as written.
 
@@ -155,7 +155,7 @@ Replace the shell with the same unstackable pod through pack, unload and reuse. 
 
 Integrate the same-item lifecycle with the existing scheduler/executor. Keep the reserve while empty, top it up at the packer, consume it only while eligible cargo is being preserved, and resume native spoilage at depletion.
 
-**Current status:** PR #131 is superseded. Port applicable charge code to a fresh branch after P1.1; retain coverage of the blocked-output regression.
+**Current status:** PR #131 is superseded; P2 builds on the verified same-item lifecycle from PR #134. Provisional reserve: 36 MJ at 1 kJ/tick (10 game minutes), charged by a 10 MW buffer. Force-level research, cryogenic unlock, quality/energy balance and final power curve remain P3; this engineering baseline uses full preservation for the charged interval.
 
 ### P3 — Unified equipment research and quality progression
 

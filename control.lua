@@ -622,6 +622,7 @@ local function init_entities(reset_timing)
     -- chests, so pending one-tick build notifications need not survive an update.
     storage.transport_drone_depot_discovery = nil
     portable_pods.rebuild_all()
+    executor.rebuild_portable_pods(reset_timing)
 
     local names = tracked_names()
     if #names == 0 then return end
@@ -656,7 +657,7 @@ local function init_entities(reset_timing)
     local now = game.tick
     for _, entry in pairs(storage.queue) do
         local known = memory[entry.key]
-        if known then
+        if known and entry.kind ~= "portable-pod" then
             entry.deadline = known.deadline
 
             if entry.kind == "warehouse" then
@@ -833,6 +834,7 @@ local function init_events()
     script.on_event(defines.events.on_gui_closed, OnPlayerMovedItems)
 
     script.on_event(defines.events.on_tick, OnTick)
+    script.on_event(defines.events.on_object_destroyed, executor.portable_pod_destroyed)
     -- The only notice a mod gets that rolling stock exists when whatever built
     -- it raised no build event. Unfiltered: the event carries no entity to
     -- filter on, and the handler drops a train of untracked carriages in one

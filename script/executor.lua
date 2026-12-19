@@ -136,6 +136,10 @@ end
 
 
 
+function executor.is_preservable(name)
+    return item_is_preservable(name)
+end
+
 ---- Preserving stacks ----
 
 --- Push one stack's spoil time back, never past brand new.
@@ -582,6 +586,151 @@ local function alive(entry)
     return false
 end
 
+---- Portable pod preservation ----
+-- Persist charge independently of scheduled work. Empty and depleted pods
+-- have no queue entry, and destruction events reclaim their stored reserve.
+local function pod_state(item)
+    if not (item and item.valid) then return end
+    local states = storage.portable_pod_states
+    return states and states[item.item_number]
+end
+
+local function stop_pod(entry)
+    scheduler.queue_remove(entry.key)
+    executor.forget(entry.key)
+    entry.slot_state = nil
+    entry.slot_state_ready = false
+    entry.deadline = nil
+    entry.active = false
+end
+
+function executor.portable_pod_destroyed(event)
+    local states = storage.portable_pod_states
+    local entry = states and states[event.useful_id]
+    if entry and entry.registration == event.registration_number then
+        stop_pod(entry)
+        states[event.useful_id] = nil
+    end
+end
+
+local function process_portable_pod(entry, tick)
+    local item = entry.item
+    if not (item and item.valid and item.item_number == entry.item_number) then
+        stop_pod(entry)
+        storage.portable_pod_states[entry.item_number] = nil
+        return 0
+    end
+    local inventory = item.get_inventory(defines.inventory.item_main)
+    if not (inventory and inventory.valid) then
+        stop_pod(entry)
+        return 0
+    end
+    local elapsed = math.max(0, tick - entry.charge_last_tick)
+    local recover = math.min(elapsed, entry.charge_ticks)
+    local scanned, deadline = walk(inventory, {}, 1, #inventory, recover, tick,
+        nil, entry.slot_state, entry.slot_state_ready)
+    -- An active record was established with eligible cargo. The unpacker
+    -- stops it on the exact tick the last eligible stack leaves.
+    entry.charge_ticks = entry.charge_ticks - recover
+    entry.charge_last_tick = tick
+    entry.slot_state_ready = true
+    entry.last = tick
+    entry.deadline = deadline
+    if entry.charge_ticks <= 0 or not deadline then
+        stop_pod(entry)
+    else
+        scheduler.set_work(entry, scanned)
+        scheduler.schedule(entry, tick)
+    end
+    return scanned
+end
+
+function executor.portable_pod_charge(item)
+    local entry = pod_state(item)
+    return entry and entry.charge_ticks or 0
+end
+
+function executor.register_portable_pod(item, charge_ticks, tick)
+    local entry = pod_state(item)
+    if not entry then
+        local number = item.item_number
+        entry = {
+            key = "portable:" .. tostring(number), kind = "portable-pod",
+            item = item, item_number = number,
+            registration = script.register_on_object_destroyed(item),
+        }
+        storage.portable_pod_states = storage.portable_pod_states or {}
+        storage.portable_pod_states[number] = entry
+    elseif entry.active then
+        stop_pod(entry)
+    end
+    entry.charge_ticks = charge_ticks
+    entry.charge_last_tick = tick
+    entry.slot_state = {}
+    local inventory = item.get_inventory(defines.inventory.item_main)
+    local scanned, deadline = walk(inventory, {}, 1, #inventory, 0, tick,
+        nil, entry.slot_state, false)
+    entry.slot_state_ready = true
+    entry.deadline = deadline
+    entry.work = scanned
+    if deadline and charge_ticks > 0 then
+        entry.active = true
+        scheduler.queue_add(entry)
+        entry.last = tick
+        -- First visit must respect near-expiry cargo as well as arrival pacing.
+        scheduler.expedite(entry, math.max(tick, deadline - config.SAFETY))
+    else
+        stop_pod(entry)
+    end
+    return scanned
+end
+
+function executor.visit_portable_pod(item, tick)
+    local entry = pod_state(item)
+    if not entry or not entry.active or entry.charge_last_tick >= tick then return 0 end
+    return process_portable_pod(entry, tick)
+end
+
+-- Called immediately after a successful unpack transfer. Do not consume
+-- charge while empty, or while only non-preservable cargo remains.
+function executor.portable_pod_after_unload(item)
+    local entry = pod_state(item)
+    if not entry or not entry.active then return 0 end
+    local inventory = item.get_inventory(defines.inventory.item_main)
+    local scanned = 0
+    for i = 1, #inventory do
+        scanned = scanned + 1
+        local stack = inventory[i]
+        if stack.valid_for_read and stack.spoil_tick > 0
+            and item_is_preservable(stack.name) then return scanned end
+    end
+    stop_pod(entry)
+    return scanned
+end
+
+function executor.rebuild_portable_pods(reset_timing)
+    local states = storage.portable_pod_states
+    if not states then return end
+    for number, entry in pairs(states) do
+        if not (entry.item and entry.item.valid and entry.item.item_number == number) then
+            states[number] = nil
+        elseif entry.active then
+            if reset_timing then
+                entry.charge_ticks = math.max(0, entry.charge_ticks -
+                    math.max(0, game.tick - entry.charge_last_tick))
+                entry.charge_last_tick = game.tick
+                entry.slot_state = {}
+                entry.slot_state_ready = false
+            end
+            if entry.charge_ticks > 0 then
+                scheduler.queue_add(entry)
+            else
+                stop_pod(entry)
+            end
+        end
+    end
+end
+
 --- Preserve one entry's contents. Returns the slots the visit actually cost.
 local function process(entry, tick)
     local inv, cap
@@ -1004,7 +1153,9 @@ end
 --- Visit one due entry, whatever its kind. The scheduler's tick callback.
 function executor.process_entry(entry, tick)
     local kind = entry.kind
-    if kind == "inserter" then
+    if kind == "portable-pod" then
+        return process_portable_pod(entry, tick)
+    elseif kind == "inserter" then
         return process_inserter(entry, tick)
     elseif kind == "loader" then
         return process_loader(entry, tick)
