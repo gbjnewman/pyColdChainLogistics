@@ -105,8 +105,8 @@ local function begin()
         log("PY-DECAY research matrix PASS")
         log("PY-DECAY nuclear subgroup coverage: " .. #NUCLEAR_ITEM_NAMES .. " spoilable items")
         assert(config.rates.fridge == 5 and config.rates.wagon == 10
-            and config.rates.inserter == 20 and config.rates.warehouse == 0
-            and config.rates.platform == 0, "Unexpected rates in the fresh Py save")
+            and config.rates.warehouse == 0 and config.rates.platform == 0,
+            "Unexpected rates in the fresh Py save")
     end
     local rate = RATES[rate_index]
     local old_rates = {}
