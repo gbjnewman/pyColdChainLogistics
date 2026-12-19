@@ -66,10 +66,53 @@ if ! factorio --create "$dir/portable-pod-poc.zip" --map-gen-seed 12345 \
 fi
 grep -Fq "PORTABLE-POD POC INIT PASS:" "$dir/portable-pod-create.log"
 
-if ! factorio --benchmark "$dir/portable-pod-poc.zip" --benchmark-ticks 3600 \
-    --benchmark-runs 1 --mod-directory "$mods" -c "$dir/config.ini" \
-    2>&1 | tee "$dir/portable-pod-reload.log"; then
-    tail -200 "$dir/portable-pod-reload.log"
+# Use the same server-save method as the Transport Drones in-flight probe.
+# Neither benchmark nor test-save mode wrote the requested autosave.
+mkdir -p "$dir/saves"
+python - "$HOME/factorio/data/server-settings.example.json" "$dir/server-settings.json" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+source, destination = map(Path, sys.argv[1:])
+settings = json.loads(source.read_text())
+settings["visibility"] = {"public": False, "lan": False}
+settings["require_user_verification"] = False
+settings["auto_pause"] = False
+settings["autosave_interval"] = 0
+destination.write_text(json.dumps(settings))
+PY
+
+transit_save="$dir/saves/pccl-rocket-transit.zip"
+capture_log="$dir/portable-pod-rocket-capture.log"
+factorio --start-server "$dir/portable-pod-poc.zip" \
+    --server-settings "$dir/server-settings.json" \
+    --mod-directory "$mods" -c "$dir/config.ini" >"$capture_log" 2>&1 &
+server_pid=$!
+stop_server() {
+    if kill -0 "$server_pid" 2>/dev/null; then
+        kill -INT "$server_pid" 2>/dev/null || true
+    fi
+    wait "$server_pid" || true
+}
+trap stop_server EXIT
+
+# Rocket ascent occurs after roughly 2,500 simulation ticks. Allow up to
+# 120 seconds for the server to reach that event and finish writing the ZIP.
+saved=0
+for _ in $(seq 1 240); do
+    if test -s "$transit_save" && unzip -tq "$transit_save" >/dev/null 2>&1; then
+        saved=1
+        break
+    fi
+    if ! kill -0 "$server_pid" 2>/dev/null; then break; fi
+    sleep 0.5
+done
+stop_server
+trap - EXIT
+if [[ "$saved" != 1 ]]; then
+    tail -200 "$capture_log" >&2
+    echo "Portable pod rocket POC: server did not write a valid transit save" >&2
     exit 1
 fi
 
@@ -78,33 +121,14 @@ for marker in \
     "PORTABLE-POD POC BELT PASS:" \
     "PORTABLE-POD POC PASS:" \
     "PORTABLE-LOOP POC PASS:" \
-    "PORTABLE-POD ROCKET CAPACITY PASS:"; do
-    grep -Fq "$marker" "$dir/portable-pod-reload.log"
+    "PORTABLE-POD ROCKET CAPACITY PASS:" \
+    "PORTABLE-POD ROCKET ASCENDING PASS:" \
+    "PORTABLE-POD ROCKET TRANSIT SAVE REQUESTED:"; do
+    grep -Fq "$marker" "$capture_log"
 done
 
-# Benchmark mode deliberately does not write autosaves. Use Factorio's test-save
-# runner for the real transit capture, then reload that exact save in a second run.
-if ! factorio --test-save "$dir/portable-pod-poc.zip" \
-    --test-arg capture-transit --test-ticks 5000 \
-    --mod-directory "$mods" -c "$dir/config.ini" \
-    2>&1 | tee "$dir/portable-pod-rocket-capture.log"; then
-    tail -200 "$dir/portable-pod-rocket-capture.log"
-    exit 1
-fi
-grep -Fq "PORTABLE-POD ROCKET TRANSIT SAVE REQUESTED:" "$dir/portable-pod-rocket-capture.log"
-grep -Fq "PORTABLE-POD ROCKET TRANSIT CAPTURE PASS:" "$dir/portable-pod-rocket-capture.log"
-
-transit_save="$(find "$dir" -type f -name '*pccl-rocket-transit*.zip' -print -quit)"
-if [[ -z "$transit_save" ]]; then
-    echo "Portable pod rocket POC: transit autosave was not created" >&2
-    find "$dir" -maxdepth 3 -type f -print >&2
-    tail -200 "$dir/portable-pod-reload.log" >&2
-    exit 1
-fi
-
-if ! factorio --test-save "$transit_save" \
-    --test-arg resume-transit --test-ticks 5000 \
-    --mod-directory "$mods" -c "$dir/config.ini" \
+if ! factorio --benchmark "$transit_save" --benchmark-ticks 2400 \
+    --benchmark-runs 1 --mod-directory "$mods" -c "$dir/config.ini" \
     2>&1 | tee "$dir/portable-pod-rocket-resume.log"; then
     tail -200 "$dir/portable-pod-rocket-resume.log"
     exit 1
