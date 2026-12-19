@@ -20,7 +20,7 @@
     "tests.preservation > Preservation > Lifecycle > Freezer removal and replacement discard the old proxy and cold history",
     "tests.preservation > Preservation > Lifecycle > Repeated warehouse build notification keeps one proxy",
     "tests.preservation > Preservation > Logistics > Active inserter transfer measurements",
-    "tests.preservation > Preservation > Logistics > Shared refrigerator and wagon research with legacy warehouse/platform rates",
+    "tests.preservation > Preservation > Logistics > Shared refrigerator and wagon research with powered freezer independence",
     "tests.preservation > Preservation > Logistics > Inserter held-stack preservation",
     "tests.preservation > Preservation > Logistics > Moving cargo wagons preserve during rail transit",
     "tests.preservation > Preservation > Logistics > Native belt transit and refrigerated destination dwell",
@@ -50,7 +50,6 @@
     "tests.preservation > Preservation > Thermal and power > Insufficient electrical supply preserves in proportion to delivered energy",
     "tests.preservation > Preservation > Thermal and power > Native energy buffer and electrical network reporting",
     "tests.preservation > Preservation > Thermal and power > Normal decay and complete preservation",
-    "tests.preservation > Preservation > Thermal and power > Power-outage preservation accounting",
     "tests.preservation > Preservation > Thermal and power > Preservation-rate history",
     "tests.preservation > Preservation > Thermal and power > Temperature history integration"
   ],

@@ -48,7 +48,7 @@ local function check_matrix(force)
 
     local tech = assert(force.technologies["cold-chain-freezing"])
     assert(tech.enabled)
-    local freezer = force.recipes["freezing-py-warehouse-basic"] or force.recipes["freezing-warehouse"]
+    local freezer = force.recipes["freezing-py-warehouse-basic"] or force.recipes["preservation-warehouse"]
     local refrigerated = force.recipes["refrigerated-py-warehouse-basic"] or force.recipes["refrigerated-steel-chest"]
     assert(freezer and not freezer.hidden)
     assert(freezer.enabled == (ready and tech.researched and refrigerated.enabled),
@@ -187,7 +187,7 @@ function research_test.run()
         end
     end
 
-    local freezer = a.recipes["freezing-py-warehouse-basic"] or a.recipes["freezing-warehouse"]
+    local freezer = a.recipes["freezing-py-warehouse-basic"] or a.recipes["preservation-warehouse"]
     assert(freezer.enabled, "Freezing research and ordinary equipment should enable freezer")
     set_tech(a, "cold-chain-freezing", false)
     assert(not freezer.enabled)

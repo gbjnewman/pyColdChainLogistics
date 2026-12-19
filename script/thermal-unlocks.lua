@@ -63,7 +63,8 @@ function unlocks.sync(force)
         end
     end
 
-    local standalone = recipes["freezing-warehouse"]
+    local standalone = not recipes["freezing-py-warehouse-basic"]
+        and recipes["preservation-warehouse"]
     if standalone then
         local chest = recipes["refrigerated-steel-chest"]
         standalone.enabled = freezing_ready and chest and chest.enabled or false

@@ -36,7 +36,7 @@ if old then
     technology.effects = {}
 
     local freezer = data.raw.container["freezing-py-warehouse-basic"]
-        and "freezing-py-warehouse-basic" or "freezing-warehouse"
+        and "freezing-py-warehouse-basic" or "preservation-warehouse"
     for _, effect in ipairs(old.effects) do
         local original = effect.recipe
         local recipe = table.deepcopy(recipes[original])

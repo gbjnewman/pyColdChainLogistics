@@ -19,9 +19,9 @@ local set_rate = fixtures.set_rate
 local reserve_position = fixtures.reserve_position
 
 return function()
-    test("Shared refrigerator and wagon research with legacy warehouse/platform rates", function()
+    test("Shared refrigerator and wagon research with powered freezer independence", function()
         set_rate("fridge", 1)
-        set_rate("warehouse", 0)
+        set_rate("warehouse", 1)
         set_rate("platform", 1)
 
         local fridge = create_entity("refrigerater", research_force(1))
@@ -50,8 +50,9 @@ return function()
         assert(inserter_entry and inserter_entry.shared_thermal
             and research.rate(inserter_entry) == 20,
             "Preservation inserters did not use the owning force's thermal research")
-        assert(warehouse_entry and warehouse_entry.rate_key == "warehouse",
-            "Freezing warehouses were not assigned their independent rate")
+        assert(warehouse_entry and warehouse_entry.cold_state
+            and warehouse_entry.rate_key == nil,
+            "The standalone freezer did not use cold-state accounting")
         assert(platform_entry and platform_entry.rate_key == "platform",
             "Space Age storage was not assigned its independent rate")
 
@@ -100,7 +101,7 @@ return function()
             assert(held_stack.spoil_tick > inserter_baseline,
                 "The inserter did not use its Thermal Engineering research rate")
             assert(warehouse_stack.spoil_tick > warehouse_baseline,
-                "The powered warehouse did not use its rate-0 full-preservation setting")
+                "The powered freezer did not preserve independently of the legacy warehouse-rate setting")
             assert(platform_stack.spoil_tick == platform_baseline,
                 "Space Age storage did not use its independent rate-1 setting")
         end)

@@ -430,8 +430,8 @@ def check(data, full_py, industry, space_age, transport_drones=False):
         if not technology.get("hidden", False) and technology.get("enabled", True):
             assert not retired.intersection(technology.get("prerequisites", [])), name
 
-    # The legacy powered warehouse remains available to existing saves, but
-    # its icon and placed artwork must still identify it as deep-freezing.
+    # The established preservation-warehouse identity is the standalone
+    # freezer outside PyIndustry and remains the legacy migration source in Py.
     legacy_freezer = items["preservation-warehouse"]
     check_icons({"icon": "__pyColdChainLogistics__/graphics/icons/preservation-warehouse.png"},
                 legacy_freezer["icons"], 4)
@@ -439,8 +439,16 @@ def check(data, full_py, industry, space_age, transport_drones=False):
                      "preservation-warehouse")
 
     if not industry:
-        check_world_mark(data["container"]["freezing-warehouse"].get("picture"), 4,
-                         "freezing-warehouse")
+        freezer_recipe = recipes["preservation-warehouse"]
+        assert items["preservation-warehouse"]["place_result"] == "preservation-warehouse"
+        assert not freezer_recipe.get("enabled", True) and not freezer_recipe.get("hidden", False)
+        assert quantities(freezer_recipe["ingredients"]) == {
+            "refrigerated-steel-chest": 4, "heat-exchanger": 2,
+            "processing-unit": 2, "electric-engine-unit": 4}
+        assert freezer_recipe.get("alternative_unlock_methods") == ["cold-chain-freezing"]
+    assert "freezing-warehouse" not in items
+    assert "freezing-warehouse" not in data["container"]
+    assert "freezing-warehouse" not in recipes
 
     if space_age:
         platform = tech["cold-chain-platform-freezing"]
@@ -457,7 +465,7 @@ def check(data, full_py, industry, space_age, transport_drones=False):
                 assert items[name]["icons"][-1]["icon"].endswith("thermal-freezer.png"), (
                     name, items[name].get("icons"))
         assert {"cold-chain-freezing", "space-platform"} <= set(platform["prerequisites"])
-        freezer = "freezing-py-warehouse-basic" if industry else "freezing-warehouse"
+        freezer = "freezing-py-warehouse-basic" if industry else "preservation-warehouse"
         bays = {"preservation-platform-warehouse": ("cold-chain-freezing-cargo-bay", "cargo-bay")}
         if "preservation-platform-unloading-bay" in recipes:
             bays["preservation-platform-unloading-bay"] = (
@@ -568,24 +576,15 @@ def check(data, full_py, industry, space_age, transport_drones=False):
               f"{units} cooling units, ordinary gate: {', '.join(gates) or 'default'}; "
               f"ordinary ingredients: {quantities(base_recipe['ingredients'])}")
 
+    name = "freezing-py-warehouse-basic" if industry else "preservation-warehouse"
     if not industry:
-        name = "freezing-warehouse"
-        assert items[name]["place_result"] == name
-        assert items[name]["icons"] == items["preservation-warehouse"]["icons"], (
-            "Fallback freezer item icon must preserve the legacy freezer's FREEZER badge")
-        assert data["container"][name]["icons"] == items["preservation-warehouse"]["icons"], (
-            "Fallback freezer entity icon must preserve the legacy freezer's FREEZER badge")
-        if items["preservation-warehouse"].get("dark_background_icons"):
-            check_icons({"icons": items["preservation-warehouse"]["dark_background_icons"]},
-                        items[name]["dark_background_icons"], 4)
-        assert data["container"][name]["inventory_size"] == data["container"]["preservation-warehouse"]["inventory_size"]
-        assert not recipes[name].get("enabled", True) and not recipes[name].get("hidden", False)
-        assert quantities(recipes[name]["ingredients"]) == {
-            "refrigerated-steel-chest": 4, "heat-exchanger": 2,
-            "processing-unit": 2, "electric-engine-unit": 4}
-        assert recipes[name]["alternative_unlock_methods"] == ["cold-chain-freezing"]
-        assert not unlocks[name]
-    name = "freezing-py-warehouse-basic" if industry else "freezing-warehouse"
+        # The original technology remains as a hidden migration source. It
+        # must not be an active unlock for the canonical freezer recipe.
+        assert all(
+            tech[technology].get("hidden", False)
+            and not tech[technology].get("enabled", True)
+            for technology in unlocks[name]
+        ), (name, unlocks[name])
     proxy = data["roboport"]["cold-chain-power-proxy"]
     assert proxy["collision_box"] == data["container"][name]["collision_box"]
     assert proxy["heating_energy"] == data["roboport"]["warehouse-power-proxy"]["heating_energy"] if space_age else True

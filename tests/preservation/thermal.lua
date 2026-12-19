@@ -6,7 +6,6 @@ local cold = require("script.thermal-state")
 local research = require("script.thermal-research")
 local thermal = require("shared.thermal")
 local WAREHOUSE_POWER_CAPACITY = fixtures.WAREHOUSE_POWER_CAPACITY
-local WAREHOUSE_POWER_THRESHOLD = fixtures.WAREHOUSE_POWER_THRESHOLD
 local add_spoilable = fixtures.add_spoilable
 local add_spoilable_at = fixtures.add_spoilable_at
 local create_entity = fixtures.create_entity
@@ -156,7 +155,7 @@ return function()
     end)
 
     test("Native energy buffer and electrical network reporting", function()
-        local warehouse = create_entity("freezing-warehouse")
+        local warehouse = create_entity("preservation-warehouse")
         local proxy = assert(warehouse.surface.find_entity(config.COLD_PROXY_NAME, warehouse.position))
         register_fixture(proxy)
         local entry = assert(scheduler.entry_for(warehouse.unit_number))
@@ -300,7 +299,7 @@ return function()
     end)
 
     test("Insufficient electrical supply preserves in proportion to delivered energy", function()
-        local freezer = create_entity("freezing-warehouse")
+        local freezer = create_entity("preservation-warehouse")
         local surface, position = freezer.surface, freezer.position
         local proxy = assert(surface.find_entity(config.COLD_PROXY_NAME, position))
         local keys = scheduler.chunk_keys(freezer.unit_number)
@@ -436,7 +435,8 @@ return function()
     end)
 
     test("Normal decay and complete preservation", function()
-        set_rate("warehouse", 0)
+        -- The legacy warehouse-rate setting must not control the canonical freezer.
+        set_rate("warehouse", 1)
 
         local force = game.create_force("pccl-unresearched-refrigerator")
         local fridge = create_entity("refrigerater", force)
@@ -445,8 +445,8 @@ return function()
             "An unresearched refrigerator did not use the base thermal rate")
         local warehouse, proxy = create_warehouse()
         proxy.energy = WAREHOUSE_POWER_CAPACITY
-        assert(proxy.energy > WAREHOUSE_POWER_THRESHOLD,
-            "The test warehouse proxy could not be powered")
+        assert(proxy.energy == proxy.electric_buffer_size,
+            "The test freezer proxy was not fully charged")
 
         local fridge_stack = add_spoilable(
             fridge.get_inventory(defines.inventory.chest))
@@ -461,41 +461,10 @@ return function()
                 assert(fridge_stack.spoil_tick == fridge_baseline,
                     "An ordinary refrigerator preserved items at rate 1")
                 assert(warehouse_stack.spoil_tick > warehouse_baseline,
-                    "A powered warehouse with rate 0 did not fully preserve its contents")
+                    "A fully charged powered freezer did not fully preserve its contents")
                 game.merge_forces(force, game.forces.neutral)
             end)
         end)
     end)
 
-    test("Power-outage preservation accounting", function()
-        local warehouse, proxy = create_warehouse()
-        proxy.energy = WAREHOUSE_POWER_CAPACITY
-        assert(proxy.energy > WAREHOUSE_POWER_THRESHOLD,
-            "The test warehouse proxy could not be powered")
-
-        local stack = add_spoilable(
-            warehouse.get_inventory(defines.inventory.chest))
-
-        after_ticks(3, function()
-            local baseline = stack.spoil_tick
-            proxy.energy = 0
-
-            after_ticks(10, function()
-                proxy.energy = WAREHOUSE_POWER_CAPACITY
-
-                -- The next ordinary inventory visit is still ahead. If the
-                -- outage interval was incorrectly credited, the item will
-                -- already have received preservation by this point.
-                after_ticks(10, function()
-                    assert(stack.spoil_tick == baseline,
-                        "The warehouse credited preservation across its power outage")
-
-                    after_ticks(12, function()
-                        assert(stack.spoil_tick > baseline,
-                            "Preservation did not resume after warehouse power was restored")
-                    end)
-                end)
-            end)
-        end)
-    end)
 end

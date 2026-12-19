@@ -283,45 +283,36 @@ for _, equipment in ipairs(thermal.equipment) do
     end
 end
 
--- Outside PyIndustry there is no ordinary warehouse or Mk3 warehouse to
--- upgrade. Make a separate, equivalent deep freezer without changing the
--- old warehouse or requiring its legacy research.
+-- Outside PyIndustry, reuse the established preservation-warehouse identity
+-- as the powered deep freezer. Do not create a duplicate freezer entity/item.
+-- In PyIndustry, the ordinary Py warehouse has its own generated freezer;
+-- preservation-warehouse remains only as a legacy migration source.
 if not data.raw.container["freezing-py-warehouse-basic"] then
-    local source = data.raw.container["preservation-warehouse"]
-    local source_item = data.raw.item["preservation-warehouse"]
-    local name = "freezing-warehouse"
-    local entity, item = table.deepcopy(source), table.deepcopy(source_item)
-    for _, p in ipairs({entity, item}) do
-        p.name, p.icon = name, nil
-        p.icons = graphics.icons(source_item, 4)
-        p.localised_name = {"cold-chain.freezing-warehouse"}
-        p.localised_description = {"cold-chain.freezing-description"}
-        p.hidden_in_factoriopedia = false
-    end
-    entity.minable.result = name
-    entity.placeable_by = {item = name, count = 1}
-    entity.next_upgrade, entity.fast_replaceable_group = nil, nil
-    graphics.tint_graphics(entity.picture, graphics.tints[4])
-    assert(graphics.add_building_tier_mark(entity, 4),
-        "Could not add deep-freezing mark to " .. name)
-    if source_item.dark_background_icons and #source_item.dark_background_icons > 0 then
-        item.dark_background_icons = graphics.icons({icons = source_item.dark_background_icons, icon_size = source_item.icon_size}, 4)
-    end
-    item.place_result = name
-    local r = recipe(name, {
+    local freezer = assert(data.raw.container["preservation-warehouse"],
+        "Missing standalone preservation warehouse")
+    local item = assert(data.raw.item["preservation-warehouse"],
+        "Missing standalone preservation warehouse item")
+    local freezer_recipe = assert(data.raw.recipe["preservation-warehouse"],
+        "Missing standalone preservation warehouse recipe")
+    freezer_recipe.ingredients = {
         ingredient("refrigerated-steel-chest", 4),
-        ingredient("heat-exchanger", 2), ingredient("processing-unit", 2),
+        ingredient("heat-exchanger", 2),
+        ingredient("processing-unit", 2),
         ingredient("electric-engine-unit", 4),
-    }, 1, entity.localised_name, entity.localised_description, 4)
-    r.alternative_unlock_methods = {thermal.tiers[4].id}
-    r.localised_description = {"cold-chain.conditional-recipe", entity.localised_description}
-    data:extend({entity, item, r})
+    }
+    freezer_recipe.enabled = false
+    freezer_recipe.alternative_unlock_methods = {thermal.tiers[4].id}
+    freezer_recipe.localised_description = {
+        "cold-chain.conditional-recipe", {"cold-chain.freezing-description"},
+    }
+    freezer.localised_description = {"cold-chain.freezing-description"}
+    item.localised_description = {"cold-chain.freezing-description"}
 end
 
--- Give the new freezer a distinct native power entity, while the legacy
--- warehouse (and platform bays) retain their old behavior and settings.
+-- New powered freezer entities use the cold proxy. The old warehouse proxy
+-- remains available for Py legacy saves until the P4 migration.
 local freezer = data.raw.container["freezing-py-warehouse-basic"]
-    or data.raw.container["freezing-warehouse"]
+    or data.raw.container["preservation-warehouse"]
 local proxy = table.deepcopy(data.raw.roboport["warehouse-power-proxy"])
 proxy.name = "cold-chain-power-proxy"
 -- Attribute network statistics to the freezer the proxy powers.

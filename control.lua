@@ -56,9 +56,18 @@ local function describe(names, spec)
     end
 end
 
-describe({ "preservation-warehouse" },
-         { kind = "warehouse", rate_key = "warehouse",
-           inventory = defines.inventory.chest })
+-- In PyIndustry, preservation-warehouse is retained as a legacy migration
+-- source; the canonical powered freezer is the generated Py warehouse.
+-- Without PyIndustry, the established preservation-warehouse identity is the
+-- canonical standalone freezer and uses gradual cold-state accounting.
+if prototypes.entity["freezing-py-warehouse-basic"] then
+    describe({ "preservation-warehouse" },
+             { kind = "warehouse", rate_key = "warehouse",
+               inventory = defines.inventory.chest })
+else
+    describe({ "preservation-warehouse" },
+             { kind = "warehouse", inventory = defines.inventory.chest, cold = true })
+end
 
 -- Freezing cargo bays and unloading bays do not hold items themselves; they
 -- grant capacity to the platform hub, which is what actually gets preserved.
@@ -110,10 +119,6 @@ local function describe_transport_drones_equipment()
         end
     end
 end
-
-TRACKED["freezing-warehouse"] = {
-    kind = "warehouse", inventory = defines.inventory.chest, cold = true,
-}
 
 --- The tracked names that exist in this game, as a find_entities_filtered list.
 -- The stack inserter needs Space Age and the unloading bay additionally needs
