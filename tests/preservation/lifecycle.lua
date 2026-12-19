@@ -2,6 +2,7 @@ local config = require("script.config")
 local executor = require("script.executor")
 local scheduler = require("script.scheduler")
 local fixtures = require("tests.support.preservation-fixtures")
+local research_force = require("tests.support.thermal-force")
 
 local function proxy_count(entity, name)
     return #entity.surface.find_entities_filtered{name = name, position = entity.position}
@@ -82,7 +83,7 @@ return function()
     end)
 
     test("Fast replacement establishes a fresh observation for transferred contents", function()
-        local force = require("tests.support.thermal-force")(2)
+        local force = research_force(2)
         local old = fixtures.create_entity("refrigerated-steel-chest-mk1", force)
         local surface, pos = old.surface, old.position
         local old_uid = old.unit_number

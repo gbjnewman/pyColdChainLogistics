@@ -64,6 +64,12 @@ return function()
         local start = game.tick
         executor.process_entry(entry_a, start)
         executor.process_entry(entry_b, start)
+        -- Keep a genuinely outstanding interval across the research event.
+        -- Completed intervals are deliberately pruned from rate history.
+        executor.probe_remove(chest_a.unit_number)
+        executor.probe_remove(chest_b.unit_number)
+        scheduler.schedule_at(entry_a, start, 1000)
+        scheduler.schedule_at(entry_b, start, 1000)
         local initial_a, initial_b = sa.spoil_tick, sb.spoil_tick
         assert(entry_a.shared_thermal and entry_b.shared_thermal)
         assert(research.rate(entry_a) == 5 and research.rate(entry_b) == 5,
@@ -81,6 +87,7 @@ return function()
                 "Research did not update the existing machine or leaked across forces")
             -- The history function must split an interval which spans the
             -- research event, even when the scheduler has not visited yet.
+            assert(entry_a.last == start, "The test interval was already visited")
             assert(research.recovery(entry_a, boundary - 20, boundary + 20, recovered)
                 == recovered(boundary - 20, boundary, 5) + recovered(boundary, boundary + 20, 20),
                 "Research retroactively changed the previous interval")
