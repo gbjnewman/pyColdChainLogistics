@@ -78,10 +78,21 @@ for marker in \
     "PORTABLE-POD POC BELT PASS:" \
     "PORTABLE-POD POC PASS:" \
     "PORTABLE-LOOP POC PASS:" \
-    "PORTABLE-POD ROCKET CAPACITY PASS:" \
-    "PORTABLE-POD ROCKET TRANSIT SAVE REQUESTED:"; do
+    "PORTABLE-POD ROCKET CAPACITY PASS:"; do
     grep -Fq "$marker" "$dir/portable-pod-reload.log"
 done
+
+# Benchmark mode deliberately does not write autosaves. Use Factorio's test-save
+# runner for the real transit capture, then reload that exact save in a second run.
+if ! factorio --test-save "$dir/portable-pod-poc.zip" \
+    --test-arg capture-transit --test-ticks 5000 \
+    --mod-directory "$mods" -c "$dir/config.ini" \
+    2>&1 | tee "$dir/portable-pod-rocket-capture.log"; then
+    tail -200 "$dir/portable-pod-rocket-capture.log"
+    exit 1
+fi
+grep -Fq "PORTABLE-POD ROCKET TRANSIT SAVE REQUESTED:" "$dir/portable-pod-rocket-capture.log"
+grep -Fq "PORTABLE-POD ROCKET TRANSIT CAPTURE PASS:" "$dir/portable-pod-rocket-capture.log"
 
 transit_save="$(find "$dir" -type f -name '*pccl-rocket-transit*.zip' -print -quit)"
 if [[ -z "$transit_save" ]]; then
@@ -91,8 +102,9 @@ if [[ -z "$transit_save" ]]; then
     exit 1
 fi
 
-if ! factorio --benchmark "$transit_save" --benchmark-ticks 2400 \
-    --benchmark-runs 1 --mod-directory "$mods" -c "$dir/config.ini" \
+if ! factorio --test-save "$transit_save" \
+    --test-arg resume-transit --test-ticks 5000 \
+    --mod-directory "$mods" -c "$dir/config.ini" \
     2>&1 | tee "$dir/portable-pod-rocket-resume.log"; then
     tail -200 "$dir/portable-pod-rocket-resume.log"
     exit 1
