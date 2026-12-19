@@ -3,7 +3,8 @@
 -- Keep the legacy 1.1.0 IDs separate: their rates and recipes are unchanged.
 local thermal = {}
 
--- Three passive tiers, followed by powered deep freezing.
+-- Three research levels, followed by powered deep freezing. Equipment
+-- has one passive variant, regardless of the research level.
 thermal.active_tiers = 3
 
 thermal.tiers = {
@@ -61,7 +62,7 @@ function thermal.add_aai_loaders(entities)
     end
     for name, entity in pairs(entities or {}) do
         if entity.type == "loader-1x1" and name:match("^aai%-.*loader$")
-            and not name:match("%-cold%-chain%-mk%d%-loader$")
+            and not name:match("%-cold%-chain%-loader$")
             and not existing[name] then
             names[#names + 1] = name
         end
@@ -76,12 +77,13 @@ function thermal.add_aai_loaders(entities)
 end
 
 function thermal.variant_name(equipment, tier)
+    if tier == 4 then return "freezing-" .. equipment.ordinary end
+    assert(tier == nil or tier == 1, "Refrigerated equipment has no MK variants")
     if equipment.kind == "loader" then
         -- Retain AAI's aai-...-loader naming contract.
-        return (equipment.ordinary:gsub("%-loader$", "-cold-chain-mk" .. tier .. "-loader"))
+        return (equipment.ordinary:gsub("%-loader$", "-cold-chain-loader"))
     end
-    if tier == 4 then return "freezing-" .. equipment.ordinary end
-    return "refrigerated-" .. equipment.ordinary .. "-mk" .. tier
+    return "refrigerated-" .. equipment.ordinary
 end
 
 function thermal.unit_name(tier)

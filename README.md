@@ -12,7 +12,7 @@ Refrigeration and preservation logistics for spoilable items in Factorio, from s
 ## Features
 
 - Refrigerated inserters, steel and logistic chests, cargo wagons, PyIndustry storage, optional AAI loaders and Transport Drones supply/request depots.
-- Three passive refrigeration tiers with no additional electrical supply.
+- Three passive refrigeration research levels with no additional electrical supply.
 - Powered deep-freezing warehouses that cool and warm gradually.
 - Freezing cargo bays and, where supported, unloading bays for Space Age platforms.
 - Work distributed across ticks to reduce the impact on UPS.
@@ -28,7 +28,7 @@ PyIndustry storage includes sheds, storehouses, warehouses and deposits, in both
 | Refrigeration Mk3 | 20× | Py2 | Production |
 | Freezing | Up to stopped | Py3 | Utility |
 
-Research a refrigeration tier once to unlock its variants of equipment whose ordinary recipe is also unlocked. Either research order works. Mk1 uses ordinary equipment and cooling units; Mk2 and Mk3 upgrade the preceding tier. Research and ingredient prerequisites depend on the loaded mod pack.
+In the unreleased development version, Thermal Engineering 1 unlocks one refrigerated counterpart for each available ordinary equipment recipe. Either research order works. Later research improves the same placed equipment without crafting replacements. Research and ingredient prerequisites depend on the loaded mod pack. Historical-save migration is outstanding; do not use development builds in existing saves.
 
 ### Powered deep freezing
 
@@ -60,7 +60,7 @@ Times are game seconds, assuming full power when cooling. Native heating require
 - **Space Age:** optional. Freezing bays preserve their allocated bonus slots, not the hub's native inventory or ordinary bay slots.
 - **PyIndustry:** works independently of the full Py pack; warehouse capacity is inherited from the ordinary Py warehouse.
 - **Full Pyanodons / PyHardMode:** Py-specific research progression and inherited equipment capacities. Enable PyAE's `py-enable-decay` startup setting for optional Py spoilage. Legacy chest and wagon capacity overrides use PyAlienLife and PyPostProcessing.
-- **AAI Loaders 0.3.0+:** Mk1–Mk3 variants for each available speed in lubricated and expensive modes. Lubricant requirements are unchanged; graphics-only mode adds no variants.
+- **AAI Loaders 0.3.0+:** One refrigerated variant for each available speed in lubricated and expensive modes. Lubricant requirements are unchanged; graphics-only mode adds no variants.
 - **Factorio-Tiberium:** optional fuel-cell substitution in the legacy refrigerator recipe outside full Py progression. CI verifies Tiberium 2.1.17 with flib 0.17.2 in a dedicated Base configuration; other Tiberium mod-pack combinations are not verified.
 
 ### Transport Drones (Continuous)
@@ -91,7 +91,7 @@ The published 0.4.0 Py Cold Chain Logistics release and Cold Chain Rework 1.0.x 
 
 ## In-game settings
 
-Legacy equipment and Space Age storage use configurable rates (0 stops spoilage, 1 is normal, 2–100 slows by the selected factor). Mk1–Mk3 and temperature-based deep freezing do not use those rates. Legacy capacity settings may be hidden when Py overrides them; Mk equipment inherits its ordinary counterpart's capacity.
+Legacy equipment and Space Age storage use configurable rates (0 stops spoilage, 1 is normal, 2–100 slows by the selected factor). Research-driven refrigeration and temperature-based deep freezing do not use those rates. Legacy capacity settings may be hidden when Py overrides them; generated equipment inherits its ordinary counterpart's capacity.
 
 | Setting | Default | Purpose |
 |---|---:|---|

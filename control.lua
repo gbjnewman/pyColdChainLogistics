@@ -93,15 +93,11 @@ local function describe_thermal_equipment()
         elseif equipment.kind == "container" then
             inventory = defines.inventory.chest
         end
-        for tier = 1, thermal.active_tiers do
-            local spec = thermal.tiers[tier]
-            TRACKED[thermal.variant_name(equipment, tier)] = {
-                kind = equipment.kind,
-                inventory = inventory,
-                rate_key = spec.rate_key,
-                shared_thermal = true,
-            }
-        end
+        TRACKED[thermal.variant_name(equipment)] = {
+            kind = equipment.kind,
+            inventory = inventory,
+            shared_thermal = true,
+        }
         if equipment.freezing then
             TRACKED[thermal.variant_name(equipment, 4)] = {
                 kind = "warehouse", inventory = inventory, cold = true,

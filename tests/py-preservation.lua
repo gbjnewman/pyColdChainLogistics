@@ -205,10 +205,10 @@ local function begin()
     if rate_index > 1 then
         local tier = rate_index - 1
         local force = research_force(tier)
-        add_case(create(surface, "refrigerated-steel-chest-mk1", 16, force), rate)
+        add_case(create(surface, "refrigerated-steel-chest", 16, force), rate)
         -- Exercise the last chunks of the inherited Full Py/PyHardMode
         -- warehouse capacity rather than measuring only the first chunk.
-        add_case(create(surface, "refrigerated-py-warehouse-basic-mk1", 28, force),
+        add_case(create(surface, "refrigerated-py-warehouse-basic", 28, force),
             rate, true)
         -- Cover all new sizes and the actual logistic inventory path. Keep
         -- the cases spread out and use the last chunk of each large entity.
@@ -217,14 +217,14 @@ local function begin()
             "py-storehouse-basic", "py-deposit-basic", "py-warehouse-requester",
             "py-deposit-buffer",
         }) do
-            add_case(create(surface, "refrigerated-" .. ordinary .. "-mk1",
+            add_case(create(surface, "refrigerated-" .. ordinary,
                 -16 * index, force), rate, true)
         end
     end
     local inserter_cases = {}
     if rate_index == 1 then
         local function add_inserter(name, x)
-            local inserter = create(surface, "refrigerated-inserter-mk1", x, research_force(1))
+            local inserter = create(surface, "refrigerated-inserter", x, research_force(1))
             inserter.disabled_by_script = true
             local held = inserter.held_stack
             insert_stack(held, name)
@@ -503,7 +503,7 @@ local function mixed_route()
         local inv = warm.get_inventory(defines.inventory.chest)
         route = {start = game.tick, warm = warm, cases = {}}
         for tier, rate in ipairs({5, 10, 20}) do
-            local entity = create(surface, "refrigerated-steel-chest-mk1", 160 + tier * 12, research_force(tier))
+            local entity = create(surface, "refrigerated-steel-chest", 160 + tier * 12, research_force(tier))
             local cold = entity.get_inventory(defines.inventory.chest)[1]
             assert(inv[tier].set_stack{name = "acetaldehyde", count = 1})
             assert(inv[tier].spoil_tick == game.tick + 1800, "Unexpected fresh Py lifespan")

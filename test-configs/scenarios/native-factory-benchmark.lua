@@ -67,10 +67,10 @@ local function setup()
     for i = 0, 99 do
         local x, y = 100.5 + (i % 10) * 24, 100.5 + math.floor(i / 10) * 16
         local loader, unloader = arm(x + 1, y), arm(x + 10, y)
-        local source = place("refrigerated-steel-chest-mk" .. (i % 3 + 1),
+        local source = place("refrigerated-steel-chest",
             loader.pickup_position.x, loader.pickup_position.y)
         for dx = 2, 9 do place("transport-belt", x + dx, y, east) end
-        local destination = place("refrigerated-steel-chest-mk" .. ((i + 1) % 3 + 1),
+        local destination = place("refrigerated-steel-chest",
             unloader.drop_position.x, unloader.drop_position.y)
         loader.pickup_target = source
         unloader.drop_target = destination

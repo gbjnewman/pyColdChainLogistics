@@ -18,8 +18,8 @@ function storage_test.run()
         if equipment.type == "container" or equipment.type == "logistic-container" then
             if not equipment.mod or script.active_mods[equipment.mod] then
                 local ordinary = assert(prototypes.entity[equipment.ordinary])
-                for tier = 1, thermal.active_tiers do
-                    local name = thermal.variant_name(equipment, tier)
+                do
+                    local name = thermal.variant_name(equipment)
                     assert(prototypes.entity[name], "Missing storage variant " .. name)
                     for _, quality in ipairs(qualities) do
                         local pos = assert(surface.find_non_colliding_position(name, {0, 0}, 48, 1))

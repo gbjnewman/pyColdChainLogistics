@@ -36,12 +36,10 @@ function unlocks.sync(force)
     for _, equipment in ipairs(thermal.equipment) do
         local ordinary = recipes[equipment.ordinary]
         local equipment_ready = ordinary and ordinary.enabled or false
-        for tier = 1, thermal.active_tiers do
-            local recipe = recipes[thermal.variant_name(equipment, tier)]
-            if recipe then
-                local enabled = equipment_ready and ready[tier]
-                if recipe.enabled ~= enabled then recipe.enabled = enabled end
-            end
+        local refrigerated = recipes[thermal.variant_name(equipment)]
+        if refrigerated then
+            local enabled = equipment_ready and ready[1]
+            if refrigerated.enabled ~= enabled then refrigerated.enabled = enabled end
         end
         if equipment.freezing then
             local recipe = recipes[thermal.variant_name(equipment, 4)]
@@ -67,8 +65,8 @@ function unlocks.sync(force)
 
     local standalone = recipes["freezing-warehouse"]
     if standalone then
-        local mk3 = recipes["refrigerated-steel-chest-mk3"]
-        standalone.enabled = freezing_ready and mk3 and mk3.enabled or false
+        local chest = recipes["refrigerated-steel-chest"]
+        standalone.enabled = freezing_ready and chest and chest.enabled or false
     end
 end
 

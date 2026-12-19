@@ -196,7 +196,7 @@ def audit_thermal_balance(data):
     for ordinary in ("steel-chest", "py-shed-basic", "py-storehouse-basic",
                      "py-warehouse-basic", "py-deposit-basic"):
         slots = data["container"][ordinary]["inventory_size"]
-        variant = recipes[f"refrigerated-{ordinary}-mk1"]
+        variant = recipes[f"refrigerated-{ordinary}"]
         units = next(p["amount"] for p in variant["ingredients"]
                      if p["name"] == "cold-chain-cooling-unit-mk1")
         print(f"BALANCE storage {ordinary}: {slots} slots, {units} units, "

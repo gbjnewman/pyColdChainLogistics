@@ -170,6 +170,8 @@ def _build_archive(root, output, expected_version, commit):
 
 def prepare(root=ROOT, output=OUTPUT, expected_version=None, *, ref):
     commit = source_commit(root, ref)
+    if (root / "scripts" / "migration-pending").is_file():
+        raise ValueError("Cold-chain overhaul migration is pending; complete P4 before preparing a release")
     verify_ci(commit)
     # Resolve once, then recheck the checkout after the network request.
     source_commit(root, commit)
