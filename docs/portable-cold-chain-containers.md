@@ -1,8 +1,8 @@
 # Portable cold-chain containers
 
-**Status:** P0 passed; the initial shell-based P1 loop is merged but is superseded by the approved single-item lifecycle. P2 remains open and is not ready to merge.  
+**Status:** P0 and P0.1 passed. The initial shell-based P1 loop is superseded by the single-item lifecycle; P2 charging is outstanding.  
 **Decision date:** 19 December 2026  
-**Implementation status:** P0 merged in PR #129. The first automated loop merged in PR #130. PR #131 is still open; its current Core Regression run fails the blocked-output unpacking assertion. The next implementation must use the approved single-item lifecycle before release.
+**Implementation status:** P0 merged in PR #129, P0.1 in PR #133. PR #130 provided the initial automated loop. The single-item lifecycle is P1.1; the earlier charging PR #131 is superseded and must not be merged as written.
 
 ## Objective
 
@@ -99,7 +99,7 @@ Quality and research are separate progression systems:
 
 Portable pods are ordinary unstackable cargo items. A rocket carries them according to normal cargo-slot and payload-weight limits; the pod's fixed outer weight is what Factorio counts, so it must conservatively represent the maximum allowed nested payload. On arrival, pods enter ordinary platform cargo inventory and can be moved onward or unpacked using the same buildings. No Space Age-specific preservation warehouse, unloading bay, bonus-capacity slot or platform preservation runtime is part of the target design.
 
-The P0 identity proof covers belts, chests, cargo wagons and save/load, not rocket transport. Add a representative end-to-end rocket test: pack and charge a pod, launch it, receive it on a platform, save/reload, move/unpack it, and verify item number, nested stacks, quality, spoil metadata and remaining charge. Also verify the maximum number of pods that fit within both rocket cargo slots and payload weight.
+PR #133 proved native rocket payload enforcement, transit save/load, nested cargo and item identity, arrival and scripted platform offload. Its charge record is test-only. P5 must still verify an actual charged production pod, practical weight and slot limits, and legal player-built platform handling.
 
 ## Shared cold-chain research
 
@@ -137,17 +137,25 @@ The special Transport Drones (Continuous) integration remains transitional and i
 
 **Passed:** PR #129 on Factorio 2.1.25. The loaded item retained nested cargo, quality/spoil metadata and identity through chest, cargo-wagon and belt movement and save/load. The measured outer pod weight stayed at 100 before and after loading cargo with a nested weight of 2,100.
 
+### P0.1 — Rocket and platform feasibility
+
+**Passed:** PR #133. Three pods fit the test rocket's weight limit and a fourth insertion is rejected. Item numbers, quality, nested cargo and fixture charge records survive transit save/load and delivery.
+
 ### P1 — Initial automated packing/unpacking loop
 
 **Merged:** PR #130. The initial implementation uses a stackable empty shell and a separate unstackable loaded item. Its required CI checks passed.
 
 **Superseded before release:** replace this with the approved single unstackable item-with-inventory lifecycle. The existing packer/unpacker buildings and bounded idle-batch approach are the starting point, not a requirement to preserve the shell conversion.
 
+### P1.1 — Single reusable pod
+
+Replace the shell with the same unstackable pod through pack, unload and reuse. Enable native quality-scaled slots and proportional payload mass. Provisional engineering values are 15 normal-quality slots, 100 kg normal payload, 300 kg fixed outer weight and 10 kg reserved tare; verify actual quality-adjusted slots at runtime. If a modded quality exceeds the fixed weight allowance, packing fails safely instead of allowing an excessive payload. These are not final balance values.
+
 ### P2 — Rechargeable charge and preservation
 
 Integrate the same-item lifecycle with the existing scheduler/executor. Keep the reserve while empty, top it up at the packer, consume it only while eligible cargo is being preserved, and resume native spoilage at depletion.
 
-**Current status:** PR #131 is open and must be revised. Its current Core Regression failure is the blocked-output unpacking assertion. Do not merge until the assertion passes and the implementation uses the same-item lifecycle.
+**Current status:** PR #131 is superseded. Port applicable charge code to a fresh branch after P1.1; retain coverage of the blocked-output regression.
 
 ### P3 — Unified equipment research and quality progression
 
@@ -195,7 +203,7 @@ Only after the portable system and existing-equipment migration have passed P5:
 
 ## Known limitations and risks
 
-- The P0 proof covers Factorio 2.1.25 item identity through belts, chests, cargo wagons and save/load, but not rocket transport. The same-item pack/unpack lifecycle and rocket/platform journey still need integrated tests.
+- P0 and P0.1 established native item transport and rocket feasibility. The production charged pod still needs integrated route validation, including normal player-accessible platform handling and prevention of manual packing bypass.
 - The outer pod's native item weight is fixed and does not include nested cargo weight. The runtime payload-mass limit and conservative outer weight must be validated together in Space Age.
 - The pod's charge is mod state keyed by item number, not a visible physical battery item. A charge display is a later presentation decision, not required for the first working system.
 - A pod is a mod-defined item with internal data. Disabling/removing the mod while pods contain cargo may destroy access to their contents; release documentation and a safe emptying/decommission path are required.

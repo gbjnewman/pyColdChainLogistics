@@ -1,4 +1,5 @@
 local helpers = require("prototypes.helpers")
+local pod_limits = require("shared.portable-pod-limits")
 local logistic_fridge_types = helpers.logistic_fridge_types
 local has_unloading_bay = helpers.has_unloading_bay
 local graphics = require("prototypes.thermal-graphics")
@@ -165,24 +166,16 @@ end
 
 -- Portable cold-chain logistics
 table.insert(items, {
-  type = "item",
-  name = "portable-cold-chain-shell",
-  icon = "__base__/graphics/icons/steel-chest.png",
-  icon_size = 64,
-  subgroup = "intermediate-product",
-  order = "z[portable-pods]-a[shell]",
-  stack_size = 50,
-})
-table.insert(items, {
   type = "item-with-inventory",
   name = "portable-cold-chain-pod",
   icon = "__base__/graphics/icons/steel-chest.png",
   icon_size = 64,
   subgroup = "intermediate-product",
-  order = "z[portable-pods]-b[loaded]",
+  order = "z[portable-pods]-a[pod]",
   stack_size = 1,
-  inventory_size = 15,
-  weight = 100,
+  inventory_size = pod_limits.base_slots,
+  quality_affects_inventory_size = true,
+  weight = pod_limits.outer_weight,
 })
 table.insert(items, {
   type = "item",

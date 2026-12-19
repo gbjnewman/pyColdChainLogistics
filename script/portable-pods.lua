@@ -3,11 +3,11 @@
 local scheduler = require("script.scheduler")
 local executor = require("script.executor")
 local config = require("script.config")
+local limits = require("shared.portable-pod-limits")
 
 local PACKER_NAME = "portable-pod-packer"
 local UNPACKER_NAME = "portable-pod-unpacker"
 local POD_NAME = "portable-cold-chain-pod"
-local SHELL_NAME = "portable-cold-chain-shell"
 local PORT_NAME = "portable-pod-output-port"
 
 local IDLE_TICKS = 120
@@ -70,7 +70,12 @@ end
 local function stack_signature(stack)
     if not stack.valid_for_read then return "-" end
     local quality = stack.quality and stack.quality.name or "normal"
-    return table.concat({stack.name, stack.count, quality, stack.spoil_tick or 0}, ":")
+    local identity = 0
+    if stack.name == POD_NAME then
+        local item = stack.item
+        identity = item and item.item_number or 0
+    end
+    return table.concat({stack.name, stack.count, quality, stack.spoil_tick or 0, identity}, ":")
 end
 local function snapshot_inventory(inventory)
     local snapshot = {}
@@ -98,32 +103,53 @@ local function idle_schedule(entry, tick)
 end
 local function is_eligible_cargo(stack)
     return stack.valid_for_read and not stack.is_item_with_inventory
-        and stack.name ~= POD_NAME and stack.name ~= SHELL_NAME
+        and stack.name ~= POD_NAME
+end
+local function payload_limit(pod_inventory)
+    return math.floor(limits.base_payload * #pod_inventory / limits.base_slots)
+end
+local function fitting_count(stack, remaining)
+    local weight = stack.prototype.weight
+    if weight <= 0 then return stack.count end
+    return math.min(stack.count, math.floor(remaining / weight))
 end
 local function process_packer(entry, tick, input, output)
     update_input_signature(entry, input, tick)
-    local shell_index
+    local pod_index, pod_inventory
     for index = 1, #input do
         local stack = input[index]
-        if stack.valid_for_read and stack.name == SHELL_NAME then
-            shell_index = index
-            break
+        if stack.valid_for_read and stack.name == POD_NAME then
+            local inventory = stack.get_inventory(defines.inventory.item_main)
+            if inventory and inventory.is_empty() then
+                pod_index, pod_inventory = index, inventory
+                break
+            end
         end
     end
-    if not shell_index then
+    if not pod_index then
         set_status(entry.entity, nil)
         idle_schedule(entry, tick)
         return entry.work
     end
-    local shell = input[shell_index]
+    local pod = input[pod_index]
+    local max_payload = payload_limit(pod_inventory)
+    -- Fail closed for modded qualities that exceed the declared rocket weight.
+    if max_payload + limits.tare > pod.prototype.weight then
+        set_status(entry.entity, "payload-limit", defines.entity_status_diode.red)
+        idle_schedule(entry, tick)
+        return entry.work
+    end
     local cargo_indices = {}
+    local fits = false
     for index = 1, #input do
-        if index ~= shell_index and is_eligible_cargo(input[index]) then
+        if index ~= pod_index and is_eligible_cargo(input[index]) then
             cargo_indices[#cargo_indices + 1] = index
+            if fitting_count(input[index], max_payload) > 0 then fits = true end
         end
     end
-    if #cargo_indices == 0 then
-        set_status(entry.entity, nil)
+    if #cargo_indices == 0 or not fits then
+        set_status(entry.entity, #cargo_indices > 0 and "payload-limit" or nil,
+            defines.entity_status_diode.yellow)
         idle_schedule(entry, tick)
         return entry.work
     end
@@ -133,38 +159,37 @@ local function process_packer(entry, tick, input, output)
         scheduler.schedule(entry, tick, last_change + IDLE_TICKS)
         return entry.work
     end
-    if output[1].valid_for_read then
+    if output[1].valid_for_read or not output[1].swap_stack(pod) then
         set_status(entry.entity, "output-blocked", defines.entity_status_diode.red)
         scheduler.schedule(entry, tick, tick + VISIT_TICKS)
         return entry.work
     end
-    local pod_spec = {name = POD_NAME, count = 1}
-    if shell.quality and shell.quality.name then pod_spec.quality = shell.quality.name end
-    if not output[1].set_stack(pod_spec) then
-        set_status(entry.entity, "output-blocked", defines.entity_status_diode.red)
-        scheduler.schedule(entry, tick, tick + VISIT_TICKS)
-        return entry.work
-    end
-    local pod_inventory = output[1].get_inventory(defines.inventory.item_main)
+    -- Move the item itself. Resolve the inventory again after moving it.
+    pod_inventory = output[1].get_inventory(defines.inventory.item_main)
     if not pod_inventory then
-        output[1].clear()
+        pod.swap_stack(output[1])
         set_status(entry.entity, "setup-failed", defines.entity_status_diode.red)
         scheduler.schedule(entry, tick, tick + VISIT_TICKS)
         return entry.work
     end
-    local moved, destination = false, 1
+    local moved, destination, remaining = false, 1, max_payload
     for _, source_index in ipairs(cargo_indices) do
         if destination > #pod_inventory then break end
         local source = input[source_index]
-        local before = source.valid_for_read and source.count or 0
-        if pod_inventory[destination].transfer_stack(source)
-            and (not source.valid_for_read or source.count < before) then
-            moved = true
-            destination = destination + 1
+        local amount = fitting_count(source, remaining)
+        if amount > 0 then
+            local before, weight = source.count, source.prototype.weight
+            pod_inventory[destination].transfer_stack(source, amount)
+            local transferred = before - (source.valid_for_read and source.count or 0)
+            if transferred > 0 then
+                remaining = remaining - transferred * weight
+                moved = true
+                destination = destination + 1
+            end
         end
     end
     if not moved then
-        output[1].clear()
+        pod.swap_stack(output[1])
         set_status(entry.entity, "transfer-failed", defines.entity_status_diode.red)
         scheduler.schedule(entry, tick, tick + VISIT_TICKS)
         if not entry.transfer_error_logged then
@@ -173,7 +198,6 @@ local function process_packer(entry, tick, input, output)
         end
         return entry.work
     end
-    shell.count = shell.count - 1
     entry.last_change_tick = tick
     entry.input_signature = snapshot_inventory(input)
     entry.transfer_error_logged = nil
@@ -231,14 +255,12 @@ local function process_unpacker(entry, tick, input, output)
         scheduler.schedule(entry, tick, tick + VISIT_TICKS)
         return entry.work
     end
-    local shell_spec = {name = SHELL_NAME, count = 1}
-    if pod_stack.quality and pod_stack.quality.name then shell_spec.quality = pod_stack.quality.name end
-    if output.insert(shell_spec) ~= 1 then
+    local target = first_empty_slot(output)
+    if not target or not target.swap_stack(pod_stack) then
         set_status(entry.entity, "output-blocked", defines.entity_status_diode.red)
         scheduler.schedule(entry, tick, tick + VISIT_TICKS)
         return entry.work
     end
-    pod_stack.clear()
     set_status(entry.entity, "unpacked", defines.entity_status_diode.green)
     scheduler.schedule(entry, tick)
     return entry.work

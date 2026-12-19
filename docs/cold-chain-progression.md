@@ -129,7 +129,7 @@ Each supported AAI loader family should have one cold-chain variant. Retain AAI'
 
 ### 5. Deep freezing and portable energy
 
-Keep three capability areas within the shared cold-chain progression:
+Keep four capability areas within the shared cold-chain progression:
 
 - **Thermal Engineering:** establishes the shared force-level preservation capability across ordinary cold-chain equipment.
 - **Thermal Efficiency:** a finite repeatable technology capped at level 10. It reduces energy consumed per unit of active preservation in powered systems, including portable pods and the powered freezing warehouse. It has diminishing returns and the proposed 25% minimum energy-use floor at level 10.
@@ -231,14 +231,16 @@ Portable pods have not been released, so no pod save migration is required. Thei
 
 ## Recommended implementation order
 
-1. Finalise the canonical prototype/item/recipe ID for each equipment family, with particular attention to duplicate inserters and cargo wagons.
-2. Implement force-level research caching and per-force elapsed-time history in the existing executor.
-3. Convert all generated tiered families (storage, inserters, cargo wagons and AAI loaders) to one canonical variant per role/type.
-4. Reconcile legacy refrigerators, preservation warehouses, preservation inserters/wagon, runtime settings and power-proxy energy; decommission legacy platform bays only after their bonus-slot cargo has been safely evacuated.
-5. Add JSON migrations for old entities/items/recipes and research-state carry-forward.
-6. Verify generated historical saves and representative Base, Full Py/PyHardMode, AAI and Space Age configurations, including rocket pod-count limits and a planet-to-platform pod journey.
-7. Complete the portable pod lifecycle and integrated route tests.
-8. Retire Transport Drones integration only after the portable replacement and existing-save policy are proven.
+Follow TODO.md as the authoritative worklist:
+
+1. Establish native item and rocket feasibility (P0/P0.1, passed).
+2. Complete same-item packing, unpacking, reuse and payload limits (P1.1).
+3. Implement rechargeable reserves and bounded preservation (P2).
+4. Define canonical equipment IDs, implement force-level research caching and history, and consolidate equipment families (P3).
+5. Convert old equipment, research, recipes, settings and power proxies safely; evacuate platform bonus-slot cargo before removing the old bays (P4).
+6. Apply the universal snowflake placeholder to the final equipment set, then verify integrated routes, research balance and generated save migrations (P5).
+7. Retire Transport Drones only after the replacement and existing-save policy are proven (P6).
+8. Prepare release documentation and metadata only when requested (P7).
 
 ## Open balance and implementation decisions
 

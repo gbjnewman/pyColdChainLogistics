@@ -23,7 +23,11 @@ local rocket_spoilable = table.deepcopy(spoilable)
 rocket_spoilable.name = "pccl-poc-rocket-spoilable"
 rocket_spoilable.order = "z[pccl]-portable-pod-rocket-poc"
 rocket_spoilable.spoil_ticks = 200000
-rocket_spoilable.weight = 1000
+rocket_spoilable.weight = pod.weight * 4
+local mass_cargo = table.deepcopy(data.raw.item["iron-plate"])
+mass_cargo.name = "pccl-poc-mass-cargo"
+mass_cargo.weight = 10000
+mass_cargo.stack_size = 50
 
 local single_slot_source = table.deepcopy(data.raw.container["steel-chest"])
 single_slot_source.name = "pccl-poc-single-slot-chest"
@@ -44,11 +48,11 @@ local rocket_silo = table.deepcopy(assert(
     "Space Age rocket silo prototype is missing"))
 rocket_silo.name = "pccl-poc-rocket-silo"
 rocket_silo.launch_to_space_platforms = true
-rocket_silo.lift_weight = 300
+rocket_silo.lift_weight = pod.weight * 3
 rocket_silo.energy_source = {type = "void"}
 rocket_silo.energy_usage = "1W"
 rocket_silo.active_energy_usage = "1W"
 rocket_silo.minable = nil
 rocket_silo.fast_replaceable_group = nil
 
-data:extend({pod, spoilable, rocket_spoilable, single_slot_source, rocket_silo})
+data:extend({pod, spoilable, rocket_spoilable, mass_cargo, single_slot_source, rocket_silo})
