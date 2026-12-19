@@ -685,7 +685,11 @@ local function run_portable_loop_test(event)
                 "Could not return the same pod to the packer")
             check(mass_slot.set_stack {name = "pccl-poc-mass-cargo", count = 50},
                 "Could not create the heavy stack for the second journey")
-            state.transfer_inserter.active = false
+            -- The first automated journey has finished. Remove its transfer
+            -- inserter so the second loaded pod remains in the output for
+            -- inspection. LuaEntity.active is read-only in Factorio 2.1.
+            state.transfer_inserter.destroy()
+            state.transfer_inserter = nil
             state.reuse_tick = event.tick
             state.phase = "waiting-for-reuse"
         elseif event.tick - state.second_unpacked_tick > 180 then
