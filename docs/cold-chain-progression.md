@@ -1,6 +1,6 @@
 # Unified cold-chain equipment progression and save migration
 
-**Status:** Approved design direction; P3a–P3c are merged. P3d cargo-wagon consolidation is in progress; research caps and measured balance validation remain outstanding  
+**Status:** Approved design direction; P3a–P3d and AAI loader consolidation are merged. P3e legacy refrigerator integration is in review; powered warehouse research, pod research and measured balance validation remain outstanding  
 **Last updated:** 19 December 2026
 
 ## Objective
@@ -9,7 +9,7 @@ Replace separate MK1/MK2/MK3 cold-chain equipment variants with one shared force
 
 The target includes all cold-chain equipment, not just stationary storage. The portable pod's energy reserve and cryogenic capability are additional research branches within the same overall progression. Individual pod quality remains a separate per-unit capacity improvement.
 
-## Implementation progress (P3a–P3d)
+## Implementation progress (P3a–P3e)
 
 The existing three cumulative refrigeration research IDs now feed a force-scoped rate history for canonical passive storage, cargo wagons, inserters and AAI loaders. Rates are 1× without research, then 5×, 10× and 20× as the existing research chain is completed. The owning force’s current research is the sole rate source for research-driven equipment, regardless of prototype name. The same placed equipment benefits from higher research without replacement. Research reversals, force resets and merges refresh the cache; a changed owner observed during the existing visit conservatively resets elapsed timing. No technology polling or new scheduler is introduced.
 
@@ -17,9 +17,11 @@ P3b removes generated passive equipment MK variants and their tier-upgrade recip
 
 P3c consolidates preservation inserters. Existing `preservation-*` prototype IDs are retained as the canonical fast, long-handed, bulk and Space Age stack inserters because they carry intentional additional electrical draw. The duplicate generated refrigerated versions are no longer created. The ordinary basic inserter retains its generated `refrigerated-inserter`. Each preservation-inserter recipe is gated by the matching ordinary inserter recipe and Thermal Engineering 1, and consumes the MK1 cooling unit rather than the legacy refrigerator. The separate Py preservation-inserter research and global inserter-rate setting are retired; Py and Space Age availability follows the ordinary inserter's native unlock.
 
-P3d reuses the existing `preservation-wagon` prototype as the single canonical cold-chain cargo wagon. It is a direct clone of the ordinary cargo wagon; the new recipe consumes one ordinary cargo wagon and eight MK1 cooling units, and the normal thermal unlock synchronizer requires both the ordinary wagon recipe and Thermal Engineering 1. The generated `refrigerated-cargo-wagon` duplicate and the separate global wagon-rate setting are retired. The legacy wagon technology identifier remains hidden for explicit P4 research migration.
+P3d reuses the existing `preservation-wagon` prototype as the single canonical cold-chain cargo wagon. It is a direct clone of the ordinary cargo wagon; the new recipe consumes one ordinary cargo wagon and eight MK1 cooling units, and the normal thermal unlock synchronizer requires both the ordinary wagon recipe and Thermal Engineering 1. The generated `refrigerated-cargo-wagon` duplicate and the separate global wagon-rate setting are retired. The legacy wagon technology identifier remains hidden for explicit P4 research migration. Merged in PR #139.
 
-The remaining P3 work includes legacy refrigerator/warehouse consolidation, research-derived powered energy parameters and portable-pod research. Historical save migration remains P4; intermediate development builds are not required to preserve old-save compatibility. The following implementation audit is a historical pre-P3 snapshot.
+P3e brings the existing `refrigerater` and three `logistic-refrigerater-*` prototypes into the same force-level thermal equipment table without renaming them. Their distinct capacities and logistic roles remain intact. Each recipe consumes its matching ordinary steel/logistic chest and four MK1 cooling units; the unlock synchronizer requires both that ordinary recipe and Thermal Engineering 1. The legacy refrigerator-rate setting remains registered for P4 settings migration but no longer controls these entities. The old refrigerator technology IDs remain hidden for explicit P4 research migration. Runtime coverage checks force isolation, research reversals and elapsed-time boundaries; the Py/PyHardMode decay matrix exercises the legacy refrigerator at each research level.
+
+The remaining P3 work includes legacy preservation-warehouse consolidation, research-derived powered energy parameters and portable-pod research. Historical save migration remains P4; intermediate development builds are not required to preserve old-save compatibility. The following implementation audit is a historical pre-P3 snapshot.
 
 ## Pre-P3 implementation audit (historical)
 
@@ -199,7 +201,7 @@ Create explicit JSON prototype migrations for all retired generated variants and
 - generated cold-chain inserters and legacy preservation inserters;
 - generated refrigerated cargo wagons and the legacy preservation wagon;
 - AAI loader variants and their companion pipe/tank prototypes;
-- legacy refrigerators/logistic refrigerators where a prototype rename is genuinely needed;
+- legacy refrigerators/logistic refrigerators retain their established persisted IDs; migrate their research and rate-setting state rather than renaming the entities;
 - legacy and generated freezer-class storage;
 - legacy Space Age platform cargo and unloading bays, decommissioned after lossless evacuation of their bonus-slot cargo.
 

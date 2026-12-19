@@ -2,6 +2,7 @@ local fixtures = require("tests.support.preservation-fixtures")
 local config = require("script.config")
 local executor = require("script.executor")
 local scheduler = require("script.scheduler")
+local research_force = require("tests.support.thermal-force")
 local SPOILABLE_ITEM = fixtures.SPOILABLE_ITEM
 local WAREHOUSE_POWER_CAPACITY = fixtures.WAREHOUSE_POWER_CAPACITY
 local add_spoilable = fixtures.add_spoilable
@@ -16,7 +17,7 @@ return function()
             "The optimisation test requires the Space Age jellynut item")
 
         config.skip_unchanged = true
-        local fridge = create_entity("refrigerater")
+        local fridge = create_entity("refrigerater", research_force(1))
         local inventory = fridge.get_inventory(defines.inventory.chest)
         local stack = add_spoilable(inventory)
         executor.probe_remove(fridge.unit_number)
@@ -68,7 +69,7 @@ return function()
     end)
 
     test("Legacy timing-state migration", function()
-        local fridge = create_entity("refrigerater")
+        local fridge = create_entity("refrigerater", research_force(1))
         add_spoilable(fridge.get_inventory(defines.inventory.chest))
 
         after_ticks(22, function()
@@ -77,7 +78,7 @@ return function()
                 "The refrigerator did not establish a slot baseline before the simulated upgrade")
 
             storage.preservation_upgrade_test_unit = fridge.unit_number
-            storage.preservation_state_version = 1
+            storage.preservation_state_version = 5
         end)
     end).after_reload_mods(function()
         after_ticks(2, function()
@@ -85,8 +86,8 @@ return function()
             assert(unit_number, "The simulated upgrade lost its test entity identifier")
 
             local entry = scheduler.entry_for(unit_number)
-            assert(storage.preservation_state_version == 5,
-                "The old preservation state version was not migrated")
+            assert(storage.preservation_state_version == 6,
+                "The previous preservation state version was not migrated")
             assert(entry and entry.slot_state_ready == false,
                 "The old preservation state retained a stale slot baseline")
 
@@ -95,6 +96,27 @@ return function()
                 entity.destroy { raise_destroy = true }
             end
             storage.preservation_upgrade_test_unit = nil
+        end)
+    end)
+
+    test("Legacy refrigerator descriptor refresh", function()
+        local fridge = create_entity("refrigerater", research_force(1))
+        local entry = assert(scheduler.entry_for(fridge.unit_number))
+        assert(entry.shared_thermal and entry.rate_key == nil,
+            "A new refrigerator did not use the shared thermal descriptor")
+
+        entry.shared_thermal = nil
+        entry.force_index = nil
+        entry.rate_key = "fridge"
+        storage.preservation_state_version = 5
+
+        after_ticks(2, function()
+            assert(storage.preservation_state_version == 6,
+                "The tracked-descriptor state version was not refreshed")
+            assert(entry.shared_thermal and entry.rate_key == nil
+                and entry.force_index == fridge.force.index,
+                "The cached refrigerator descriptor was not refreshed")
+            fridge.destroy { raise_destroy = true }
         end)
     end)
 
@@ -136,7 +158,7 @@ return function()
         local expected_slots = 0
 
         for i = 1, 50 do
-            local fridge = create_entity("refrigerater")
+            local fridge = create_entity("refrigerater", research_force(1))
             local inventory = fridge.get_inventory(defines.inventory.chest)
             expected_slots = expected_slots + fill_inventory(inventory)
             unit_numbers[#unit_numbers + 1] = fridge.unit_number

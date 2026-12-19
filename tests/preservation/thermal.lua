@@ -5,7 +5,6 @@ local executor = require("script.executor")
 local cold = require("script.thermal-state")
 local research = require("script.thermal-research")
 local thermal = require("shared.thermal")
-local DEFAULT_RATES = fixtures.DEFAULT_RATES
 local WAREHOUSE_POWER_CAPACITY = fixtures.WAREHOUSE_POWER_CAPACITY
 local WAREHOUSE_POWER_THRESHOLD = fixtures.WAREHOUSE_POWER_THRESHOLD
 local add_spoilable = fixtures.add_spoilable
@@ -52,9 +51,8 @@ return function()
     test("Existing equipment follows its force research without retroactive credit", function()
         local a = game.create_force("pccl-thermal-rate-a")
         local b = game.create_force("pccl-thermal-rate-b")
-        local chest_a = create_entity("refrigerated-steel-chest")
-        local chest_b = create_entity("refrigerated-steel-chest")
-        chest_a.force, chest_b.force = a, b
+        local chest_a = create_entity("refrigerater", a)
+        local chest_b = create_entity("refrigerater", b)
         a.technologies[thermal.tiers[1].id].researched = true
         b.technologies[thermal.tiers[1].id].researched = true
         local entry_a = assert(scheduler.entry_for(chest_a.unit_number))
@@ -391,30 +389,55 @@ return function()
     end)
 
     test("Preservation-rate history", function()
-        local fridge = create_entity("refrigerater")
+        local force = game.create_force("pccl-fridge-rate-history")
+        local fridge = create_entity("refrigerater", force)
+        local entry = assert(scheduler.entry_for(fridge.unit_number))
         local stack = add_spoilable(fridge.get_inventory(defines.inventory.chest))
+        assert(entry.shared_thermal and research.rate(entry) == 1,
+            "An unresearched legacy refrigerator did not use the base thermal rate")
+
+        local function recovered(from_tick, to_tick, rate)
+            return to_tick - from_tick
+                - (math.floor(to_tick / rate) - math.floor(from_tick / rate))
+        end
 
         after_ticks(22, function()
+            executor.process_entry(entry, game.tick)
             local baseline = stack.spoil_tick
-
-            set_rate("fridge", 1)
+            local start = game.tick
+            force.technologies[thermal.tiers[1].id].researched = true
+            assert(research.rate(entry) == 5, "Thermal Engineering 1 did not improve the refrigerator")
+            local history = storage.force_thermal_history[force.index]
+            local high_rate_start = history[#history].tick
+            assert(history[#history].rate == 5, "The high-rate research boundary was not recorded")
             after_ticks(5, function()
-                set_rate("fridge", DEFAULT_RATES.fridge)
+                force.technologies[thermal.tiers[1].id].researched = false
+                assert(research.rate(entry) == 1, "Reversing Thermal Engineering did not restore base preservation")
+                history = storage.force_thermal_history[force.index]
+                local lower_rate_start = history[#history].tick
+                assert(history[#history].rate == 1, "The base-rate research boundary was not recorded")
                 after_ticks(14, function()
-                    local recovered = stack.spoil_tick - baseline
-                    assert(recovered >= 10 and recovered <= 14,
-                        "Expected only the rate-5 portions of the interval to be recovered; got "
-                            .. recovered .. " ticks")
+                    local now = game.tick
+                    executor.process_entry(entry, now)
+                    local expected = recovered(start, high_rate_start, 1)
+                        + recovered(high_rate_start, lower_rate_start, 5)
+                        + recovered(lower_rate_start, now, 1)
+                    assert(stack.spoil_tick - baseline == expected,
+                        "The refrigerator did not split elapsed preservation at the recorded research boundaries")
+                    game.merge_forces(force, game.forces.neutral)
                 end)
             end)
         end)
     end)
 
     test("Normal decay and complete preservation", function()
-        set_rate("fridge", 1)
         set_rate("warehouse", 0)
 
-        local fridge = create_entity("refrigerater")
+        local force = game.create_force("pccl-unresearched-refrigerator")
+        local fridge = create_entity("refrigerater", force)
+        local fridge_entry = assert(scheduler.entry_for(fridge.unit_number))
+        assert(fridge_entry.shared_thermal and research.rate(fridge_entry) == 1,
+            "An unresearched refrigerator did not use the base thermal rate")
         local warehouse, proxy = create_warehouse()
         proxy.energy = WAREHOUSE_POWER_CAPACITY
         assert(proxy.energy > WAREHOUSE_POWER_THRESHOLD,
@@ -434,6 +457,7 @@ return function()
                     "An ordinary refrigerator preserved items at rate 1")
                 assert(warehouse_stack.spoil_tick > warehouse_baseline,
                     "A powered warehouse with rate 0 did not fully preserve its contents")
+                game.merge_forces(force, game.forces.neutral)
             end)
         end)
     end)

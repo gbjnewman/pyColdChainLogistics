@@ -5,7 +5,6 @@
 local config = require("script.config")
 local research_test = require("tests.research-unlocks")
 local storage_test = require("tests.storage-variants")
-local executor = require("script.executor")
 local scheduler = require("script.scheduler")
 local research = require("script.thermal-research")
 local research_force = require("tests.support.thermal-force")
@@ -109,13 +108,9 @@ local function begin()
             "Unexpected rates in the fresh Py save")
     end
     local rate = RATES[rate_index]
-    local old_rates = {}
-    for key, value in pairs(config.rates) do old_rates[key] = value end
-    config.rates.fridge = rate
-    executor.record_rate_change(game.tick, old_rates, config.rates)
-
+    local force = research_force(rate_index - 1)
     local surface = game.surfaces.nauvis
-    local fridge = create(surface, "refrigerater", 0)
+    local fridge = create(surface, "refrigerater", 0, force)
     -- The PyHardMode steel chest has only 20 slots; the full nuclear
     -- subgroup matrix needs more. Use an ordinary, non-refrigerated Py
     -- warehouse as the natural-decay control for every item.
@@ -201,7 +196,7 @@ local function begin()
         end
         cases[#cases + 1] = {entity = entity, inventory = inv, records = records, keys = keys}
     end
-    add_case(fridge)
+    add_case(fridge, rate)
     if rate_index > 1 then
         local tier = rate_index - 1
         local force = research_force(tier)
@@ -347,7 +342,7 @@ local function observe()
     state = nil
     rate_index = rate_index + 1
     if rate_index > #RATES then
-        log("PY-DECAY PASS: biological preservation, Py nuclear and natural transformation exclusions, legacy rates, shared research levels and natural controls")
+        log("PY-DECAY PASS: biological preservation, Py nuclear and natural transformation exclusions, shared research levels and legacy warehouse/platform rate controls")
         decay_done = true
     end
 end

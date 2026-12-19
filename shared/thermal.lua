@@ -1,6 +1,6 @@
 -- Thermal variants shared by the data stage and runtime.
--- Ordinary item, recipe and entity IDs coincide for these supported machines.
--- Keep the legacy 1.1.0 IDs separate: their rates and recipes are unchanged.
+-- Generated equipment uses its ordinary item/recipe/entity ID as the source.
+-- Retained variants can set `unlock_recipe` to name their ordinary equipment gate.
 local thermal = {}
 
 -- Three research levels, followed by powered deep freezing. Equipment
@@ -34,6 +34,19 @@ thermal.equipment = {
     { ordinary = "buffer-chest",           type = "logistic-container", kind = "container", units = 4 },
     { ordinary = "cargo-wagon", type = "cargo-wagon", kind = "container", units = 8,
         variant = "preservation-wagon", existing = true },
+    -- Legacy refrigerators are distinct storage roles. Keep their persisted
+    -- prototype IDs; unlock them from the matching ordinary chest recipe.
+    { ordinary = "refrigerater", type = "container", kind = "container", units = 4,
+        variant = "refrigerater", existing = true, unlock_recipe = "steel-chest" },
+    { ordinary = "logistic-refrigerater-passive-provider", type = "logistic-container",
+        kind = "container", units = 4, variant = "logistic-refrigerater-passive-provider",
+        existing = true, unlock_recipe = "passive-provider-chest" },
+    { ordinary = "logistic-refrigerater-requester", type = "logistic-container",
+        kind = "container", units = 4, variant = "logistic-refrigerater-requester",
+        existing = true, unlock_recipe = "requester-chest" },
+    { ordinary = "logistic-refrigerater-buffer", type = "logistic-container",
+        kind = "container", units = 4, variant = "logistic-refrigerater-buffer",
+        existing = true, unlock_recipe = "buffer-chest" },
 }
 
 -- PyIndustry has four explicit storage families, each with ordinary and

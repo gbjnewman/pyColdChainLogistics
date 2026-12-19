@@ -19,12 +19,12 @@ local set_rate = fixtures.set_rate
 local reserve_position = fixtures.reserve_position
 
 return function()
-    test("Legacy storage rates and shared wagon research", function()
+    test("Shared refrigerator and wagon research with legacy warehouse/platform rates", function()
         set_rate("fridge", 1)
         set_rate("warehouse", 0)
         set_rate("platform", 1)
 
-        local fridge = create_entity("refrigerater")
+        local fridge = create_entity("refrigerater", research_force(1))
         local wagon = create_preservation_wagon("preservation-wagon", research_force(2))
         local inserter = create_entity("preservation-fast-inserter", research_force(3))
         local warehouse, proxy = create_warehouse()
@@ -43,8 +43,8 @@ return function()
         local inserter_entry = scheduler.entry_for(inserter.unit_number)
         local warehouse_entry = scheduler.entry_for(warehouse.unit_number)
         local platform_entry = scheduler.entry_for(scheduler.platform_key(platform.surface.name))
-        assert(fridge_entry and fridge_entry.rate_key == "fridge",
-            "Refrigerators were not assigned their independent rate")
+        assert(fridge_entry and fridge_entry.shared_thermal and research.rate(fridge_entry) == 5,
+            "Legacy refrigerators did not use their owning force's Thermal Engineering research")
         assert(wagon_entry and wagon_entry.shared_thermal and research.rate(wagon_entry) == 10,
             "Preservation wagons did not use the owning force's Thermal Engineering research")
         assert(inserter_entry and inserter_entry.shared_thermal
@@ -91,8 +91,10 @@ return function()
 
             local wagon_rate = research.rate(wagon_entry)
             local aged = math.floor(now / wagon_rate) - math.floor(wagon_start / wagon_rate)
-            assert(fridge_stack.spoil_tick == fridge_baseline,
-                "The refrigerator did not use its rate-1 setting")
+            local fridge_rate = research.rate(fridge_entry)
+            local fridge_aged = math.floor(now / fridge_rate) - math.floor(wagon_start / fridge_rate)
+            assert(fridge_stack.spoil_tick == fridge_baseline + 22 - fridge_aged,
+                "The legacy refrigerator was incorrectly controlled by its retired global rate setting")
             assert(wagon_stack.spoil_tick == wagon_baseline + 22 - aged,
                 "The preservation wagon did not use its force's research rate")
             assert(held_stack.spoil_tick > inserter_baseline,

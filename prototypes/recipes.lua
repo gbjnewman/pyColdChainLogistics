@@ -2,30 +2,16 @@ local helpers = require("prototypes.helpers")
 local logistic_fridge_types = helpers.logistic_fridge_types
 local has_unloading_bay = helpers.has_unloading_bay
 
--- Determine energy cell type based on available mods.
--- The Tiberium mod's internal name is "Factorio-Tiberium"; the old spelling
--- ("Tirberium") never matched, so this substitution has never happened for
--- anyone. info.json carries a hidden optional dependency on it so its items are
--- defined by the time this runs; the data.raw check keeps us on the vanilla
--- cell rather than referencing an item that is not there, should a version of
--- that mod ever not ship it.
-local energy_cell = "uranium-fuel-cell"
-if mods["Factorio-Tiberium"] and data.raw.item["tiberium-fuel-cell"] then
-  energy_cell = "tiberium-fuel-cell"
-end
-
 local recipes = {
   -- Basic refrigerator
   {
       type = "recipe",
       name = "refrigerater",
       enabled = false,
+      alternative_unlock_methods = {"cold-chain-refrigeration-mk1"},
       ingredients = {
           {type = "item", name = "steel-chest", amount = 1},
-          {type = "item", name = "electric-engine-unit", amount = 1},
-          {type = "item", name = "processing-unit", amount = 1},
-          {type = "item", name = energy_cell, amount = 1},
-          {type = "item", name = "plastic-bar", amount = 10}
+          {type = "item", name = "cold-chain-cooling-unit-mk1", amount = 4}
       },
       results = {{type = "item", name = "refrigerater", amount = 1}}
   },
@@ -107,10 +93,10 @@ for _, fridge_type in pairs(logistic_fridge_types) do
       type = "recipe",
       name = fridge_type.name,
       enabled = false,
+      alternative_unlock_methods = {"cold-chain-refrigeration-mk1"},
       ingredients = {
-          {type = "item", name = "refrigerater", amount = 1},
-          {type = "item", name = "processing-unit", amount = 1},
-          {type = "item", name = "advanced-circuit", amount = 2}
+          {type = "item", name = fridge_type.logistic_mode .. "-chest", amount = 1},
+          {type = "item", name = "cold-chain-cooling-unit-mk1", amount = 4}
       },
       results = {{type = "item", name = fridge_type.name, amount = 1}}
   })
