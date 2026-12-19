@@ -2,6 +2,8 @@
 
 ## Finding
 
+*Historical pre-P3 measurement:* these measurements used the former global inserter-rate setting (20, 10, 5 and 0). The rate-0 row represented full preservation and is not a level in the current shared research progression. The current Thermal Engineering rates are 1× without research, then 5×, 10× and 20×.
+
 Inserter preservation is observation-based. The scheduler must observe the same stack in the inserter hand more than once before it can recover spoil time. A transfer that completes between observations receives no recovery.
 
 In the generated Factorio 2.1.25 Space Age test, unchanged held stacks were revisited at 20-tick intervals. Normal active transfers were usually too short to receive a second observation. Blocked inserters received the expected preservation.

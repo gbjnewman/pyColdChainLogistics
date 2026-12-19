@@ -16,10 +16,16 @@ thermal.tiers = {
 
 thermal.equipment = {
     { ordinary = "inserter",               type = "inserter",           kind = "inserter",  units = 1 },
-    { ordinary = "long-handed-inserter",   type = "inserter",           kind = "inserter",  units = 1 },
-    { ordinary = "fast-inserter",          type = "inserter",           kind = "inserter",  units = 1 },
-    { ordinary = "bulk-inserter",          type = "inserter",           kind = "inserter",  units = 2 },
-    { ordinary = "stack-inserter",         type = "inserter",           kind = "inserter",  units = 4, mod = "space-age" },
+    -- Keep the existing powered preservation inserters as the canonical
+    -- cold-chain versions. They retain their intended additional energy draw.
+    { ordinary = "long-handed-inserter", type = "inserter", kind = "inserter",
+        units = 1, variant = "preservation-long-inserter", existing = true },
+    { ordinary = "fast-inserter", type = "inserter", kind = "inserter",
+        units = 1, variant = "preservation-fast-inserter", existing = true },
+    { ordinary = "bulk-inserter", type = "inserter", kind = "inserter",
+        units = 2, variant = "preservation-bulk-inserter", existing = true },
+    { ordinary = "stack-inserter", type = "inserter", kind = "inserter",
+        units = 4, mod = "space-age", variant = "preservation-stack-inserter", existing = true },
     { ordinary = "steel-chest",            type = "container",          kind = "container", units = 4 },
     { ordinary = "passive-provider-chest", type = "logistic-container", kind = "container", units = 4 },
     { ordinary = "active-provider-chest",  type = "logistic-container", kind = "container", units = 4 },
@@ -79,6 +85,7 @@ end
 function thermal.variant_name(equipment, tier)
     if tier == 4 then return "freezing-" .. equipment.ordinary end
     assert(tier == nil or tier == 1, "Refrigerated equipment has no MK variants")
+    if equipment.variant then return equipment.variant end
     if equipment.kind == "loader" then
         -- Retain AAI's aai-...-loader naming contract.
         return (equipment.ordinary:gsub("%-loader$", "-cold-chain-loader"))

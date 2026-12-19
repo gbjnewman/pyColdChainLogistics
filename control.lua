@@ -67,12 +67,6 @@ describe({ "preservation-wagon" },
          { kind = "container", rate_key = "wagon",
            inventory = defines.inventory.cargo_wagon })
 
-describe({ "preservation-fast-inserter",
-           "preservation-long-inserter",
-           "preservation-bulk-inserter",
-           "preservation-stack-inserter" },
-         { kind = "inserter", rate_key = "inserter" })
-
 describe({ "preservation-warehouse" },
          { kind = "warehouse", rate_key = "warehouse",
            inventory = defines.inventory.chest })
@@ -850,36 +844,11 @@ end
 
 ---- Lifecycle ----
 
--- Transfer previously earned inserter research to the split Py technologies
--- only when their new prerequisites have already been researched. This runs
--- once on upgrade, not every time a configuration changes.
-local function migrate_py_inserter_research()
-    if storage.py_inserter_research_migrated then return end
-    for _, force in pairs(game.forces) do
-        local technologies = force.technologies
-        local long = technologies["preservation-long-inserter-tech"]
-        local bulk = technologies["preservation-bulk-inserter-tech"]
-        if not (long and bulk) then return end
-        if technologies["preservation-fast-inserter"].researched then
-            for _, technology in ipairs({long, bulk}) do
-                local ready = true
-                for _, prerequisite in pairs(technology.prerequisites) do
-                    if not prerequisite.researched then ready = false; break end
-                end
-                if ready then technology.researched = true end
-            end
-        end
-    end
-    storage.py_inserter_research_migrated = true
-end
-
-
 script.on_load(init_events)
 
 script.on_init(function()
     config.initialize_rate_settings()
     legacy.migrate()
-    migrate_py_inserter_research()
     scheduler.init_state()
     init_events()
     local reset_timing = migrate_storage()
@@ -890,7 +859,6 @@ end)
 script.on_configuration_changed(function(event)
     legacy.migrate(event)
     config.migrate_legacy_rates()
-    migrate_py_inserter_research()
     config.refresh()
     scheduler.init_state()
     init_events()

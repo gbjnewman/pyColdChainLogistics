@@ -170,7 +170,7 @@ for _, equipment in ipairs(thermal.equipment) do
     local entity = data.raw[equipment.type] and data.raw[equipment.type][ordinary]
     local item = data.raw.item[ordinary]
         or (data.raw["item-with-entity-data"] and data.raw["item-with-entity-data"][ordinary])
-    if (not equipment.mod or mods[equipment.mod])
+    if not equipment.existing and (not equipment.mod or mods[equipment.mod])
         and entity and item and item.place_result == ordinary
         and data.raw.recipe[ordinary] and entity.minable
         and (equipment.kind ~= "loader" or not data.raw.recipe[ordinary].hidden) then

@@ -22,13 +22,12 @@ return function()
     test("Independent equipment preservation rates", function()
         set_rate("fridge", 1)
         set_rate("wagon", 5)
-        set_rate("inserter", 0)
         set_rate("warehouse", 0)
         set_rate("platform", 1)
 
         local fridge = create_entity("refrigerater")
         local wagon = create_preservation_wagon()
-        local inserter = create_entity("preservation-fast-inserter")
+        local inserter = create_entity("preservation-fast-inserter", research_force(3))
         local warehouse, proxy = create_warehouse()
         proxy.energy = WAREHOUSE_POWER_CAPACITY
 
@@ -49,8 +48,9 @@ return function()
             "Refrigerators were not assigned their independent rate")
         assert(wagon_entry and wagon_entry.rate_key == "wagon",
             "Preservation wagons were not assigned their independent rate")
-        assert(inserter_entry and inserter_entry.rate_key == "inserter",
-            "Preservation inserters were not assigned their independent rate")
+        assert(inserter_entry and inserter_entry.shared_thermal
+            and research.rate(inserter_entry) == 20,
+            "Preservation inserters did not use the owning force's thermal research")
         assert(warehouse_entry and warehouse_entry.rate_key == "warehouse",
             "Freezing warehouses were not assigned their independent rate")
         assert(platform_entry and platform_entry.rate_key == "platform",
@@ -94,7 +94,7 @@ return function()
                 and wagon_stack.spoil_tick < wagon_baseline + 22,
                 "The wagon did not use its independent rate-5 setting")
             assert(held_stack.spoil_tick > inserter_baseline,
-                "The inserter did not use its rate-0 full-preservation setting")
+                "The inserter did not use its Thermal Engineering research rate")
             assert(warehouse_stack.spoil_tick > warehouse_baseline,
                 "The powered warehouse did not use its rate-0 full-preservation setting")
             assert(platform_stack.spoil_tick == platform_baseline,
@@ -103,7 +103,7 @@ return function()
     end)
 
     test("Inserter held-stack preservation", function()
-        local inserter = create_entity("preservation-fast-inserter")
+        local inserter = create_entity("preservation-fast-inserter", research_force(3))
         local held_stack = inserter.held_stack
         assert(held_stack.set_stack { name = SPOILABLE_ITEM, count = 1 },
             "Could not put the test item into the inserter hand")
@@ -126,7 +126,7 @@ return function()
             "preservation-bulk-inserter",
             "preservation-stack-inserter",
         }
-        local rates = {20, 10, 5, 0}
+        local rates = {20, 10, 5, 1}
         local remaining_fractions = {0.10, 0.35, 0.60, 0.85}
         local qualities = {"normal", "uncommon", "rare", "epic"}
         local full_life = prototypes.item[SPOILABLE_ITEM].get_spoil_ticks()
@@ -147,9 +147,9 @@ return function()
             return count
         end
 
-        local function create_rig(name, start_tick, blocked)
+        local function create_rig(name, start_tick, blocked, force)
             local surface = game.surfaces.nauvis
-            local force = game.forces.player
+            force = force or game.forces.player
             local target = {x = reserve_position() * 24, y = 100}
             local position = surface.find_non_colliding_position(name, target, 32, 1)
             if not position then
@@ -297,12 +297,8 @@ return function()
             for i = 2, #item.observation_ticks do
                 local from_tick, to_tick = item.observation_ticks[i - 1], item.observation_ticks[i]
                 local elapsed = to_tick - from_tick
-                if rate == 0 then
-                    recovered = recovered + elapsed
-                else
-                    local aged = math.floor(to_tick / rate) - math.floor(from_tick / rate)
-                    recovered = recovered + elapsed - aged
-                end
+                local aged = math.floor(to_tick / rate) - math.floor(from_tick / rate)
+                recovered = recovered + elapsed - aged
             end
             return recovered
         end
@@ -332,8 +328,11 @@ return function()
             end
             local interval_report = #intervals > 0 and table.concat(intervals, ",") or "none"
             if blocked then
-                assert(#item.observation_ticks >= 2 and actual > 0,
-                    "Blocked control did not demonstrate repeated-observation recovery")
+                assert(#item.observation_ticks >= 2,
+                    "Blocked control did not demonstrate repeated observations")
+                if rate > 1 then
+                    assert(actual > 0, "Research-enabled blocked control recovered no spoil time")
+                end
                 log(("INSERTER-BLOCKED rate=%d count=%d held=%d observations=%d intervals=%s recovery=%d"):format(
                     rate, rig.transfer_count, held_ticks, #item.observation_ticks, interval_report, actual))
             else
@@ -406,13 +405,13 @@ return function()
         local function start_group(index)
             local rate = rates[index]
             if not rate then return end
-            set_rate("inserter", rate)
+            local force = research_force(4 - index)
             local start_tick = game.tick
             local group = {}
             for _, name in ipairs(inserter_types) do
-                group[#group + 1] = create_rig(name, start_tick, false)
+                group[#group + 1] = create_rig(name, start_tick, false, force)
             end
-            local blocked = create_rig("preservation-fast-inserter", start_tick, true)
+            local blocked = create_rig("preservation-fast-inserter", start_tick, true, force)
 
             local function step()
                 local tick = game.tick
@@ -539,11 +538,13 @@ return function()
             chest_counts[tier] = #scheduler.chunk_keys(chest.unit_number)
             chest_work[tier] = add(chest, chest_stack, tier)
 
-            local inserter = create_entity("refrigerated-inserter", force)
-            local held = inserter.held_stack
-            assert(held.set_stack {name = SPOILABLE_ITEM, count = 1})
-            held.spoil_tick = start + 10000
-            assert(add(inserter, held, tier) == 1, "Inserter cost more than one slot")
+            for _, name in ipairs({"refrigerated-inserter", "preservation-fast-inserter"}) do
+                local inserter = create_entity(name, force)
+                local held = inserter.held_stack
+                assert(held.set_stack {name = SPOILABLE_ITEM, count = 1})
+                held.spoil_tick = start + 10000
+                assert(add(inserter, held, tier) == 1, "Inserter cost more than one slot")
+            end
         end
         local wagon = create_preservation_wagon("refrigerated-cargo-wagon", research_force(2))
         add(wagon, add_spoilable(wagon.get_inventory(defines.inventory.cargo_wagon)), 2)
@@ -555,7 +556,6 @@ return function()
         after_ticks(50, function()
             -- Legacy settings must not affect shared-research equipment.
             set_rate("fridge", 1)
-            set_rate("inserter", 1)
             set_rate("wagon", 1)
             after_ticks(50, function()
                 local now = game.tick

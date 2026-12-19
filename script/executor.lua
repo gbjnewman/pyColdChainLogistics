@@ -289,11 +289,10 @@ end
 -- an entry gets exactly twice the nudge of one visited after 30, so the
 -- effective spoil rate is identical either way. Counting whole rate boundaries
 -- crossed makes the slowed rate exact without carrying a remainder.
-local RATE_KEYS = { "fridge", "wagon", "inserter", "warehouse", "platform" }
+local RATE_KEYS = { "fridge", "wagon", "warehouse", "platform" }
 
 local RATE_KEY_BY_KIND = {
     container = "fridge",
-    inserter = "inserter",
     warehouse = "warehouse",
     platform = "platform",
 }
@@ -409,8 +408,8 @@ local function recovery_for(entry, elapsed, tick)
     if entry.shared_thermal then
         return research.recovery(entry, from_tick, tick, recovery_at_rate)
     end
-    -- Transitional drone tiers keep their fixed rate and legacy equipment
-    -- continues to use its existing global-setting history.
+    -- Transitional drone tiers keep their fixed rate. Legacy refrigerators,
+    -- wagons and warehouses continue to use their global-setting history.
     if entry.fixed_rate then
         return recovery_at_rate(from_tick, tick, entry.fixed_rate)
     end

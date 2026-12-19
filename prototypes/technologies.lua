@@ -129,7 +129,8 @@ local technologies = {
       }
   },
 
-  -- Preservation inserters
+  -- Historical preservation-inserter research ID. The retirement pass hides
+  -- this technology; current inserter recipes use Thermal Engineering.
   {
       type = "technology",
       name = "preservation-fast-inserter",

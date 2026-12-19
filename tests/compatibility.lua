@@ -12,10 +12,9 @@ describe("Compatibility", function()
         assert(config.rates
             and config.rates.fridge >= 0
             and config.rates.wagon >= 0
-            and config.rates.inserter >= 0
             and config.rates.warehouse >= 0
             and config.rates.platform >= 0,
-            "The five runtime preservation-rate settings were not loaded")
+            "The four runtime preservation-rate settings were not loaded")
         assert(config.SLOT_BUDGET and config.SLOT_BUDGET > 0,
             "The scheduler slot budget was not loaded")
 
@@ -118,7 +117,6 @@ describe("Compatibility", function()
         for name, expected in pairs{
             ["fridge-freeze-rate"] = 5,
             ["fridge-wagon-freeze-rate"] = 10,
-            ["fridge-inserter-freeze-rate"] = 20,
             ["fridge-warehouse-freeze-rate"] = 0,
             ["fridge-platform-freeze-rate"] = 0,
         } do

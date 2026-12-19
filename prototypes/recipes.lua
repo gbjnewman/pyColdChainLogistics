@@ -67,7 +67,7 @@ local recipes = {
       ingredients = {
           {type = "item", name = "fast-inserter", amount = 1},
           {type = "item", name = "electronic-circuit", amount = 2},
-          {type = "item", name = "refrigerater", amount = 1}
+          {type = "item", name = "cold-chain-cooling-unit-mk1", amount = 1}
       },
       results = {{type = "item", name = "preservation-fast-inserter", amount = 1}}
   },
@@ -80,7 +80,7 @@ local recipes = {
       ingredients = {
           {type = "item", name = "long-handed-inserter", amount = 1},
           {type = "item", name = "electronic-circuit", amount = 3},
-          {type = "item", name = "refrigerater", amount = 1}
+          {type = "item", name = "cold-chain-cooling-unit-mk1", amount = 1}
       },
       results = {{type = "item", name = "preservation-long-inserter", amount = 1}}
   },
@@ -93,7 +93,7 @@ local recipes = {
       ingredients = {
           {type = "item", name = "bulk-inserter", amount = 1},
           {type = "item", name = "advanced-circuit", amount = 2},
-          {type = "item", name = "refrigerater", amount = 1}
+          {type = "item", name = "cold-chain-cooling-unit-mk1", amount = 2}
       },
       results = {{type = "item", name = "preservation-bulk-inserter", amount = 1}}
   },
@@ -135,7 +135,7 @@ if mods["space-age"] then
           {type = "item", name = "stack-inserter", amount = 1},
           {type = "item", name = "advanced-circuit", amount = 4},
           {type = "item", name = "processing-unit", amount = 1},
-          {type = "item", name = "refrigerater", amount = 1}
+          {type = "item", name = "cold-chain-cooling-unit-mk1", amount = 4}
       },
       results = {{type = "item", name = "preservation-stack-inserter", amount = 1}}
   })

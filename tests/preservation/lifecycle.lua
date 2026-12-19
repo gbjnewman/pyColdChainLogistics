@@ -124,11 +124,6 @@ return function()
         local source = game.create_force("cold-chain-lifecycle-source")
         local destination = game.create_force("cold-chain-lifecycle-destination")
         warehouse.force, proxy.force = source, source
-        local source_index = source.index
-        -- Model the per-force grant that historical configuration migration records.
-        storage.legacy_recipe_access[source_index] = {["preservation-long-inserter"] = true}
-        source.technologies["preservation-fast-inserter"].researched = true
-        assert(source.recipes["preservation-long-inserter"].enabled, "The source grant was not applied")
         local entry = scheduler.entry_for(warehouse.unit_number)
         local stack = fixtures.add_spoilable_at(warehouse.get_inventory(defines.inventory.chest), 1)
         proxy.energy = fixtures.WAREHOUSE_POWER_CAPACITY
@@ -139,9 +134,6 @@ return function()
         after_ticks(1, function()
             assert(warehouse.force == destination and proxy.force == destination,
                 "The force merge split the warehouse from its proxy")
-            assert(not storage.legacy_recipe_access[source_index]
-                and not destination.recipes["preservation-long-inserter"].enabled,
-                "Merging a force retained its retired grant or passed it to the destination")
             assert(entry.proxy == proxy and proxy.energy > 0.9 * energy and proxy_count(warehouse, proxy.name) == 1,
                 "The force merge replaced or reset the original proxy")
         end)
@@ -266,7 +258,7 @@ return function()
         local inventory = fridge.get_inventory(defines.inventory.chest)
         local stack = fixtures.add_spoilable_at(inventory, 1)
         local entry = scheduler.entry_for(fridge.unit_number)
-        local inserter = fixtures.create_entity("preservation-fast-inserter")
+        local inserter = fixtures.create_entity("preservation-fast-inserter", research_force(3))
         inserter.disabled_by_script = true
         local held = inserter.held_stack
         assert(held.set_stack {name = fixtures.SPOILABLE_ITEM, count = 1})

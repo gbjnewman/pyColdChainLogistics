@@ -53,15 +53,6 @@ data:extend({
     },
     {
         type = "int-setting",
-        name = "fridge-inserter-freeze-rate",
-        setting_type = "runtime-global",
-        default_value = 20,
-        minimum_value = 0,
-        maximum_value = 100,
-        order = "c[rate]-c"
-    },
-    {
-        type = "int-setting",
         name = "fridge-warehouse-freeze-rate",
         setting_type = "runtime-global",
         default_value = 0,
