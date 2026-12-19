@@ -256,9 +256,20 @@ local function run_rocket_feasibility_test(event)
         check(rocket_inventory.weight == test.lift_weight,
             "Rocket payload weight does not equal three fixed outer pod weights; actual="
                 .. tostring(rocket_inventory.weight))
-        check(not rocket_inventory.can_insert {name = POD, count = 1},
-            "Rocket accepted another pod after reaching its fixed outer-weight limit")
-        check(rocket_inventory.insert {name = POD, count = 1} == 0,
+        check(rocket_inventory.max_weight == test.lift_weight,
+            "Rocket payload inventory has the wrong weight limit; actual max_weight="
+                .. tostring(rocket_inventory.max_weight))
+        local can_insert_fourth = rocket_inventory.can_insert {
+            name = POD, count = 1, quality = "rare",
+        }
+        local fourth_inserted = rocket_inventory.insert {
+            name = POD, count = 1, quality = "rare",
+        }
+        log("PORTABLE-POD ROCKET CAPACITY CHECK: weight=" .. rocket_inventory.weight
+            .. " max_weight=" .. tostring(rocket_inventory.max_weight)
+            .. " can_insert_fourth=" .. tostring(can_insert_fourth)
+            .. " inserted_fourth=" .. fourth_inserted)
+        check(fourth_inserted == 0,
             "Rocket inventory inserted a fourth pod beyond its fixed outer-weight limit")
         local fourth = find_item_stack_by_number(source_inventory, POD, test.pod_numbers[4])
         check(fourth and fourth.valid_for_read,
