@@ -7,6 +7,8 @@ local research_test = require("tests.research-unlocks")
 local storage_test = require("tests.storage-variants")
 local executor = require("script.executor")
 local scheduler = require("script.scheduler")
+local research = require("script.thermal-research")
+local research_force = require("tests.support.thermal-force")
 
 local ITEM_NAMES = {"acetaldehyde", "petri-dish-bacteria", "agar", "yotoi-fruit"}
 local EXPECTED_NUCLEAR_ITEM_NAMES = {"pu-239", "u-238", "th-233", "high-energy-waste-1"}
@@ -82,13 +84,13 @@ end
 local state
 local rate_index = 1
 
-local function create(surface, name, x)
+local function create(surface, name, x, force)
     surface.request_to_generate_chunks({x, 0}, 1)
     surface.force_generate_chunk_requests()
     local position = assert(surface.find_non_colliding_position(name, {x, 0}, 64, 1),
         "No position for " .. name)
     return assert(surface.create_entity{
-        name = name, position = position, force = game.forces.player,
+        name = name, position = position, force = force or game.forces.player,
         raise_built = true,
     }, "Could not create " .. name)
 end
@@ -141,11 +143,11 @@ local function begin()
         end
         insert_stack(warm[i], item.name)
     end
-    local function add_case(entity, fixed_rate, last_chunk)
+    local function add_case(entity, expected_rate, last_chunk)
         local inv = entity.get_inventory(defines.inventory.chest)
         -- Smaller PyHardMode chests cannot hold the entire matrix.
         -- Test the largest prefix they can contain; the large warehouse
-        -- cases cover all exclusions at each fixed preservation tier.
+        -- cases cover all exclusions at each research preservation level.
         local items = TEST_ITEMS
         if #inv < #TEST_ITEMS then
             items = {}
@@ -158,7 +160,12 @@ local function begin()
         local keys = scheduler.chunk_keys(entity.unit_number)
         for _, key in ipairs(keys) do
             local entry = assert(scheduler.entry_for(key))
-            assert(entry.fixed_rate == fixed_rate, "Wrong fixed tier on " .. entity.name)
+            if expected_rate then
+                assert(entry.shared_thermal and research.rate(entry) == expected_rate,
+                    "Wrong research rate on " .. entity.name)
+            else
+                assert(not entry.shared_thermal, "Legacy control unexpectedly uses shared research")
+            end
             assert(entry.to - entry.from + 1 <= config.MAX_ENTRY_SLOTS,
                 "Chunk exceeded scheduler work cap")
             assert(entry.kind == "container" and not entry.proxy,
@@ -197,10 +204,11 @@ local function begin()
     add_case(fridge)
     if rate_index > 1 then
         local tier = rate_index - 1
-        add_case(create(surface, "refrigerated-steel-chest-mk" .. tier, 16), rate)
+        local force = research_force(tier)
+        add_case(create(surface, "refrigerated-steel-chest-mk1", 16, force), rate)
         -- Exercise the last chunks of the inherited Full Py/PyHardMode
         -- warehouse capacity rather than measuring only the first chunk.
-        add_case(create(surface, "refrigerated-py-warehouse-basic-mk" .. tier, 28),
+        add_case(create(surface, "refrigerated-py-warehouse-basic-mk1", 28, force),
             rate, true)
         -- Cover all new sizes and the actual logistic inventory path. Keep
         -- the cases spread out and use the last chunk of each large entity.
@@ -209,14 +217,14 @@ local function begin()
             "py-storehouse-basic", "py-deposit-basic", "py-warehouse-requester",
             "py-deposit-buffer",
         }) do
-            add_case(create(surface, "refrigerated-" .. ordinary .. "-mk" .. tier,
-                -16 * index), rate, true)
+            add_case(create(surface, "refrigerated-" .. ordinary .. "-mk1",
+                -16 * index, force), rate, true)
         end
     end
     local inserter_cases = {}
     if rate_index == 1 then
         local function add_inserter(name, x)
-            local inserter = create(surface, "refrigerated-inserter-mk1", x)
+            local inserter = create(surface, "refrigerated-inserter-mk1", x, research_force(1))
             inserter.disabled_by_script = true
             local held = inserter.held_stack
             insert_stack(held, name)
@@ -339,7 +347,7 @@ local function observe()
     state = nil
     rate_index = rate_index + 1
     if rate_index > #RATES then
-        log("PY-DECAY PASS: biological preservation, Py nuclear and natural transformation exclusions, legacy rates, fixed Mk tiers and natural controls")
+        log("PY-DECAY PASS: biological preservation, Py nuclear and natural transformation exclusions, legacy rates, shared research levels and natural controls")
         decay_done = true
     end
 end
@@ -495,7 +503,7 @@ local function mixed_route()
         local inv = warm.get_inventory(defines.inventory.chest)
         route = {start = game.tick, warm = warm, cases = {}}
         for tier, rate in ipairs({5, 10, 20}) do
-            local entity = create(surface, "refrigerated-steel-chest-mk" .. tier, 160 + tier * 12)
+            local entity = create(surface, "refrigerated-steel-chest-mk1", 160 + tier * 12, research_force(tier))
             local cold = entity.get_inventory(defines.inventory.chest)[1]
             assert(inv[tier].set_stack{name = "acetaldehyde", count = 1})
             assert(inv[tier].spoil_tick == game.tick + 1800, "Unexpected fresh Py lifespan")

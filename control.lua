@@ -44,7 +44,7 @@ local PRESERVATION_STATE_VERSION = 4
 --   kind         how the entry is processed
 --   inventory    which inventory to walk
 --   rate_key     which legacy setting or thermal tier controls it
---   fixed_rate   transitional Mk minimum or immutable drone tier rate
+--   fixed_rate   immutable drone tier rate
 --   shared_thermal   use the owning force's research progression
 local TRACKED = {}
 local TRANSPORT_DEPOT_BUILD_NAMES = script.active_mods[transport_drones.mod_name]
@@ -99,7 +99,6 @@ local function describe_thermal_equipment()
                 kind = equipment.kind,
                 inventory = inventory,
                 rate_key = spec.rate_key,
-                fixed_rate = spec.rate,
                 shared_thermal = true,
             }
         end

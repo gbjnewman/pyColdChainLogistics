@@ -82,7 +82,8 @@ return function()
     end)
 
     test("Fast replacement establishes a fresh observation for transferred contents", function()
-        local old = fixtures.create_entity("refrigerated-steel-chest-mk1")
+        local force = require("tests.support.thermal-force")(2)
+        local old = fixtures.create_entity("refrigerated-steel-chest-mk1", force)
         local surface, pos = old.surface, old.position
         local old_uid = old.unit_number
         local stack = fixtures.add_spoilable_at(old.get_inventory(defines.inventory.chest), 1)

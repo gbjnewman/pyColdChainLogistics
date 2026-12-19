@@ -38,7 +38,8 @@ function storage_test.run()
                             assert(entry.from == next_slot and entry.to <= #inv
                                 and entry.to - entry.from + 1 <= config.MAX_ENTRY_SLOTS,
                                 "Wrong inventory range " .. name)
-                            assert(entry.kind == "container" and entry.fixed_rate == thermal.tiers[tier].rate
+                            assert(entry.kind == "container" and entry.shared_thermal and not entry.fixed_rate
+                                and entry.force_index == entity.force.index
                                 and not entry.proxy, "Wrong storage descriptor " .. name)
                             next_slot = entry.to + 1
                         end

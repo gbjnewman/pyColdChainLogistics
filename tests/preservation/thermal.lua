@@ -53,7 +53,7 @@ return function()
         local a = game.create_force("pccl-thermal-rate-a")
         local b = game.create_force("pccl-thermal-rate-b")
         local chest_a = create_entity("refrigerated-steel-chest-mk1")
-        local chest_b = create_entity("refrigerated-steel-chest-mk1")
+        local chest_b = create_entity("refrigerated-steel-chest-mk3")
         chest_a.force, chest_b.force = a, b
         a.technologies[thermal.tiers[1].id].researched = true
         b.technologies[thermal.tiers[1].id].researched = true
@@ -66,7 +66,8 @@ return function()
         executor.process_entry(entry_b, start)
         local initial_a, initial_b = sa.spoil_tick, sb.spoil_tick
         assert(entry_a.shared_thermal and entry_b.shared_thermal)
-        assert(research.rate(entry_a) == 5 and research.rate(entry_b) == 5)
+        assert(research.rate(entry_a) == 5 and research.rate(entry_b) == 5,
+            "Prototype MK number overrode force research")
 
         local function recovered(from_tick, to_tick, rate)
             return to_tick - from_tick - (math.floor(to_tick / rate) - math.floor(from_tick / rate))
@@ -94,6 +95,8 @@ return function()
                     "Other force's chest changed preservation rate")
                 a.technologies[thermal.tiers[2].id].researched = false
                 assert(research.rate(entry_a) == 5, "Research reversal did not restore the lower capability")
+                a.technologies[thermal.tiers[1].id].researched = false
+                assert(research.rate(entry_a) == 1, "Unresearched equipment retained a prototype rate")
                 chest_a.force = b
                 executor.process_entry(entry_a, game.tick)
                 assert(entry_a.force_index == b.index and entry_a.last == game.tick,

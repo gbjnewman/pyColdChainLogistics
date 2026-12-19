@@ -1,5 +1,4 @@
--- Force-scoped preservation capabilities. Existing MK equipment temporarily
--- retains its original rate as a floor until the canonical-ID migration.
+-- Force-scoped preservation capabilities, independent of equipment MK names.
 -- Only research/lifecycle events read technologies; visits read cached rates.
 local scheduler = require("script.scheduler")
 local research = {}
@@ -55,21 +54,20 @@ end
 
 function research.rate(entry)
     local history = history_for(entry)
-    return math.max(entry.fixed_rate, history and history[#history].rate or 1)
+    return history and history[#history].rate or 1
 end
 
--- Split at research boundaries, not at visit boundaries. The temporary
--- prototype floor also covers time preceding the first known research sample.
+-- Split at research boundaries. Unknown intervals receive no recovery.
 function research.recovery(entry, from_tick, to_tick, at_rate)
     local history = history_for(entry)
-    local rate, cursor, recover = entry.fixed_rate, from_tick, 0
+    local rate, cursor, recover = 1, from_tick, 0
     for _, change in ipairs(history or {}) do
         if change.tick <= cursor then
-            rate = math.max(entry.fixed_rate, change.rate)
+            rate = change.rate
         elseif change.tick < to_tick then
             recover = recover + at_rate(cursor, change.tick, rate)
             cursor = change.tick
-            rate = math.max(entry.fixed_rate, change.rate)
+            rate = change.rate
         else
             break
         end

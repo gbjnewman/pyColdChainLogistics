@@ -76,6 +76,9 @@ end
 local function signatures(tick, elapsed)
     if elapsed == 0 then
         ground(8, 8)
+        for tier = 1, 2 do
+            game.forces.player.technologies["cold-chain-refrigeration-mk" .. tier].researched = true
+        end
         loader = place("aai-cold-chain-mk2-loader", 3.5, 3.5, "output")
         entry = assert(scheduler.entry_for(loader.unit_number))
         scheduler.schedule_at(entry, tick, 1000)
@@ -123,6 +126,11 @@ end
 local function setup_benchmark()
     local count = assert(tonumber(case:match("(%d+)$")))
     local refrigerated = case:match("^refrigerated") ~= nil
+    if refrigerated then
+        for tier = 1, 3 do
+            game.forces.player.technologies["cold-chain-refrigeration-mk" .. tier].researched = true
+        end
+    end
     local cols = 32
     ground(cols * 5 + 2, math.ceil(count / cols) * 4 + 2)
     for i = 0, count - 1 do
