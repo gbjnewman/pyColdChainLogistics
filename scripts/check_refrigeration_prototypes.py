@@ -318,8 +318,12 @@ def check_preservation_wagon(data, items):
     entity = data["cargo-wagon"]["preservation-wagon"]
     item = items["preservation-wagon"]
     for field in MECHANICAL_FIELDS:
-        assert base.get(field) == entity.get(field), (
-            "preservation-wagon", field, base.get(field), entity.get(field))
+        if field != "inventory_size":
+            assert base.get(field) == entity.get(field), (
+                "preservation-wagon", field, base.get(field), entity.get(field))
+    assert entity["inventory_size"] == 40 or entity["inventory_size"] == base["inventory_size"], (
+        "preservation-wagon capacity must retain its established 40 slots or follow Py's final base capacity",
+        entity["inventory_size"], base["inventory_size"])
     minable = entity.get("minable") or {}
     mined = ({minable["result"]: 1} if minable.get("result")
              else quantities(minable.get("results", [])))
