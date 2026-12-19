@@ -14,7 +14,6 @@ EQUIPMENT = {
     "storage-chest": ("logistic-container", 4),
     "requester-chest": ("logistic-container", 4),
     "buffer-chest": ("logistic-container", 4),
-    "cargo-wagon": ("cargo-wagon", 8),
 }
 
 PY_STORAGE = {
@@ -313,12 +312,43 @@ def check_preservation_inserters(data, items, space_age):
     print("PASS canonical preservation inserters: ordinary mechanics, powered draw and Mk1 research material.")
 
 
+def check_preservation_wagon(data, items):
+    """The legacy preservation-wagon identity is the sole thermal cargo wagon."""
+    base = data["cargo-wagon"]["cargo-wagon"]
+    entity = data["cargo-wagon"]["preservation-wagon"]
+    item = items["preservation-wagon"]
+    for field in MECHANICAL_FIELDS:
+        if field != "inventory_size":
+            assert base.get(field) == entity.get(field), (
+                "preservation-wagon", field, base.get(field), entity.get(field))
+    assert entity["inventory_size"] == 40 or entity["inventory_size"] == base["inventory_size"], (
+        "preservation-wagon capacity must retain its established 40 slots or follow Py's final base capacity",
+        entity["inventory_size"], base["inventory_size"])
+    minable = entity.get("minable") or {}
+    mined = ({minable["result"]: 1} if minable.get("result")
+             else quantities(minable.get("results", [])))
+    assert mined == {"preservation-wagon": 1}, minable
+    assert item["place_result"] == "preservation-wagon"
+    assert item["stack_size"] == items["cargo-wagon"]["stack_size"]
+    recipe = data["recipe"]["preservation-wagon"]
+    assert not recipe.get("enabled", True) and not recipe.get("hidden", False)
+    assert quantities(recipe["ingredients"]) == {
+        "cargo-wagon": 1, "cold-chain-cooling-unit-mk1": 8}
+    assert quantities(recipe["results"]) == {"preservation-wagon": 1}
+    assert recipe.get("alternative_unlock_methods") == ["cold-chain-refrigeration-mk1"]
+    assert "refrigerated-cargo-wagon" not in items
+    assert "refrigerated-cargo-wagon" not in data["cargo-wagon"]
+    assert "refrigerated-cargo-wagon" not in data["recipe"]
+    print("PASS canonical preservation wagon: cargo-wagon mechanics, research gate and cooling-unit recipe.")
+
+
 def check(data, full_py, industry, space_age, transport_drones=False):
     if not full_py:
         check_legacy_refrigerator_recipe(data)
     recipes, tech = data["recipe"], data["technology"]
     items = {**data["item"], **data.get("item-with-entity-data", {})}
     check_preservation_inserters(data, items, space_age)
+    check_preservation_wagon(data, items)
     equipment = dict(EQUIPMENT)
     if industry:
         equipment.update(PY_STORAGE)

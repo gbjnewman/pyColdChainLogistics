@@ -56,9 +56,10 @@ research("refrigerater", {
     "steel-processing", "engine", "electronics", "plastics", "py-science-pack-1"
 }, "railway")
 
--- Py1: preservation rail wagons follow standard rail logistics.
+-- The canonical preservation wagon follows the same thermal recipe in Py.
+-- Its hidden legacy technology ID remains for P4 research migration.
 ingredients("preservation-wagon", {
-    {"cargo-wagon", 1}, {"refrigerater", 2}, {"electronic-circuit", 5}
+    {"cargo-wagon", 1}, {"cold-chain-cooling-unit-mk1", 8}
 })
 research("preservation-wagon", {"refrigerater", "railway"})
 

@@ -312,6 +312,9 @@ end
 
 local preservation_wagon = table.deepcopy(data.raw["cargo-wagon"]["cargo-wagon"])
 preservation_wagon.name = "preservation-wagon"
+-- Preserve the established Base/Space Age wagon capacity. Full Py's final
+-- compatibility pass deliberately replaces this with its adjusted base capacity.
+preservation_wagon.inventory_size = 40
 preservation_wagon.minable.result = "preservation-wagon"
 preservation_wagon.color = {r=0.6, g=0.8, b=1.0, a=0.8}
 preservation_wagon.allow_manual_color = false

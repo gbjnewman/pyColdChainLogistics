@@ -68,7 +68,8 @@ if mods["pyalienlife"] and mods["pypostprocessing"] then
         "logistic-container", "buffer-chest"
     )
 
-    -- Preservation wagon: match the normal cargo wagon.
+    -- Full Py changes the native cargo-wagon capacity. Preserve its final
+    -- value here; Base and Space Age retain the established 40-slot wagon.
     inherit_capacity(
         "cargo-wagon", "preservation-wagon",
         "cargo-wagon", "cargo-wagon"

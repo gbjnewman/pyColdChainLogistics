@@ -44,15 +44,6 @@ data:extend({
     },
     {
         type = "int-setting",
-        name = "fridge-wagon-freeze-rate",
-        setting_type = "runtime-global",
-        default_value = 10,
-        minimum_value = 0,
-        maximum_value = 100,
-        order = "c[rate]-b"
-    },
-    {
-        type = "int-setting",
         name = "fridge-warehouse-freeze-rate",
         setting_type = "runtime-global",
         default_value = 0,
