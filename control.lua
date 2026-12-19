@@ -33,7 +33,7 @@ local legacy = require("script.legacy-recipe-access")
 
 local floor = math.floor
 
-local PRESERVATION_STATE_VERSION = 4
+local PRESERVATION_STATE_VERSION = 5
 
 ---- Tracked entities ----
 
@@ -440,6 +440,19 @@ end
 local function reset_preservation_timing(tick)
     executor.reset_rate_history(tick)
     for _, entry in pairs(storage.queue) do
+        -- Same-version development updates may change an entity's tracking
+        -- descriptor without a Factorio configuration-change event. Refresh
+        -- the cached descriptor before resetting its timing baseline.
+        local entity = entry.entity
+        local spec = entity and entity.valid and TRACKED[entity.name]
+        if spec then
+            entry.kind = spec.kind
+            entry.inventory = spec.inventory
+            entry.rate_key = spec.rate_key
+            entry.fixed_rate = spec.fixed_rate
+            entry.shared_thermal = spec.shared_thermal
+            entry.force_index = spec.shared_thermal and entity.force.index or nil
+        end
         entry.last = tick
         entry.count = nil
         if entry.kind == "container" or entry.kind == "warehouse"

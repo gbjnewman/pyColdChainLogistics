@@ -408,8 +408,8 @@ local function recovery_for(entry, elapsed, tick)
     if entry.shared_thermal then
         return research.recovery(entry, from_tick, tick, recovery_at_rate)
     end
-    -- Transitional drone tiers keep their fixed rate. Legacy refrigerators
-    -- and warehouses continue to use their global-setting history.
+    -- Transitional drone tiers keep their fixed rate. Legacy refrigerators,
+    -- warehouses and platform storage continue to use their global-setting history.
     if entry.fixed_rate then
         return recovery_at_rate(from_tick, tick, entry.fixed_rate)
     end
