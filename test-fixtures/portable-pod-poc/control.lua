@@ -859,8 +859,11 @@ script.on_event(defines.events.on_cargo_pod_finished_ascending, function(event)
     test.stage = "transit-saved"
     test.transit_tick = event.tick
     log("PORTABLE-POD ROCKET ASCENDING PASS: loaded pods entered the native rocket cargo pod")
-    game.auto_save("pccl-rocket-transit", true)
-    log("PORTABLE-POD ROCKET TRANSIT SAVE REQUESTED: autosave captured the cargo pod in transit")
+    if script.test_arg == "capture-transit" then
+        game.auto_save("pccl-rocket-transit", true)
+        test.transit_save_requested = true
+        log("PORTABLE-POD ROCKET TRANSIT SAVE REQUESTED: autosave queued during cargo-pod transit")
+    end
 end)
 
 script.on_event(defines.events.on_cargo_pod_delivered_cargo, function(event)
@@ -906,12 +909,24 @@ script.on_event(defines.events.on_cargo_pod_delivered_cargo, function(event)
     log("PORTABLE-POD ROCKET ARRIVAL PASS: all three pods reached the platform hub with nested cargo intact")
     log("PORTABLE-POD ROCKET PLATFORM UNLOAD PASS: a pod moved from hub cargo into ordinary platform storage")
     log("PORTABLE-POD ROCKET POC PASS: weight-limited rocket transport, transit save/load and platform offload")
+    if script.test_arg == "resume-transit" then script.finish_test(true) end
 end)
 
 script.on_event(defines.events.on_tick, function(event)
     if not loaded_from_save then return end
     run_portable_loop_test(event)
     run_rocket_feasibility_test(event)
+
+    local rocket_test = storage.rocket_test
+    if script.test_arg == "capture-transit" and rocket_test
+        and rocket_test.stage == "transit-saved"
+        and rocket_test.transit_save_requested
+        and event.tick - rocket_test.transit_tick >= 120 then
+        log("PORTABLE-POD ROCKET TRANSIT CAPTURE PASS: autosave had 120 ticks to complete")
+        script.finish_test(true)
+        return
+    end
+
     if completed then return end
     local saved = storage.portable_pod_poc
     check(saved, "The persisted POC record is missing")
