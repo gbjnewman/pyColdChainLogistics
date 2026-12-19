@@ -85,7 +85,7 @@ return function()
             assert(unit_number, "The simulated upgrade lost its test entity identifier")
 
             local entry = scheduler.entry_for(unit_number)
-            assert(storage.preservation_state_version == 4,
+            assert(storage.preservation_state_version == 5,
                 "The old preservation state version was not migrated")
             assert(entry and entry.slot_state_ready == false,
                 "The old preservation state retained a stale slot baseline")
