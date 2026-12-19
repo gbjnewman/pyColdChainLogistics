@@ -30,6 +30,15 @@ local function create_chest(surface, position)
     return create_entity(surface, "steel-chest", position)
 end
 
+local function count_items(inventory, name)
+    local count = 0
+    for index = 1, #inventory do
+        local stack = inventory[index]
+        if stack.valid_for_read and stack.name == name then count = count + stack.count end
+    end
+    return count
+end
+
 local function find_item_stack_by_number(inventory, name, item_number)
     for index = 1, #inventory do
         local stack = inventory[index]
@@ -228,7 +237,7 @@ local function run_rocket_feasibility_test(event)
             check(target_stack,
                 "Could not find newly allocated rocket payload slot " .. index
                     .. "; slots=" .. #rocket_inventory
-                    .. " placeholder_count=" .. rocket_inventory.get_item_count(ROCKET_SLOT))
+                    .. " placeholder_count=" .. count_items(rocket_inventory, ROCKET_SLOT))
             check(target_stack.swap_stack(source_stack),
                 "Rocket payload rejected preloaded item-with-inventory pod " .. index
                     .. "; weight=" .. rocket_inventory.weight
@@ -242,7 +251,7 @@ local function run_rocket_feasibility_test(event)
                 "Rocket payload slot does not contain the original pod item " .. index)
         end
 
-        check(rocket_inventory.get_item_count(POD) == 3,
+        check(count_items(rocket_inventory, POD) == 3,
             "Rocket payload does not contain exactly three pods")
         check(rocket_inventory.weight == test.lift_weight,
             "Rocket payload weight does not equal three fixed outer pod weights; actual="
@@ -285,7 +294,7 @@ local function run_rocket_feasibility_test(event)
         check(cargo_pod and cargo_pod.valid,
             "Cargo pod reference did not survive save/load during rocket transit")
         local cargo_inventory = cargo_pod.get_inventory(defines.inventory.cargo_unit)
-        check(cargo_inventory and cargo_inventory.get_item_count(POD) == 3,
+        check(cargo_inventory and count_items(cargo_inventory, POD) == 3,
             "Rocket cargo pod lost its three item-with-inventory pods across transit save/load")
         for index = 1, 3 do
             local stored_item = test.pod_items[index]
@@ -341,14 +350,6 @@ local function count_filled_slots(inventory)
     local count = 0
     for index = 1, #inventory do
         if inventory[index].valid_for_read then count = count + 1 end
-    end
-    return count
-end
-local function count_items(inventory, name)
-    local count = 0
-    for index = 1, #inventory do
-        local stack = inventory[index]
-        if stack.valid_for_read and stack.name == name then count = count + stack.count end
     end
     return count
 end
@@ -822,7 +823,7 @@ script.on_event(defines.events.on_cargo_pod_finished_ascending, function(event)
     check(cargo_pod and cargo_pod.valid,
         "Rocket ascent event did not provide a valid cargo pod")
     local cargo_inventory = cargo_pod.get_inventory(defines.inventory.cargo_unit)
-    check(cargo_inventory and cargo_inventory.get_item_count(POD) == 3,
+    check(cargo_inventory and count_items(cargo_inventory, POD) == 3,
         "Rocket cargo pod did not contain all three loaded pods at ascent")
     for index = 1, 3 do
         local stack = find_item_stack_by_number(
@@ -848,7 +849,7 @@ script.on_event(defines.events.on_cargo_pod_delivered_cargo, function(event)
     check(hub and hub.valid and hub.unit_number == test.hub_unit_number,
         "Destination platform hub disappeared or changed")
     local hub_inventory = hub.get_inventory(defines.inventory.hub_main)
-    check(hub_inventory and hub_inventory.get_item_count(POD) == 3,
+    check(hub_inventory and count_items(hub_inventory, POD) == 3,
         "Platform hub did not receive all three portable pods")
 
     for index = 1, 3 do
@@ -874,8 +875,8 @@ script.on_event(defines.events.on_cargo_pod_delivered_cargo, function(event)
     check(output_inventory and hub_stack and output_inventory[1].transfer_stack(hub_stack),
         "Could not transfer a delivered pod from the platform hub into ordinary platform storage")
     verify_rocket_pod(test, 1, test.pod_items[1], "offloaded platform pod")
-    check(hub_inventory.get_item_count(POD) == 2
-        and output_inventory.get_item_count(POD) == 1,
+    check(count_items(hub_inventory, POD) == 2
+        and count_items(output_inventory, POD) == 1,
         "Platform offload duplicated or lost a pod")
 
     test.stage = "complete"
