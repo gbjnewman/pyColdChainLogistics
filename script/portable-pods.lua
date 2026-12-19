@@ -43,7 +43,9 @@ local function ensure_helpers(entity, spec)
         local inventory = output.get_inventory(defines.inventory.chest)
         if inventory then
             if spec.output_filter then
-                inventory.set_filter(1, spec.output_filter)
+                -- String filters accept normal quality only. Both ports
+                -- must accept the same reusable pod at every quality.
+                inventory.set_filter(1, {name = spec.output_filter, quality = "normal", comparator = ">="})
                 inventory.set_bar(2)
             else
                 inventory.set_bar()
@@ -51,7 +53,9 @@ local function ensure_helpers(entity, spec)
         end
     end
     local input = entity.get_inventory(defines.inventory.chest)
-    if input and spec.input_filter then input.set_filter(1, spec.input_filter) end
+    if input and spec.input_filter then
+        input.set_filter(1, {name = spec.input_filter, quality = "normal", comparator = ">="})
+    end
     return output
 end
 local function spill_and_destroy_output(output, position, force)

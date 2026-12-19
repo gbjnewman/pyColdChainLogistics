@@ -581,6 +581,17 @@ local function run_portable_loop_test(event)
             state.packed_tick = event.tick
             state.phase = "waiting-for-first-unpack"
         elseif event.tick - state.feed_finished_tick > 240 then
+            local input = state.packer.get_inventory(defines.inventory.chest)
+            local packed = state.packer_output.get_inventory(defines.inventory.chest)
+            local original = find_item_stack_by_number(input,
+                "portable-cold-chain-pod", state.original_number)
+            local held = state.transfer_inserter.held_stack
+            local status = state.packer.custom_status
+            log("PORTABLE-LOOP POC PACK DIAG: original-in-input=" .. tostring(original ~= nil)
+                .. " input-cargo=" .. tostring(count_items(input, "pccl-poc-spoilable") + input.get_item_count("copper-ore"))
+                .. " output-pod=" .. tostring(packed[1].valid_for_read and packed[1].quality.name or "empty")
+                .. " held-pod=" .. tostring(held.valid_for_read and held.quality.name or "empty")
+                .. " packer-status=" .. tostring(status and status.label and status.label[1] or "none"))
             error("PORTABLE-LOOP POC FAIL: packer did not produce and transfer a loaded pod")
         end
         return
