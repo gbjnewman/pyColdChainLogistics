@@ -157,7 +157,7 @@ end
 -- Portable cold-chain logistics. Technology and final balance are deferred.
 table.insert(recipes, {
   type = "recipe",
-  name = "portable-cold-chain-shell",
+  name = "portable-cold-chain-pod",
   enabled = false,
   energy_required = 10,
   ingredients = {
@@ -166,7 +166,7 @@ table.insert(recipes, {
     {type = "item", name = "battery", amount = 1},
     {type = "item", name = "electronic-circuit", amount = 1},
   },
-  results = {{type = "item", name = "portable-cold-chain-shell", amount = 1}},
+  results = {{type = "item", name = "portable-cold-chain-pod", amount = 1}},
 })
 table.insert(recipes, {
   type = "recipe",

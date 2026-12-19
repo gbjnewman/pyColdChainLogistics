@@ -132,14 +132,12 @@ local function create_rocket_feasibility_test(surface)
         spoil_ticks[index] = spoil_tick
         charge_values[index] = 987650 + index
         storage.poc_pod_charge_by_item_number[item.item_number] = charge_values[index]
-        check(nested.weight > 300,
+        check(nested.weight > prototypes.item[POD].weight * 3,
             "Nested test cargo must weigh more than the test rocket's total lift limit")
     end
 
     check(prototypes.item[POD].weight == prototypes.item["portable-cold-chain-pod"].weight,
         "Rocket POC pod weight differs from the production pod prototype")
-    check(prototypes.item[POD].weight == 100,
-        "Production portable pod's conservative outer weight changed; review the test lift limit")
 
     storage.rocket_test = {
         stage = "waiting-for-rocket",
@@ -157,7 +155,7 @@ local function create_rocket_feasibility_test(surface)
         pod_numbers = pod_numbers,
         spoil_ticks = spoil_ticks,
         charge_values = charge_values,
-        lift_weight = 300,
+        lift_weight = prototypes.item[POD].weight * 3,
     }
     log("PORTABLE-POD ROCKET POC INIT PASS: Space Age platform, weight-limited rocket silo and four loaded pods created")
 end
@@ -308,7 +306,7 @@ local function run_rocket_feasibility_test(event)
             "Rocket silo refused to launch the loaded pod payload")
         test.stage = "launching"
         test.launch_tick = event.tick
-        log("PORTABLE-POD ROCKET CAPACITY PASS: three 100-weight pods fit a 300-weight rocket; nested cargo weight is excluded and a fourth pod is rejected")
+        log("PORTABLE-POD ROCKET CAPACITY PASS: three pods fit the weight-limited rocket; nested cargo weight is excluded and a fourth pod is rejected")
         return
     end
 
@@ -385,7 +383,7 @@ local function create_portable_loop_test(surface)
     end
     surface.set_tiles(tiles, false, false, false, false)
 
-    -- First input inserter feeds the shell and quality-bearing spoilable stacks.
+    -- First input inserter feeds the reusable pod and quality-bearing spoilable stacks.
     local feed_inserter = create_entity(surface, "burner-inserter",
         {x = 60.5, y = 60.5}, defines.direction.north)
     local source = create_chest(surface, feed_inserter.pickup_position)
@@ -395,8 +393,14 @@ local function create_portable_loop_test(surface)
     check(packer_inventory, "Packer has no input inventory")
 
     local source_inventory = source.get_inventory(defines.inventory.chest)
-    check(source_inventory[4].set_stack {name = "portable-cold-chain-shell", count = 1},
-        "Could not create the portable pod shell")
+    check(source_inventory[4].set_stack {name = "portable-cold-chain-pod", count = 1, quality = "rare"},
+        "Could not create the empty portable pod")
+    local original_pod = source_inventory[4].item
+    check(original_pod and original_pod.valid and original_pod.item_number,
+        "Empty pod has no stable item identity")
+    local original_inventory = source_inventory[4].get_inventory(defines.inventory.item_main)
+    check(original_inventory and original_inventory.is_empty()
+        and #original_inventory > 15, "Rare pod did not receive native quality-scaled slots")
     check(source_inventory[5].set_stack {name = "pccl-poc-spoilable", count = 2},
         "Could not create normal-quality spoilable cargo")
     check(source_inventory[6].set_stack {name = "pccl-poc-spoilable", count = 1, quality = "rare"},
@@ -424,8 +428,12 @@ local function create_portable_loop_test(surface)
 
     -- An already-loaded pod is deliberately placed in the input by script;
     -- the packer must reject it rather than create a nested pod.
-    check(packer_inventory.insert {name = "portable-cold-chain-pod", count = 1} == 1,
+    check(packer_inventory[1].set_stack {name = "portable-cold-chain-pod", count = 1},
         "Could not create the nested-pod exclusion fixture")
+    local rejected_nested = packer_inventory[1].get_inventory(defines.inventory.item_main)
+    check(rejected_nested[1].set_stack {name = "iron-plate", count = 1},
+        "Could not load the excluded pod")
+    local excluded_number = packer_inventory[1].item.item_number
 
     local feed_fuel = feed_inserter.get_fuel_inventory()
     check(feed_fuel and feed_fuel.insert {name = "coal", count = 5} == 5,
@@ -477,6 +485,8 @@ local function create_portable_loop_test(surface)
         transfer_inserter = transfer_inserter, unpacker = unpacker,
         unpacker_output = unpacker_output,
         normal_spoil_tick = normal_spoil_tick, rare_spoil_tick = rare_spoil_tick,
+        original_pod = original_pod, original_number = original_pod.item_number,
+        original_slots = #original_inventory, excluded_number = excluded_number,
         started_tick = game.tick, phase = "feeding",
     }
     log("PORTABLE-LOOP POC INIT PASS: two inserter-fed mixed inputs and blocked-output unpacker fixtures created")
@@ -526,7 +536,6 @@ local function run_portable_loop_test(event)
                 .. " pickup-b=(" .. pickup_b.x .. "," .. pickup_b.y .. ")"
                 .. " drop-b=(" .. drop_b.x .. "," .. drop_b.y .. ")"
                 .. " packer-items=" .. tostring(packer_inventory and packer_inventory.get_item_count() or -1)
-                .. " shell=" .. tostring(packer_inventory and packer_inventory.get_item_count("portable-cold-chain-shell") or -1)
                 .. " spoilable=" .. tostring(packer_inventory and count_items(packer_inventory, "pccl-poc-spoilable") or -1)
                 .. " copper-ore=" .. tostring(packer_inventory and packer_inventory.get_item_count("copper-ore") or -1)
                 .. " nested-pod=" .. tostring(packer_inventory and packer_inventory.get_item_count("portable-cold-chain-pod") or -1))
@@ -541,7 +550,9 @@ local function run_portable_loop_test(event)
             check(not any_pod, "Packer sealed before the 120-tick input-idle interval")
         elseif unpacker_inventory[1].valid_for_read then
             local pod = unpacker_inventory[1]
-            check(pod.name == "portable-cold-chain-pod", "Inserter delivered the wrong item")
+            check(pod.name == "portable-cold-chain-pod" and pod.quality.name == "rare"
+                and pod.item.item_number == state.original_number and state.original_pod.valid,
+                "Packing or inserter transfer changed the original pod identity or quality")
             local nested = pod.get_inventory(defines.inventory.item_main)
             check(nested, "Loaded pod has no nested inventory")
             check(nested and count_items(nested, "pccl-poc-spoilable") == 3
@@ -563,11 +574,24 @@ local function run_portable_loop_test(event)
             check(normal_found and rare_found and copper_ore_found,
                 "Packer did not preserve mixed cargo, quality/count/spoil deadlines")
             local packer_inventory = state.packer.get_inventory(defines.inventory.chest)
-            check(packer_inventory.get_item_count("portable-cold-chain-pod") == 1,
-                "Packer incorrectly nested a loaded pod inside another pod")
+            local excluded = find_item_stack_by_number(packer_inventory,
+                "portable-cold-chain-pod", state.excluded_number)
+            check(excluded and excluded.get_inventory(defines.inventory.item_main).get_item_count("iron-plate") == 1,
+                "Packer incorrectly nested or modified an already loaded pod")
             state.packed_tick = event.tick
             state.phase = "waiting-for-first-unpack"
         elseif event.tick - state.feed_finished_tick > 240 then
+            local input = state.packer.get_inventory(defines.inventory.chest)
+            local packed = state.packer_output.get_inventory(defines.inventory.chest)
+            local original = find_item_stack_by_number(input,
+                "portable-cold-chain-pod", state.original_number)
+            local held = state.transfer_inserter.held_stack
+            local status = state.packer.custom_status
+            log("PORTABLE-LOOP POC PACK DIAG: original-in-input=" .. tostring(original ~= nil)
+                .. " input-cargo=" .. tostring(count_items(input, "pccl-poc-spoilable") + input.get_item_count("copper-ore"))
+                .. " output-pod=" .. tostring(packed[1].valid_for_read and packed[1].quality.name or "empty")
+                .. " held-pod=" .. tostring(held.valid_for_read and held.quality.name or "empty")
+                .. " packer-status=" .. tostring(status and status.label and status.label[1] or "none"))
             error("PORTABLE-LOOP POC FAIL: packer did not produce and transfer a loaded pod")
         end
         return
@@ -583,8 +607,8 @@ local function run_portable_loop_test(event)
         local cargo_left = count_items(nested, "pccl-poc-spoilable")
             + nested.get_item_count("copper-ore")
         if cargo_out > 0 and cargo_left > 0 and count_filled_slots(output_inventory) == 16 then
-            check(output_inventory.get_item_count("portable-cold-chain-shell") == 0,
-                "Unpacker returned the shell before all cargo was transferred")
+            check(count_items(output_inventory, "portable-cold-chain-pod") == 0,
+                "Unpacker returned the pod before all cargo was transferred")
             check(output_inventory[1].name == "iron-plate" and output_inventory[1].count == 1,
                 "Unexpected first filler slot")
             output_inventory[1].clear()
@@ -607,13 +631,13 @@ local function run_portable_loop_test(event)
             + nested.get_item_count("copper-ore")
         if cargo_out == 7 and cargo_left == 0 then
             check(count_filled_slots(output_inventory) == 16,
-                "Unpacker output should be full before shell return")
-            check(output_inventory.get_item_count("portable-cold-chain-shell") == 0,
-                "Unpacker returned the shell while its output was still full")
+                "Unpacker output should be full before pod return")
+            check(count_items(output_inventory, "portable-cold-chain-pod") == 0,
+                "Unpacker returned the pod while its output was still full")
             check(output_inventory[2].name == "copper-plate" and output_inventory[2].count == 1,
                 "Unexpected second filler slot")
             output_inventory[2].clear()
-            state.phase = "waiting-for-shell"
+            state.phase = "waiting-for-return"
             state.second_unpacked_tick = event.tick
         elseif event.tick - state.first_unpacked_tick > 180 then
             error("PORTABLE-LOOP POC FAIL: unpacker did not resume after output space was freed")
@@ -621,9 +645,9 @@ local function run_portable_loop_test(event)
         return
     end
 
-    if state.phase == "waiting-for-shell" then
+    if state.phase == "waiting-for-return" then
         if not unpacker_inventory[1].valid_for_read
-            and output_inventory.get_item_count("portable-cold-chain-shell") == 1 then
+            and count_items(output_inventory, "portable-cold-chain-pod") == 1 then
             check(count_items(output_inventory, "pccl-poc-spoilable") == 3
                 and output_inventory.get_item_count("copper-ore") == 4,
                 "Unpacker lost or duplicated mixed cargo")
@@ -642,10 +666,57 @@ local function run_portable_loop_test(event)
             end
             check(normal_found and rare_found and copper_ore_found,
                 "Unpacker did not preserve mixed cargo, quality or spoil deadlines")
-            state.done = true
-            log("PORTABLE-LOOP POC PASS: inserter-fed packer, metadata-preserving pod, blocked/partial unpack and empty-shell return")
+            local returned = find_item_stack_by_number(output_inventory,
+                "portable-cold-chain-pod", state.original_number)
+            check(returned and returned.quality.name == "rare" and state.original_pod.valid
+                and returned.get_inventory(defines.inventory.item_main).is_empty(),
+                "Unpacker did not return the same empty pod")
+            -- Reuse the returned pod for a second journey. Split a heavy
+            -- stack at the quality-scaled mass limit without copying it.
+            local packer_inventory = state.packer.get_inventory(defines.inventory.chest)
+            local empty_slot, mass_slot
+            for index = 1, #packer_inventory do
+                if not packer_inventory[index].valid_for_read then
+                    if not empty_slot then empty_slot = packer_inventory[index]
+                    elseif not mass_slot then mass_slot = packer_inventory[index]; break end
+                end
+            end
+            check(empty_slot and mass_slot and empty_slot.swap_stack(returned),
+                "Could not return the same pod to the packer")
+            check(mass_slot.set_stack {name = "pccl-poc-mass-cargo", count = 50},
+                "Could not create the heavy stack for the second journey")
+            -- The first automated journey has finished. Remove its transfer
+            -- inserter so the second loaded pod remains in the output for
+            -- inspection. LuaEntity.active is read-only in Factorio 2.1.
+            state.transfer_inserter.destroy()
+            state.transfer_inserter = nil
+            state.reuse_tick = event.tick
+            state.phase = "waiting-for-reuse"
         elseif event.tick - state.second_unpacked_tick > 180 then
-            error("PORTABLE-LOOP POC FAIL: unpacker did not return the empty shell after output space was freed")
+            error("PORTABLE-LOOP POC FAIL: unpacker did not return the empty pod after output space was freed")
+        end
+        return
+    end
+
+    if state.phase == "waiting-for-reuse" then
+        local packer_output = state.packer_output.get_inventory(defines.inventory.chest)
+        if packer_output[1].valid_for_read then
+            local pod = packer_output[1]
+            local nested = pod.get_inventory(defines.inventory.item_main)
+            local max_payload = math.floor(100000 * state.original_slots / 15)
+            local expected = math.floor(max_payload / 10000)
+            local packer_inventory = state.packer.get_inventory(defines.inventory.chest)
+            check(pod.item.item_number == state.original_number and pod.quality.name == "rare"
+                and state.original_pod.valid and #nested == state.original_slots,
+                "The reused pod lost identity, quality or capacity")
+            check(nested.get_item_count("pccl-poc-mass-cargo") == expected
+                and nested.weight <= max_payload
+                and packer_inventory.get_item_count("pccl-poc-mass-cargo") == 50 - expected,
+                "Payload limit failed to retain the excess cargo without loss or duplication")
+            state.done = true
+            log("PORTABLE-LOOP POC PASS: inserter-fed mixed cargo, same-item blocked/partial unpack, reuse and quality-scaled payload mass")
+        elseif event.tick - state.reuse_tick > 360 then
+            error("PORTABLE-LOOP POC FAIL: returned pod was not reusable")
         end
     end
 end
