@@ -32,7 +32,8 @@ thermal.equipment = {
     { ordinary = "storage-chest",          type = "logistic-container", kind = "container", units = 4 },
     { ordinary = "requester-chest",        type = "logistic-container", kind = "container", units = 4 },
     { ordinary = "buffer-chest",           type = "logistic-container", kind = "container", units = 4 },
-    { ordinary = "cargo-wagon",            type = "cargo-wagon",         kind = "container", units = 8 },
+    { ordinary = "cargo-wagon", type = "cargo-wagon", kind = "container", units = 8,
+        variant = "preservation-wagon", existing = true },
 }
 
 -- PyIndustry has four explicit storage families, each with ordinary and

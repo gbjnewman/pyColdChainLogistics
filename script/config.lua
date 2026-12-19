@@ -101,34 +101,12 @@ function config.set_min_spoil(min_spoil)
     derive()
 end
 
---- Copy the old shared rate to the wagon setting once.
--- Inserters now use the owning force's Thermal Engineering research.
-function config.migrate_legacy_rates()
-    if (storage.preservation_rate_settings_version or 0) >= 1 then
-        return false
-    end
-
-    local legacy_rate = settings.global["fridge-freeze-rate"].value
-    settings.global["fridge-wagon-freeze-rate"] = { value = legacy_rate }
-    storage.preservation_rate_settings_version = 1
-    return true
-end
-
---- Mark new saves as already using the independent rate settings. Only saves
--- upgraded from the old shared-rate version need the legacy copy.
-function config.initialize_rate_settings()
-    if storage.preservation_rate_settings_version == nil then
-        storage.preservation_rate_settings_version = 1
-    end
-end
-
 --- Re-read every setting this mod consults. Cheap enough to run on any
 -- on_runtime_mod_setting_changed without filtering; startup settings cannot
 -- change within a load but re-reading them is harmless.
 function config.refresh()
     config.rates = {
         fridge = settings.global["fridge-freeze-rate"].value,
-        wagon = settings.global["fridge-wagon-freeze-rate"].value,
         warehouse = settings.global["fridge-warehouse-freeze-rate"].value,
         platform = settings.global["fridge-platform-freeze-rate"].value,
     }

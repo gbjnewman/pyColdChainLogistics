@@ -13,7 +13,6 @@ SCIENCE = [
 # Technology -> (number of cumulative science packs, exact unlocked recipes).
 EXPECTED = {
     "refrigerater": (2, ["refrigerater"]),
-    "preservation-wagon": (2, ["preservation-wagon"]),
     "logistic-refrigerater": (3, [
         "logistic-refrigerater-passive-provider",
         "logistic-refrigerater-requester", "logistic-refrigerater-buffer",
@@ -267,8 +266,15 @@ def check(data):
     # each logistic upgrade actually consumes its ordinary counterpart.
     assert {name(i) for i in recipes["refrigerater"]["ingredients"]} == {
         "steel-chest", "engine-unit", "electronic-circuit", "plastic-bar"}
-    assert {name(i) for i in recipes["preservation-wagon"]["ingredients"]} == {
-        "cargo-wagon", "refrigerater", "electronic-circuit"}
+    wagon = recipes["preservation-wagon"]
+    assert not wagon.get("enabled", True)
+    assert {name(i): i["amount"] for i in wagon["ingredients"]} == {
+        "cargo-wagon": 1, "cold-chain-cooling-unit-mk1": 8}
+    assert wagon.get("alternative_unlock_methods") == ["cold-chain-refrigeration-mk1"]
+    legacy_wagon_tech = technologies["preservation-wagon"]
+    assert legacy_wagon_tech["hidden"] and not legacy_wagon_tech.get("enabled", True)
+    assert {effect["recipe"] for effect in legacy_wagon_tech["effects"]
+            if effect["type"] == "unlock-recipe"} == {"preservation-wagon"}
     for kind in ("passive-provider", "requester", "buffer"):
         assert {name(i) for i in recipes["logistic-refrigerater-" + kind]["ingredients"]} == {
             kind + "-chest", "refrigerater", "electronic-circuit"}
@@ -277,8 +283,8 @@ def check(data):
         expected = data[prototype_type][source]["inventory_size"]
         assert actual == expected, (target, actual, expected)
         print(f"PASS {target}: {actual} slots, matching {source}")
-    print("PASS: 4 technologies, 6 recipe unlocks and ingredient prerequisites, "
-          "and 6 inherited capacities.")
+    print("PASS: 3 legacy technologies, 5 recipe unlocks and ingredient prerequisites, "
+          "canonical wagon research gate, and 6 inherited capacities.")
     audit_thermal_inputs(recipes, visible_unlocks, producers, ancestors, science)
     audit_thermal_balance(data)
 

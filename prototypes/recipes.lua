@@ -46,15 +46,16 @@ local recipes = {
       results = {{type = "item", name = "preservation-warehouse", amount = 1}}
   },
 
-  -- Preservation wagon
+  -- Canonical preservation wagon. Thermal research and the native cargo-wagon
+  -- recipe are both required; the runtime applies those two unlock gates.
   {
       type = "recipe",
       name = "preservation-wagon",
       enabled = false,
+      alternative_unlock_methods = {"cold-chain-refrigeration-mk1"},
       ingredients = {
           {type = "item", name = "cargo-wagon", amount = 1},
-          {type = "item", name = "refrigerater", amount = 2},
-          {type = "item", name = "advanced-circuit", amount = 5}
+          {type = "item", name = "cold-chain-cooling-unit-mk1", amount = 8}
       },
       results = {{type = "item", name = "preservation-wagon", amount = 1}}
   },

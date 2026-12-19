@@ -11,10 +11,9 @@ describe("Compatibility", function()
             "The refrigeration entity prototype is missing")
         assert(config.rates
             and config.rates.fridge >= 0
-            and config.rates.wagon >= 0
             and config.rates.warehouse >= 0
             and config.rates.platform >= 0,
-            "The four runtime preservation-rate settings were not loaded")
+            "The three legacy runtime preservation-rate settings were not loaded")
         assert(config.SLOT_BUDGET and config.SLOT_BUDGET > 0,
             "The scheduler slot budget was not loaded")
 
@@ -116,13 +115,14 @@ describe("Compatibility", function()
     test("Default preservation rates", function()
         for name, expected in pairs{
             ["fridge-freeze-rate"] = 5,
-            ["fridge-wagon-freeze-rate"] = 10,
             ["fridge-warehouse-freeze-rate"] = 0,
             ["fridge-platform-freeze-rate"] = 0,
         } do
             local setting = assert(prototypes.mod_setting[name], "Missing setting: " .. name)
             assert(setting.default_value == expected, "Unexpected default: " .. name)
         end
+        assert(not prototypes.mod_setting["fridge-wagon-freeze-rate"],
+            "The retired wagon-rate setting is still defined")
     end)
 
 

@@ -19,14 +19,13 @@ local set_rate = fixtures.set_rate
 local reserve_position = fixtures.reserve_position
 
 return function()
-    test("Independent equipment preservation rates", function()
+    test("Legacy storage rates and shared wagon research", function()
         set_rate("fridge", 1)
-        set_rate("wagon", 5)
         set_rate("warehouse", 0)
         set_rate("platform", 1)
 
         local fridge = create_entity("refrigerater")
-        local wagon = create_preservation_wagon()
+        local wagon = create_preservation_wagon("preservation-wagon", research_force(2))
         local inserter = create_entity("preservation-fast-inserter", research_force(3))
         local warehouse, proxy = create_warehouse()
         proxy.energy = WAREHOUSE_POWER_CAPACITY
@@ -46,8 +45,8 @@ return function()
         local platform_entry = scheduler.entry_for(scheduler.platform_key(platform.surface.name))
         assert(fridge_entry and fridge_entry.rate_key == "fridge",
             "Refrigerators were not assigned their independent rate")
-        assert(wagon_entry and wagon_entry.rate_key == "wagon",
-            "Preservation wagons were not assigned their independent rate")
+        assert(wagon_entry and wagon_entry.shared_thermal and research.rate(wagon_entry) == 10,
+            "Preservation wagons did not use the owning force's Thermal Engineering research")
         assert(inserter_entry and inserter_entry.shared_thermal
             and research.rate(inserter_entry) == 20,
             "Preservation inserters did not use the owning force's thermal research")
@@ -70,6 +69,7 @@ return function()
         local entries = {
             fridge_entry, wagon_entry, inserter_entry, warehouse_entry, platform_entry,
         }
+        local wagon_start = game.tick
         for _, entry in ipairs(entries) do
             executor.process_entry(entry, game.tick)
             -- Keep the scheduler from visiting these entries before the
@@ -84,15 +84,17 @@ return function()
         local platform_baseline = platform_stack.spoil_tick
 
         after_ticks(22, function()
+            local now = game.tick
             for _, entry in ipairs(entries) do
-                executor.process_entry(entry, game.tick)
+                executor.process_entry(entry, now)
             end
 
+            local wagon_rate = research.rate(wagon_entry)
+            local aged = math.floor(now / wagon_rate) - math.floor(wagon_start / wagon_rate)
             assert(fridge_stack.spoil_tick == fridge_baseline,
                 "The refrigerator did not use its rate-1 setting")
-            assert(wagon_stack.spoil_tick > wagon_baseline
-                and wagon_stack.spoil_tick < wagon_baseline + 22,
-                "The wagon did not use its independent rate-5 setting")
+            assert(wagon_stack.spoil_tick == wagon_baseline + 22 - aged,
+                "The preservation wagon did not use its force's research rate")
             assert(held_stack.spoil_tick > inserter_baseline,
                 "The inserter did not use its Thermal Engineering research rate")
             assert(warehouse_stack.spoil_tick > warehouse_baseline,
@@ -546,7 +548,7 @@ return function()
                 assert(add(inserter, held, tier) == 1, "Inserter cost more than one slot")
             end
         end
-        local wagon = create_preservation_wagon("refrigerated-cargo-wagon", research_force(2))
+        local wagon = create_preservation_wagon("preservation-wagon", research_force(2))
         add(wagon, add_spoilable(wagon.get_inventory(defines.inventory.cargo_wagon)), 2)
         assert(chest_counts[1] == chest_counts[2] and chest_counts[2] == chest_counts[3],
             "Thermal tier multiplied the number of queue entries")
@@ -556,7 +558,6 @@ return function()
         after_ticks(50, function()
             -- Legacy settings must not affect shared-research equipment.
             set_rate("fridge", 1)
-            set_rate("wagon", 1)
             after_ticks(50, function()
                 local now = game.tick
                 for i, entry in ipairs(entries) do
@@ -572,10 +573,11 @@ return function()
     end)
 
     test("Train discovery and wagon preservation", function()
-        local wagon = create_preservation_wagon()
+        local wagon = create_preservation_wagon("preservation-wagon", research_force(2))
         local entry = scheduler.entry_for(wagon.unit_number)
-        assert(entry and entry.kind == "container" and entry.rate_key == "wagon",
-            "The train-created event did not register the preservation wagon with its own rate")
+        assert(entry and entry.kind == "container" and entry.shared_thermal
+            and research.rate(entry) == 10,
+            "The train-created event did not register the preservation wagon with its force's research")
 
         local stack = add_spoilable(
             wagon.get_inventory(defines.inventory.cargo_wagon))
@@ -729,7 +731,7 @@ return function()
             for rail_x = x - 150, x + 150, 2 do
                 route_entity(surface, "straight-rail", rail_x, row, east, force)
             end
-            local name = tier == 0 and "cargo-wagon" or "refrigerated-cargo-wagon"
+            local name = tier == 0 and "cargo-wagon" or "preservation-wagon"
             local wagon = route_entity(surface, name, x, row, east, force)
             local loco = route_entity(surface, "locomotive", x + 6, row, east, force)
             local train = assert(wagon.train, "Wagon has no train")

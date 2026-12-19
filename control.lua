@@ -63,10 +63,6 @@ describe({ "refrigerater",
          { kind = "container", rate_key = "fridge",
            inventory = defines.inventory.chest })
 
-describe({ "preservation-wagon" },
-         { kind = "container", rate_key = "wagon",
-           inventory = defines.inventory.cargo_wagon })
-
 describe({ "preservation-warehouse" },
          { kind = "warehouse", rate_key = "warehouse",
            inventory = defines.inventory.chest })
@@ -477,12 +473,6 @@ end
 local function OnTick(event)
     -- The state-version check below also covers development updates where
     -- Factorio does not raise on_configuration_changed for a same-version edit.
-    -- Run the setting migration here as well, so an old save never silently
-    -- keeps the new wagon and inserter settings at their defaults.
-    if config.migrate_legacy_rates() then
-        config.refresh()
-    end
-
     scheduler.init_state()
     local history = storage.preservation_rate_history
     if storage.preservation_state_version ~= PRESERVATION_STATE_VERSION
@@ -847,7 +837,6 @@ end
 script.on_load(init_events)
 
 script.on_init(function()
-    config.initialize_rate_settings()
     legacy.migrate()
     scheduler.init_state()
     init_events()
@@ -858,7 +847,6 @@ end)
 
 script.on_configuration_changed(function(event)
     legacy.migrate(event)
-    config.migrate_legacy_rates()
     config.refresh()
     scheduler.init_state()
     init_events()
