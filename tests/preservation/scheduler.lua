@@ -3,6 +3,7 @@ local config = require("script.config")
 local executor = require("script.executor")
 local scheduler = require("script.scheduler")
 local research_force = require("tests.support.thermal-force")
+local research = require("script.thermal-research")
 local SPOILABLE_ITEM = fixtures.SPOILABLE_ITEM
 local WAREHOUSE_POWER_CAPACITY = fixtures.WAREHOUSE_POWER_CAPACITY
 local add_spoilable = fixtures.add_spoilable
@@ -13,8 +14,9 @@ local fill_inventory = fixtures.fill_inventory
 return function()
     test("Count-neutral replacement detection", function()
         assert(prototypes.item.jellynut
-            and prototypes.item.jellynut.get_spoil_ticks() > 0,
-            "The optimisation test requires the Space Age jellynut item")
+            and prototypes.item.jellynut.get_spoil_ticks() > 0
+            and executor.is_preservable("jellynut"),
+            "The optimisation test requires a preservable Space Age jellynut item")
 
         config.skip_unchanged = true
         local fridge = create_entity("refrigerater", research_force(1))
@@ -59,10 +61,19 @@ return function()
                 "The skipped walk changed the previous slot baseline")
 
             executor.process_entry(entry, first_full_walk_tick)
-            assert(entry.last == first_full_walk_tick,
+            local refreshed = scheduler.entry_for(fridge.unit_number)
+            assert(refreshed and refreshed.last == first_full_walk_tick,
                 "The optimisation did not perform a full walk at the drift limit")
-            assert(entry.slot_state[slot_index].name == "jellynut",
-                "The full walk did not detect the count-neutral item replacement")
+            local observed = refreshed and refreshed.slot_state[slot_index]
+            assert(observed and observed.name == "jellynut",
+                "The full walk did not detect the count-neutral replacement: stack="
+                    .. tostring(stack.name) .. ", state=" .. tostring(observed and observed.name)
+                    .. ", force=" .. tostring(refreshed and refreshed.force_index)
+                    .. "/" .. tostring(fridge.force.index)
+                    .. ", rate=" .. tostring(refreshed and research.rate(refreshed))
+                    .. ", last=" .. tostring(refreshed and refreshed.last)
+                    .. ", deadline=" .. tostring(refreshed and refreshed.deadline)
+                    .. ", full_walk=" .. tostring(first_full_walk_tick))
             assert(stack.spoil_tick == replacement_spoil_tick,
                 "The replacement received preservation for time before it was observed")
         end)
@@ -113,8 +124,9 @@ return function()
         after_ticks(2, function()
             assert(storage.preservation_state_version == 6,
                 "The tracked-descriptor state version was not refreshed")
-            assert(entry.shared_thermal and entry.rate_key == nil
-                and entry.force_index == fridge.force.index,
+            local refreshed = scheduler.entry_for(fridge.unit_number)
+            assert(refreshed and refreshed.shared_thermal and refreshed.rate_key == nil
+                and refreshed.force_index == fridge.force.index,
                 "The cached refrigerator descriptor was not refreshed")
             fridge.destroy { raise_destroy = true }
         end)
@@ -182,7 +194,19 @@ return function()
                         "A scheduler entry exceeded the configured slot limit")
 
                     entry.count = nil
+                    if entry.shared_thermal then
+                        assert(entry.force_index == entry.entity.force.index
+                            and research.rate(entry) == 5,
+                            "A factory refrigerator did not use its owning force's Thermal Engineering 1")
+                    end
                     local cost = executor.process_entry(entry, game.tick)
+                    local expected_cost = entry.to - entry.from + 1
+                    assert(cost == expected_cost,
+                        "An inventory visit scanned " .. tostring(cost) .. " of "
+                            .. tostring(expected_cost) .. " slots for " .. tostring(key)
+                            .. " (kind=" .. tostring(entry.kind)
+                            .. ", rate=" .. tostring(entry.rate)
+                            .. ", proxy_energy=" .. tostring(entry.proxy and entry.proxy.energy) .. ")")
                     assert(cost <= config.MAX_ENTRY_SLOTS,
                         "An inventory visit exceeded the configured slot limit")
                     scanned = scanned + cost
@@ -191,8 +215,10 @@ return function()
             return scanned
         end
 
-        assert(visit_all() == expected_slots,
-            "The initial workload visit did not scan every inventory slot")
+        local initial_scanned = visit_all()
+        assert(initial_scanned == expected_slots,
+            "The initial workload visit scanned " .. tostring(initial_scanned)
+                .. " of " .. tostring(expected_slots) .. " expected inventory slots")
 
         local total_work = 0
         local total_demand = 0
