@@ -1,6 +1,6 @@
 # Unified cold-chain equipment progression and save migration
 
-**Status:** Approved design direction; P3a–P3b are merged. Inserter consolidation is in progress; research caps and measured balance validation remain outstanding  
+**Status:** Approved design direction; P3a–P3c are merged. P3d cargo-wagon consolidation is in progress; research caps and measured balance validation remain outstanding  
 **Last updated:** 19 December 2026
 
 ## Objective
@@ -9,15 +9,17 @@ Replace separate MK1/MK2/MK3 cold-chain equipment variants with one shared force
 
 The target includes all cold-chain equipment, not just stationary storage. The portable pod's energy reserve and cryogenic capability are additional research branches within the same overall progression. Individual pod quality remains a separate per-unit capacity improvement.
 
-## Implementation progress (P3a–P3c)
+## Implementation progress (P3a–P3d)
 
-The existing three cumulative refrigeration research IDs now feed a force-scoped rate history for generated passive storage, cargo wagons, inserters and AAI loaders. Rates are 1× without research, then 5×, 10× and 20× as the existing research chain is completed. The owning force’s current research is the sole rate source for generated passive equipment, regardless of MK prototype name. The same placed equipment benefits from higher research without replacement. Research reversals, force resets and merges refresh the cache; a changed owner observed during the existing visit conservatively resets elapsed timing. No technology polling or new scheduler is introduced.
+The existing three cumulative refrigeration research IDs now feed a force-scoped rate history for canonical passive storage, cargo wagons, inserters and AAI loaders. Rates are 1× without research, then 5×, 10× and 20× as the existing research chain is completed. The owning force’s current research is the sole rate source for research-driven equipment, regardless of prototype name. The same placed equipment benefits from higher research without replacement. Research reversals, force resets and merges refresh the cache; a changed owner observed during the existing visit conservatively resets elapsed timing. No technology polling or new scheduler is introduced.
 
 P3b removes generated passive equipment MK variants and their tier-upgrade recipes. Each supported ordinary equipment role now has one generated refrigerated counterpart with an unsuffixed ID; AAI retains its native naming contract. Research level 1 and the ordinary equipment recipe unlock it; later research improves the same placed equipment. A powered warehouse freezer remains a distinct late-game capability. The existing three research IDs and cooling-unit recipes remain because Transport Drones still uses them.
 
 P3c consolidates preservation inserters. Existing `preservation-*` prototype IDs are retained as the canonical fast, long-handed, bulk and Space Age stack inserters because they carry intentional additional electrical draw. The duplicate generated refrigerated versions are no longer created. The ordinary basic inserter retains its generated `refrigerated-inserter`. Each preservation-inserter recipe is gated by the matching ordinary inserter recipe and Thermal Engineering 1, and consumes the MK1 cooling unit rather than the legacy refrigerator. The separate Py preservation-inserter research and global inserter-rate setting are retired; Py and Space Age availability follows the ordinary inserter's native unlock.
 
-The remaining P3 work includes cargo-wagon consolidation, legacy refrigerator/warehouse consolidation, research-derived powered energy parameters and portable-pod research. Historical save migration remains P4; intermediate development builds are not required to preserve old-save compatibility. The following implementation audit is a historical pre-P3 snapshot.
+P3d reuses the existing `preservation-wagon` prototype as the single canonical cold-chain cargo wagon. It is a direct clone of the ordinary cargo wagon; the new recipe consumes one ordinary cargo wagon and eight MK1 cooling units, and the normal thermal unlock synchronizer requires both the ordinary wagon recipe and Thermal Engineering 1. The generated `refrigerated-cargo-wagon` duplicate and the separate global wagon-rate setting are retired. The legacy wagon technology identifier remains hidden for explicit P4 research migration.
+
+The remaining P3 work includes legacy refrigerator/warehouse consolidation, research-derived powered energy parameters and portable-pod research. Historical save migration remains P4; intermediate development builds are not required to preserve old-save compatibility. The following implementation audit is a historical pre-P3 snapshot.
 
 ## Pre-P3 implementation audit (historical)
 
@@ -133,7 +135,7 @@ If testing shows the current held-stack preservation has too little practical va
 
 ### 4. Cargo wagons and AAI loaders
 
-Use one canonical preservation cargo wagon. The existing `preservation-wagon` is the preferred target because it is already a persisted prototype and avoids migrating legacy preservation wagons to a newly invented name. Map generated `refrigerated-cargo-wagon-mk1/2/3` variants to it if the same-type migration is validated.
+Use the existing `preservation-wagon` as the canonical cargo wagon. Its current prototype is a direct clone of the ordinary cargo wagon, retaining the entity type, inventory and train mechanics. The recipe consumes one ordinary cargo wagon and eight MK1 cooling units, and the runtime requires both the ordinary cargo-wagon recipe and Thermal Engineering 1. Do not generate a parallel `refrigerated-cargo-wagon`. P4 must map any historical `refrigerated-cargo-wagon-mk1/2/3` identifiers (and the unreleased intermediate unsuffixed variant if present in a development save) to `preservation-wagon` using same-type migration.
 
 Each supported AAI loader family should have one cold-chain variant. Retain AAI's native loader naming contract and mechanical throughput. Include generated companion pipe/tank prototypes in the migration and prototype audit where present. Do not create new AAI speed tiers or alter AAI's loader implementation.
 
@@ -217,7 +219,7 @@ Factorio's [JSON migration system](https://lua-api.factorio.com/latest/auxiliary
 
 ### Settings, proxies and runtime state
 
-- Audit the existing configurable rates for refrigerators, wagons and warehouses. Preserve player-configured values or map them to a documented compatibility override; retire the platform-specific rate setting with the platform-bay system. The former inserter-rate setting is replaced by Thermal Engineering and is not migrated as a separate override.
+- Audit the existing configurable rates for refrigerators and warehouses. Preserve player-configured values or map them to a documented compatibility override; retire the platform-specific rate setting with the platform-bay system. The former inserter and wagon rate settings are replaced by Thermal Engineering and are not migrated as separate overrides.
 - Preserve charge in both `warehouse-power-proxy` and `cold-chain-power-proxy` when the warehouse/freezer paths are consolidated.
 - Remove Space Age platform bay bonus capacity and rebuild the ordinary hub inventory state after migration. Verify every item formerly occupying bonus slots has been moved losslessly; if this cannot be guaranteed in one migration pass, retain the compatibility path until the player can empty the platform.
 - Rebuild scheduler entries against migrated entity identities and owning forces. Preserve elapsed-time baselines conservatively; do not grant preservation retroactively during the update.

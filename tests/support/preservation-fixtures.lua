@@ -15,7 +15,6 @@ local scheduler = require("script.scheduler")
 local SPOILABLE_ITEM = "yumako"
 local DEFAULT_RATES = {
     fridge = 5,
-    wagon = 10,
     warehouse = 0,
     platform = 0,
 }
@@ -209,7 +208,6 @@ end
 local function reset_rates()
     config.rates = {
         fridge = DEFAULT_RATES.fridge,
-        wagon = DEFAULT_RATES.wagon,
         warehouse = DEFAULT_RATES.warehouse,
         platform = DEFAULT_RATES.platform,
     }
