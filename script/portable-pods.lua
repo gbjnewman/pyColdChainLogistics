@@ -195,11 +195,11 @@ local function process_packer(entry, tick, input, output)
     end
     local pod_item = pod.item
     local remaining_charge = executor.portable_pod_charge(pod_item)
-    -- P3 will supply force-level capacity/rate parameters. For now the
-    -- provisional fixed reserve is topped up, never replaced or discarded.
-    local charge_ticks = config.PORTABLE_POD_CHARGE_TICKS
-    local energy_needed = math.max(0, charge_ticks - remaining_charge)
-        * config.PORTABLE_POD_ENERGY_PER_TICK
+    -- Keep the reserve in joules. Research will supply the capacity and
+    -- per-tick cost separately; the latter is captured at dispatch.
+    local joules_per_tick = config.PORTABLE_POD_ENERGY_PER_TICK
+    local capacity_joules = config.PORTABLE_POD_CHARGE_TICKS * joules_per_tick
+    local energy_needed = math.max(0, capacity_joules - remaining_charge)
     if needs_charge and energy_needed > 0 then
         local proxy = entry.power_proxy
         if not valid(proxy) or proxy.energy < energy_needed then
@@ -260,7 +260,7 @@ local function process_packer(entry, tick, input, output)
             entry.power_proxy.energy = entry.power_proxy.energy - energy_needed
         end
         pod_work = executor.register_portable_pod(output[1].item,
-            math.max(remaining_charge, charge_ticks), tick)
+            math.max(remaining_charge, capacity_joules), joules_per_tick, tick)
     end
     entry.last_change_tick = tick
     entry.input_signature = snapshot_inventory(input)
