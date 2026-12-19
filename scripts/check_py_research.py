@@ -12,11 +12,6 @@ SCIENCE = [
 ]
 # Technology -> (number of cumulative science packs, exact unlocked recipes).
 EXPECTED = {
-    "refrigerater": (2, ["refrigerater"]),
-    "logistic-refrigerater": (3, [
-        "logistic-refrigerater-passive-provider",
-        "logistic-refrigerater-requester", "logistic-refrigerater-buffer",
-    ]),
     "preservation-warehouse-tech": (6, ["preservation-warehouse"]),
 }
 
@@ -262,10 +257,31 @@ def check(data):
             print(f"PASS {recipe_name}: {', '.join(SCIENCE[:tier])}; "
                   f"ingredients: {', '.join(name(i) for i in recipe['ingredients'])}")
 
-    # Verify the earlier recipes remain free of late-game components, and
-    # each logistic upgrade actually consumes its ordinary counterpart.
+    # Legacy refrigerator research IDs remain hidden for P4 migration. Their
+    # recipes use the shared thermal material and are gated by the matching
+    # ordinary chest recipe plus Thermal Engineering 1.
+    legacy_refrigerator_techs = {
+        "refrigerater": {"refrigerater"},
+        "logistic-refrigerater": {
+            "logistic-refrigerater-passive-provider",
+            "logistic-refrigerater-requester",
+            "logistic-refrigerater-buffer",
+        },
+    }
+    for tech_name, recipe_names in legacy_refrigerator_techs.items():
+        technology = technologies[tech_name]
+        assert technology.get("hidden") and not technology.get("enabled", True), tech_name
+        actual = {effect["recipe"] for effect in technology["effects"]
+                  if effect["type"] == "unlock-recipe"}
+        assert actual == recipe_names, (tech_name, actual)
+        for recipe_name in recipe_names:
+            recipe = recipes[recipe_name]
+            assert not recipe.get("enabled", True), recipe_name
+            assert not visible_unlocks[recipe_name], (recipe_name, visible_unlocks[recipe_name])
+            assert recipe.get("alternative_unlock_methods") == ["cold-chain-refrigeration-mk1"]
+
     assert {name(i) for i in recipes["refrigerater"]["ingredients"]} == {
-        "steel-chest", "engine-unit", "electronic-circuit", "plastic-bar"}
+        "steel-chest", "cold-chain-cooling-unit-mk1"}
     wagon = recipes["preservation-wagon"]
     assert not wagon.get("enabled", True)
     assert {name(i): i["amount"] for i in wagon["ingredients"]} == {
@@ -277,14 +293,14 @@ def check(data):
             if effect["type"] == "unlock-recipe"} == {"preservation-wagon"}
     for kind in ("passive-provider", "requester", "buffer"):
         assert {name(i) for i in recipes["logistic-refrigerater-" + kind]["ingredients"]} == {
-            kind + "-chest", "refrigerater", "electronic-circuit"}
+            kind + "-chest", "cold-chain-cooling-unit-mk1"}
     for prototype_type, target, source in CAPACITIES:
         actual = data[prototype_type][target]["inventory_size"]
         expected = data[prototype_type][source]["inventory_size"]
         assert actual == expected, (target, actual, expected)
         print(f"PASS {target}: {actual} slots, matching {source}")
-    print("PASS: 3 legacy technologies, 5 recipe unlocks and ingredient prerequisites, "
-          "canonical wagon research gate, and 6 inherited capacities.")
+    print("PASS: legacy refrigerator research remains hidden; fridge recipes use Thermal Engineering materials; "
+          "canonical warehouse/wagon gates and 6 inherited capacities.")
     audit_thermal_inputs(recipes, visible_unlocks, producers, ancestors, science)
     audit_thermal_balance(data)
 

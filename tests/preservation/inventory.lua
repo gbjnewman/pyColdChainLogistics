@@ -1,6 +1,7 @@
 local fixtures = require("tests.support.preservation-fixtures")
 local executor = require("script.executor")
 local scheduler = require("script.scheduler")
+local research_force = require("tests.support.thermal-force")
 local SPOILABLE_ITEM = fixtures.SPOILABLE_ITEM
 local add_spoilable = fixtures.add_spoilable
 local create_entity = fixtures.create_entity
@@ -8,7 +9,7 @@ local probe_for = fixtures.probe_for
 
 return function()
     test("Refrigerator spoilage slowdown", function()
-        local fridge = create_entity("refrigerater")
+        local fridge = create_entity("refrigerater", research_force(1))
         local stack = add_spoilable(fridge.get_inventory(defines.inventory.chest))
 
         after_ticks(22, function()
@@ -22,7 +23,7 @@ return function()
     end)
 
     test("No preservation before first observation", function()
-        local fridge = create_entity("refrigerater")
+        local fridge = create_entity("refrigerater", research_force(1))
 
         -- Let the empty inventory be visited and let its count probe establish
         -- a zero-item baseline before inserting the test item.
@@ -44,7 +45,7 @@ return function()
     end)
 
     test("Stack count-change detection", function()
-        local fridge = create_entity("refrigerater")
+        local fridge = create_entity("refrigerater", research_force(1))
 
         -- Isolate the slot-signature path. The count probe has its own
         -- expedited-arrival behaviour, which is covered separately.
@@ -75,7 +76,7 @@ return function()
             and prototypes.item.jellynut.get_spoil_ticks() > 0,
             "The replacement test requires the Space Age jellynut item")
 
-        local fridge = create_entity("refrigerater")
+        local fridge = create_entity("refrigerater", research_force(1))
         local inventory = fridge.get_inventory(defines.inventory.chest)
         local stack = add_spoilable(inventory)
         executor.probe_remove(fridge.unit_number)
@@ -103,7 +104,7 @@ return function()
     end)
 
     test("Empty-slot baseline removal", function()
-        local fridge = create_entity("refrigerater")
+        local fridge = create_entity("refrigerater", research_force(1))
         local inventory = fridge.get_inventory(defines.inventory.chest)
         local stack = add_spoilable(inventory)
         executor.probe_remove(fridge.unit_number)
@@ -135,7 +136,7 @@ return function()
     end)
 
     test("Player fast-transfer detection", function()
-        local fridge = create_entity("refrigerater")
+        local fridge = create_entity("refrigerater", research_force(1))
         local entry = scheduler.entry_for(fridge.unit_number)
 
         after_ticks(35, function()
@@ -175,7 +176,7 @@ return function()
     end)
 
     test("Unannounced inventory insertion detection", function()
-        local fridge = create_entity("refrigerater")
+        local fridge = create_entity("refrigerater", research_force(1))
         local entry = scheduler.entry_for(fridge.unit_number)
         local probe_index, probe = probe_for(fridge.unit_number)
         assert(probe_index and probe,

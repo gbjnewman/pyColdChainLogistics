@@ -230,7 +230,7 @@ return function()
 
     test("Count-only skip schedules a visit by the drift limit", function()
         config.skip_unchanged = true
-        local fridge = fixtures.create_entity("refrigerater")
+        local fridge = fixtures.create_entity("refrigerater", research_force(1))
         local inventory = fridge.get_inventory(defines.inventory.chest)
         local stack = fixtures.add_spoilable_at(inventory, 1)
         local entry = scheduler.entry_for(fridge.unit_number)
@@ -254,7 +254,7 @@ return function()
     end)
 
     test("A quality-only replacement needs a new baseline", function()
-        local fridge = fixtures.create_entity("refrigerater")
+        local fridge = fixtures.create_entity("refrigerater", research_force(1))
         local inventory = fridge.get_inventory(defines.inventory.chest)
         local stack = fixtures.add_spoilable_at(inventory, 1)
         local entry = scheduler.entry_for(fridge.unit_number)

@@ -34,7 +34,7 @@ function unlocks.sync(force)
     local freezing = technologies[thermal.tiers[4].id]
     local freezing_ready = ready[3] and freezing and freezing.researched or false
     for _, equipment in ipairs(thermal.equipment) do
-        local ordinary = recipes[equipment.ordinary]
+        local ordinary = recipes[equipment.unlock_recipe or equipment.ordinary]
         local equipment_ready = ordinary and ordinary.enabled or false
         local refrigerated = recipes[thermal.variant_name(equipment)]
         if refrigerated then

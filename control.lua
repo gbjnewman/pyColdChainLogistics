@@ -33,7 +33,7 @@ local legacy = require("script.legacy-recipe-access")
 
 local floor = math.floor
 
-local PRESERVATION_STATE_VERSION = 5
+local PRESERVATION_STATE_VERSION = 6
 
 ---- Tracked entities ----
 
@@ -55,13 +55,6 @@ local function describe(names, spec)
         TRACKED[name] = spec
     end
 end
-
-describe({ "refrigerater",
-           "logistic-refrigerater-passive-provider",
-           "logistic-refrigerater-requester",
-           "logistic-refrigerater-buffer" },
-         { kind = "container", rate_key = "fridge",
-           inventory = defines.inventory.chest })
 
 describe({ "preservation-warehouse" },
          { kind = "warehouse", rate_key = "warehouse",
@@ -488,10 +481,14 @@ local function OnTick(event)
     -- Factorio does not raise on_configuration_changed for a same-version edit.
     scheduler.init_state()
     local history = storage.preservation_rate_history
-    if storage.preservation_state_version ~= PRESERVATION_STATE_VERSION
-        or not history or #history == 0 then
+    local state_changed = storage.preservation_state_version ~= PRESERVATION_STATE_VERSION
+        or not history or #history == 0
+    if state_changed then
         storage.preservation_state_version = PRESERVATION_STATE_VERSION
         reset_preservation_timing(event.tick)
+        -- Same-version development updates can change both tracked descriptors
+        -- and recipe gates; refresh force recipe state with the new schema.
+        unlocks.sync_all()
     end
     executor.ensure_rate_history(event.tick)
     -- One-time initialization for same-version development upgrades.

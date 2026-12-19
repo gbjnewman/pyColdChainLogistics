@@ -150,22 +150,23 @@ def quantities(entries):
 
 
 def check_legacy_refrigerator_recipe(data, *, tiberium=False):
-    """Verify the legacy recipe's actual final ingredients in non-full-Py configurations."""
-    cell = "tiberium-fuel-cell" if tiberium else "uranium-fuel-cell"
-    assert ("tiberium-fuel-cell" in data["item"]) == tiberium, (
-        "Unexpected Tiberium item availability", tiberium)
-    assert cell in data["item"], cell
+    """Verify legacy refrigerator recipes use thermal materials in every profile."""
     if tiberium:
-        assert cell in data["recipe"], "Missing upstream fuel-cell recipe"
+        assert "tiberium-fuel-cell" in data["item"]
+        assert "tiberium-fuel-cell" in data["recipe"]
+    cooling = {"cold-chain-cooling-unit-mk1": 4}
     recipe = data["recipe"]["refrigerater"]
-    expected = {
-        "steel-chest": 1, "electric-engine-unit": 1, "processing-unit": 1,
-        cell: 1, "plastic-bar": 10,
-    }
-    assert len(recipe["ingredients"]) == len(expected), recipe["ingredients"]
-    assert quantities(recipe["ingredients"]) == expected, recipe["ingredients"]
-    assert quantities(recipe["results"]) == {"refrigerater": 1}, recipe["results"]
-    print(f"PASS legacy refrigerator fuel cell: {cell}")
+    assert not recipe.get("enabled", True) and not recipe.get("hidden", False)
+    assert recipe.get("alternative_unlock_methods") == ["cold-chain-refrigeration-mk1"]
+    assert quantities(recipe["ingredients"]) == {"steel-chest": 1, **cooling}
+    assert quantities(recipe["results"]) == {"refrigerater": 1}
+    for kind in ("passive-provider", "requester", "buffer"):
+        recipe = data["recipe"]["logistic-refrigerater-" + kind]
+        assert not recipe.get("enabled", True) and not recipe.get("hidden", False)
+        assert recipe.get("alternative_unlock_methods") == ["cold-chain-refrigeration-mk1"]
+        assert quantities(recipe["ingredients"]) == {kind + "-chest": 1, **cooling}
+        assert quantities(recipe["results"]) == {"logistic-refrigerater-" + kind: 1}
+    print("PASS legacy refrigerator recipes: ordinary storage gates and MK1 cooling units (Tiberium-independent).")
 
 
 def remap_mining_result(minable, source_item, target_item):
@@ -343,8 +344,7 @@ def check_preservation_wagon(data, items):
 
 
 def check(data, full_py, industry, space_age, transport_drones=False):
-    if not full_py:
-        check_legacy_refrigerator_recipe(data)
+    check_legacy_refrigerator_recipe(data)
     recipes, tech = data["recipe"], data["technology"]
     items = {**data["item"], **data.get("item-with-entity-data", {})}
     check_preservation_inserters(data, items, space_age)

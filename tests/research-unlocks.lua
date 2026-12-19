@@ -1,6 +1,10 @@
 -- Shared native research scenario, run in all five CI configurations.
 local thermal = require("shared.thermal")
 local transport_drones = require("shared.transport-drones")
+local function ordinary_recipe_name(equipment)
+    return equipment.unlock_recipe or equipment.ordinary
+end
+
 local research_test = {}
 
 local function check_matrix(force)
@@ -18,7 +22,7 @@ local function check_matrix(force)
         local name = thermal.variant_name(equipment)
         local recipe = force.recipes[name]
         if recipe then
-            local ordinary = assert(force.recipes[equipment.ordinary])
+            local ordinary = assert(force.recipes[ordinary_recipe_name(equipment)])
             assert(recipe.enabled == (ready_by_tier[1] and ordinary.enabled),
                 force.name .. ": wrong conditional unlock for " .. recipe.name)
             assert(not recipe.hidden, "Generated passive recipe is hidden")
@@ -139,7 +143,7 @@ function research_test.run()
     local ordinary_names = {}
     for _, equipment in ipairs(thermal.equipment) do
         if a.recipes[thermal.variant_name(equipment)] then
-            ordinary_names[equipment.ordinary] = true
+            ordinary_names[ordinary_recipe_name(equipment)] = true
         end
     end
     if script.active_mods[transport_drones.mod_name] then
@@ -159,13 +163,13 @@ function research_test.run()
     -- ordinary recipe enabled by default or an actual unlock effect.
     for _, equipment in ipairs(thermal.equipment) do
         if a.recipes[thermal.variant_name(equipment)] then
-            if not a.recipes[equipment.ordinary].enabled then
-                local producer = assert(producers[equipment.ordinary],
-                    "No producer tech for " .. equipment.ordinary)
+            if not a.recipes[ordinary_recipe_name(equipment)].enabled then
+                local producer = assert(producers[ordinary_recipe_name(equipment)],
+                    "No producer tech for " .. ordinary_recipe_name(equipment))
                 set_tech(a, producer, true)
             end
             assert(a.recipes[thermal.variant_name(equipment)].enabled,
-                "Late ordinary unlock did not enable its refrigerated variant: " .. equipment.ordinary)
+                "Late ordinary unlock did not enable its refrigerated variant: " .. ordinary_recipe_name(equipment))
         end
     end
 
@@ -220,9 +224,9 @@ function research_test.run()
     for tier = 1, thermal.active_tiers do
         set_tech(b, thermal.tiers[tier].id, true)
         for _, equipment in ipairs(thermal.equipment) do
-            if ordinary_names[equipment.ordinary] then
+            if ordinary_names[ordinary_recipe_name(equipment)] then
                 assert(b.recipes[thermal.variant_name(equipment)].enabled,
-                    "Ordinary-first unlock failed: " .. equipment.ordinary)
+                    "Ordinary-first unlock failed: " .. ordinary_recipe_name(equipment))
             end
         end
         if script.active_mods[transport_drones.mod_name] then

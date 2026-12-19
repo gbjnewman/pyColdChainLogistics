@@ -47,10 +47,9 @@ local function research(name, prerequisites, tier_reference)
     technology.unit.time = time
 end
 
--- Py1: a passive refrigerator need not require nuclear fuel or blue circuits.
+-- Legacy refrigerator IDs remain canonical but use the shared thermal recipe.
 ingredients("refrigerater", {
-    {"steel-chest", 1}, {"engine-unit", 1},
-    {"electronic-circuit", 2}, {"plastic-bar", 10}
+    {"steel-chest", 1}, {"cold-chain-cooling-unit-mk1", 4}
 })
 research("refrigerater", {
     "steel-processing", "engine", "electronics", "plastics", "py-science-pack-1"
@@ -66,7 +65,7 @@ research("preservation-wagon", {"refrigerater", "railway"})
 -- Logistic science: upgrade the corresponding ordinary logistic chest.
 for _, kind in ipairs({"passive-provider", "requester", "buffer"}) do
     ingredients("logistic-refrigerater-" .. kind, {
-        {kind .. "-chest", 1}, {"refrigerater", 1}, {"electronic-circuit", 2}
+        {kind .. "-chest", 1}, {"cold-chain-cooling-unit-mk1", 4}
     })
 end
 research("logistic-refrigerater", {"refrigerater", "logistic-system"})
