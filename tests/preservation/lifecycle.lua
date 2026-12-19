@@ -165,7 +165,7 @@ return function()
     end)
 
     test("Freezer removal and replacement discard the old proxy and cold history", function()
-        local freezer = fixtures.create_entity("freezing-warehouse")
+        local freezer = fixtures.create_entity("preservation-warehouse")
         local surface, position, force = freezer.surface, freezer.position, freezer.force
         local uid = freezer.unit_number
         local proxy = assert(surface.find_entity(config.COLD_PROXY_NAME, position))
@@ -188,7 +188,7 @@ return function()
             } == 0, "Removing the freezer left a cold proxy at its position")
 
             local replacement = fixtures.register_fixture(assert(surface.create_entity {
-                name = "freezing-warehouse", position = position,
+                name = "preservation-warehouse", position = position,
                 force = force, raise_built = true,
             }))
             local replacement_uid = replacement.unit_number

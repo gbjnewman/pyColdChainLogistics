@@ -1,7 +1,7 @@
 # Unified cold-chain equipment progression and save migration
 
-**Status:** Approved design direction; P3a–P3d and AAI loader consolidation are merged. P3e legacy refrigerator integration is in review; powered warehouse research, pod research and measured balance validation remain outstanding  
-**Last updated:** 19 December 2026
+**Status:** Approved design direction; P3a–P3e and AAI loader consolidation are merged. P3f standalone powered-freezer consolidation is implemented in PR #141; research-derived powered energy parameters, pod research and measured balance validation remain outstanding  
+**Last updated:** 20 December 2026
 
 ## Objective
 
@@ -19,9 +19,11 @@ P3c consolidates preservation inserters. Existing `preservation-*` prototype IDs
 
 P3d reuses the existing `preservation-wagon` prototype as the single canonical cold-chain cargo wagon. It is a direct clone of the ordinary cargo wagon; the new recipe consumes one ordinary cargo wagon and eight MK1 cooling units, and the normal thermal unlock synchronizer requires both the ordinary wagon recipe and Thermal Engineering 1. The generated `refrigerated-cargo-wagon` duplicate and the separate global wagon-rate setting are retired. The legacy wagon technology identifier remains hidden for explicit P4 research migration. Merged in PR #139.
 
-P3e brings the existing `refrigerater` and three `logistic-refrigerater-*` prototypes into the same force-level thermal equipment table without renaming them. Their distinct capacities and logistic roles remain intact. Each recipe consumes its matching ordinary steel/logistic chest and four MK1 cooling units; the unlock synchronizer requires both that ordinary recipe and Thermal Engineering 1. The legacy refrigerator-rate setting remains registered for P4 settings migration but no longer controls these entities. The old refrigerator technology IDs remain hidden for explicit P4 research migration. Runtime coverage checks force isolation, research reversals and elapsed-time boundaries; the Py/PyHardMode decay matrix exercises the legacy refrigerator at each research level.
+P3e brings the existing `refrigerater` and three `logistic-refrigerater-*` prototypes into the same force-level thermal equipment table without renaming them. Their distinct capacities and logistic roles remain intact. Each recipe consumes its matching ordinary steel/logistic chest and four MK1 cooling units; the unlock synchronizer requires both that ordinary recipe and Thermal Engineering 1. The legacy refrigerator-rate setting remains registered for P4 settings migration but no longer controls these entities. The old refrigerator technology IDs remain hidden for explicit P4 research migration. Runtime coverage checks force isolation, research reversals and elapsed-time boundaries; the Py/PyHardMode decay matrix exercises the legacy refrigerator at each research level. Merged in PR #140.
 
-The remaining P3 work includes legacy preservation-warehouse consolidation, research-derived powered energy parameters and portable-pod research. Historical save migration remains P4; intermediate development builds are not required to preserve old-save compatibility. The following implementation audit is a historical pre-P3 snapshot.
+P3f reuses the existing `preservation-warehouse` identity as the standalone powered freezer outside PyIndustry, rather than creating a duplicate `freezing-warehouse` item/entity. Its recipe now requires four refrigerated steel chests, heat exchangers, processing units and electric engine units, and is gated by Cryogenic Engineering (`cold-chain-freezing`). It uses the same cold-state proxy and gradual cooling/warming path as the PyIndustry freezer. PyIndustry continues to use `freezing-py-warehouse-basic`; the old `preservation-warehouse` and `warehouse-power-proxy` remain as the legacy runtime/migration path in Py configurations. Runtime tests and the prototype validator cover the standalone identity, recipe gate, power proxy, lifecycle and independence from the retired warehouse-rate setting.
+
+The remaining P3 work includes research-derived powered energy parameters, portable-pod research and measured balance validation. Historical save migration remains P4; intermediate development builds are not required to preserve old-save compatibility. The following implementation audit is a historical pre-P3 snapshot.
 
 ## Pre-P3 implementation audit (historical)
 

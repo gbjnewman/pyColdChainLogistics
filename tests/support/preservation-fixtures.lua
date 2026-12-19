@@ -18,7 +18,6 @@ local DEFAULT_RATES = {
     warehouse = 0,
     platform = 0,
 }
-local WAREHOUSE_POWER_THRESHOLD = 1200000
 local WAREHOUSE_POWER_CAPACITY = 3000000000
 
 assert(prototypes.item[SPOILABLE_ITEM]
@@ -69,7 +68,7 @@ end
 local function create_warehouse()
     local warehouse = create_entity("preservation-warehouse")
     local proxy = game.surfaces.nauvis.find_entity(
-        "warehouse-power-proxy", warehouse.position)
+        config.COLD_PROXY_NAME, warehouse.position)
     assert(proxy, "Building a preservation warehouse did not create its power proxy")
     register_fixture(proxy)
     return warehouse, proxy
@@ -274,7 +273,6 @@ return {
     DEFAULT_RATES = DEFAULT_RATES,
     SPOILABLE_ITEM = SPOILABLE_ITEM,
     WAREHOUSE_POWER_CAPACITY = WAREHOUSE_POWER_CAPACITY,
-    WAREHOUSE_POWER_THRESHOLD = WAREHOUSE_POWER_THRESHOLD,
     add_spoilable = add_spoilable,
     add_spoilable_at = add_spoilable_at,
     create_entity = create_entity,
