@@ -286,7 +286,10 @@ def check_preservation_inserters(data, items, space_age):
         base = data["inserter"][ordinary]
         entity = data["inserter"][variant]
         item = items[variant]
-        assert entity["minable"]["result"] == variant, variant
+        minable = entity.get("minable") or {}
+        mined = ({minable["result"]: 1} if minable.get("result")
+                 else quantities(minable.get("results", [])))
+        assert mined == {variant: 1}, (variant, minable)
         assert item["place_result"] == variant, variant
         assert item["stack_size"] == items[ordinary]["stack_size"], variant
         for field in MECHANICAL_FIELDS:
