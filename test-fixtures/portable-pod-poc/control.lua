@@ -1,7 +1,6 @@
 local POD = "pccl-poc-loaded-pod"
 local SPOILABLE = "pccl-poc-spoilable"
 local ROCKET_SPOILABLE = "pccl-poc-rocket-spoilable"
-local ROCKET_SLOT = "pccl-poc-rocket-slot"
 local PACK_IDLE_TICKS = 120
 
 local loaded_from_save = false
@@ -214,14 +213,12 @@ local function run_rocket_feasibility_test(event)
                 source_inventory, POD, test.pod_numbers[index])
             check(source_stack, "Source chest lost preloaded pod " .. index)
 
-            -- The rocket payload inventory is dynamically sized. A zero-weight
-            -- fixture item allocates the slot without consuming the pod's weight
-            -- allowance; swap then places the original preloaded item in that slot.
-            local inserted = rocket_inventory.insert {
-                name = ROCKET_SLOT, count = 1, quality = "rare",
-            }
+            -- Insert a real empty pod first so the engine applies its native
+            -- rocket weight limit. Swapping the preloaded pod into that slot
+            -- preserves the original LuaItem and nested cargo.
+            local inserted = rocket_inventory.insert {name = POD, count = 1}
             check(inserted == 1,
-                "Could not allocate rocket payload slot " .. index
+                "Could not allocate rocket payload pod slot " .. index
                     .. "; slots=" .. #rocket_inventory
                     .. " weight=" .. rocket_inventory.weight
                     .. " max_weight=" .. tostring(rocket_inventory.max_weight))
@@ -229,15 +226,27 @@ local function run_rocket_feasibility_test(event)
             local target_stack
             for slot = 1, #rocket_inventory do
                 local candidate = rocket_inventory[slot]
-                if candidate.valid_for_read and candidate.name == ROCKET_SLOT then
-                    target_stack = candidate
-                    break
+                if candidate.valid_for_read and candidate.name == POD then
+                    local item = candidate.item
+                    local is_original_pod = false
+                    if item and item.valid then
+                        for source_index = 1, 4 do
+                            if item.item_number == test.pod_numbers[source_index] then
+                                is_original_pod = true
+                                break
+                            end
+                        end
+                    end
+                    if not is_original_pod then
+                        target_stack = candidate
+                        break
+                    end
                 end
             end
             check(target_stack,
                 "Could not find newly allocated rocket payload slot " .. index
                     .. "; slots=" .. #rocket_inventory
-                    .. " placeholder_count=" .. count_items(rocket_inventory, ROCKET_SLOT))
+                    .. " pod_count=" .. count_items(rocket_inventory, POD))
             check(target_stack.swap_stack(source_stack),
                 "Rocket payload rejected preloaded item-with-inventory pod " .. index
                     .. "; weight=" .. rocket_inventory.weight
