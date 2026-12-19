@@ -471,7 +471,7 @@ return function()
         local start = game.tick
         for _, ordinary in ipairs({"storage-chest", "active-provider-chest"}) do
             for tier = 1, 3 do
-                local name = "refrigerated-" .. ordinary .. "-mk" .. tier
+                local name = "refrigerated-" .. ordinary
                 local surface = game.surfaces.nauvis
                 local next_position = fixtures.reserve_position()
                 local position = assert(surface.find_non_colliding_position(name,
@@ -534,18 +534,18 @@ return function()
             "Ordinary equipment was automatically upgraded or tracked")
         for tier = 1, 3 do
             local force = research_force(tier)
-            local chest = create_entity("refrigerated-steel-chest-mk1", force)
+            local chest = create_entity("refrigerated-steel-chest", force)
             local chest_stack = add_spoilable(chest.get_inventory(defines.inventory.chest))
             chest_counts[tier] = #scheduler.chunk_keys(chest.unit_number)
             chest_work[tier] = add(chest, chest_stack, tier)
 
-            local inserter = create_entity("refrigerated-inserter-mk1", force)
+            local inserter = create_entity("refrigerated-inserter", force)
             local held = inserter.held_stack
             assert(held.set_stack {name = SPOILABLE_ITEM, count = 1})
             held.spoil_tick = start + 10000
             assert(add(inserter, held, tier) == 1, "Inserter cost more than one slot")
         end
-        local wagon = create_preservation_wagon("refrigerated-cargo-wagon-mk1", research_force(2))
+        local wagon = create_preservation_wagon("refrigerated-cargo-wagon", research_force(2))
         add(wagon, add_spoilable(wagon.get_inventory(defines.inventory.cargo_wagon)), 2)
         assert(chest_counts[1] == chest_counts[2] and chest_counts[2] == chest_counts[3],
             "Thermal tier multiplied the number of queue entries")
@@ -665,7 +665,7 @@ return function()
             -- Resolve native inserter geometry rather than assuming its
             -- prototype direction convention matches belt direction.
             if arm.pickup_position.x > arm.position.x then arm.direction = defines.direction.west end
-            local name = tier == 0 and "steel-chest" or "refrigerated-steel-chest-mk" .. tier
+            local name = tier == 0 and "steel-chest" or "refrigerated-steel-chest"
             local chest = route_entity(surface, name, arm.drop_position.x, arm.drop_position.y, east, force)
             arm.drop_target = chest
             assert(arm.drop_target == chest and arm.pickup_position.x < arm.position.x,
@@ -729,7 +729,7 @@ return function()
             for rail_x = x - 150, x + 150, 2 do
                 route_entity(surface, "straight-rail", rail_x, row, east, force)
             end
-            local name = tier == 0 and "cargo-wagon" or "refrigerated-cargo-wagon-mk" .. tier
+            local name = tier == 0 and "cargo-wagon" or "refrigerated-cargo-wagon"
             local wagon = route_entity(surface, name, x, row, east, force)
             local loco = route_entity(surface, "locomotive", x + 6, row, east, force)
             local train = assert(wagon.train, "Wagon has no train")

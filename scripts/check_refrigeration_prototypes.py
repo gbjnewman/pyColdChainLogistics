@@ -264,13 +264,11 @@ def check(data, full_py, industry, space_age, transport_drones=False):
 
     expected = {}
     for ordinary, (kind, units) in equipment.items():
-        for tier in range(1, 4):
-            expected[f"refrigerated-{ordinary}-mk{tier}"] = (ordinary, kind, units, tier)
+        expected[f"refrigerated-{ordinary}"] = (ordinary, kind, units, 1)
         if ordinary == "py-warehouse-basic":
             expected["freezing-py-warehouse-basic"] = (ordinary, kind, units, 4)
 
-    actual = {n for n in items if n.startswith("refrigerated-") and
-              n.endswith(("-mk1", "-mk2", "-mk3"))}
+    actual = {n for n in items if n.startswith("refrigerated-")}
     if transport_drones:
         actual = {n for n in actual if not n.startswith("refrigerated-transport-")}
         check_transport_drones(data, items)
@@ -309,7 +307,7 @@ def check(data, full_py, industry, space_age, transport_drones=False):
         required_tech = f"cold-chain-refrigeration-mk{tier}" if tier < 4 else "cold-chain-freezing"
         assert recipe.get("alternative_unlock_methods") == [required_tech], variant
         assert quantities(recipe["results"]) == {variant: 1}, variant
-        prior = ordinary if tier == 1 else f"refrigerated-{ordinary}-mk{tier-1}"
+        prior = ordinary if tier == 1 else f"refrigerated-{ordinary}"
         inputs = {prior: 1}
         if tier < 4:
             inputs[f"cold-chain-cooling-unit-mk{tier}"] = units
@@ -318,11 +316,8 @@ def check(data, full_py, industry, space_age, transport_drones=False):
                            "electric-engine-unit": 4})
         assert quantities(recipe["ingredients"]) == inputs, variant
         next_upgrade = None
-        if kind != "cargo-wagon":
-            if tier < 3:
-                next_upgrade = f"refrigerated-{ordinary}-mk{tier+1}"
-            elif tier == 3 and ordinary == "py-warehouse-basic":
-                next_upgrade = "freezing-py-warehouse-basic"
+        if tier == 1 and ordinary == "py-warehouse-basic":
+            next_upgrade = "freezing-py-warehouse-basic"
         assert entity.get("next_upgrade") == next_upgrade, variant
         if next_upgrade:
             assert entity["fast_replaceable_group"] == data[kind][next_upgrade]["fast_replaceable_group"]
@@ -495,7 +490,7 @@ def check(data, full_py, industry, space_age, transport_drones=False):
         assert data["container"][name]["inventory_size"] == data["container"]["preservation-warehouse"]["inventory_size"]
         assert not recipes[name].get("enabled", True) and not recipes[name].get("hidden", False)
         assert quantities(recipes[name]["ingredients"]) == {
-            "refrigerated-steel-chest-mk3": 4, "heat-exchanger": 2,
+            "refrigerated-steel-chest": 4, "heat-exchanger": 2,
             "processing-unit": 2, "electric-engine-unit": 4}
         assert recipes[name]["alternative_unlock_methods"] == ["cold-chain-freezing"]
         assert not unlocks[name]

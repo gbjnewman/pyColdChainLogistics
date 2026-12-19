@@ -79,7 +79,7 @@ local function signatures(tick, elapsed)
         for tier = 1, 2 do
             game.forces.player.technologies["cold-chain-refrigeration-mk" .. tier].researched = true
         end
-        loader = place("aai-cold-chain-mk2-loader", 3.5, 3.5, "output")
+        loader = place("aai-cold-chain-loader", 3.5, 3.5, "output")
         entry = assert(scheduler.entry_for(loader.unit_number))
         scheduler.schedule_at(entry, tick, 1000)
         baseline = replace(0.25)
@@ -138,7 +138,7 @@ local function setup_benchmark()
         local chest = place("steel-chest", x, y)
         -- Half backed up, half empty: both are common in an idle factory.
         if i % 2 == 0 then assert(chest.insert{name = "yumako", count = 100, spoil_percent = 0.25} == 100) end
-        local name = refrigerated and ("aai-cold-chain-mk" .. (i % 3 + 1) .. "-loader") or "aai-loader"
+        local name = refrigerated and "aai-cold-chain-loader" or "aai-loader"
         loaders[#loaders + 1] = place(name, x + 1, y, "output")
         place("transport-belt", x + 2, y)
     end

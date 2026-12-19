@@ -16,7 +16,7 @@ end
 local new_freezer = tier or case:match("^freezer%-") or accelerated
 local large = case == "legacy-large" or case == "freezer-large" or accelerated
 local fridges, warehouses = large and 200 or 50, large and 40 or 10
-local fridge_name = tier and ("refrigerated-steel-chest-mk" .. tier) or "refrigerater"
+local fridge_name = tier and "refrigerated-steel-chest" or "refrigerater"
 local warehouse_name = new_freezer and "freezing-warehouse" or "preservation-warehouse"
 local proxy_name = new_freezer and "cold-chain-power-proxy" or "warehouse-power-proxy"
 local warmup, duration = 360, 1200
@@ -112,8 +112,7 @@ local function setup()
     for i = 0, fridges - 1 do
         local name = fridge_name
         if accelerated then
-            local mk = layout == "mixed" and (i % 3 + 1) or 2
-            name = "refrigerated-steel-chest-mk" .. mk
+            name = "refrigerated-steel-chest"
         end
         place(name, (i % 20) * 3, math.floor(i / 20) * 3)
     end

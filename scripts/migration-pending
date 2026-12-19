@@ -1,0 +1,1 @@
+Historical-save compatibility is intentionally deferred during the unreleased P3 overhaul. Complete P4, restore and pass the historical migration suite, then remove this marker before release.

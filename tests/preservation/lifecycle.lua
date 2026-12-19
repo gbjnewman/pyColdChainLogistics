@@ -84,17 +84,26 @@ return function()
 
     test("Fast replacement establishes a fresh observation for transferred contents", function()
         local force = research_force(2)
-        local old = fixtures.create_entity("refrigerated-steel-chest-mk1", force)
+        local old = fixtures.create_entity("refrigerated-steel-chest", force)
         local surface, pos = old.surface, old.position
         local old_uid = old.unit_number
         local stack = fixtures.add_spoilable_at(old.get_inventory(defines.inventory.chest), 1)
         local deadline = stack.spoil_tick
         executor.process_entry(scheduler.entry_for(old_uid), game.tick)
         after_ticks(6, function()
-            local chest = fixtures.register_fixture(assert(surface.create_entity {
-                name = "refrigerated-steel-chest-mk2", position = pos,
-                force = old.force, fast_replace = true, raise_built = true,
+            -- Replace through the ordinary counterpart rather than through
+            -- removed MK prototypes. Preserve the native fast-replacement path.
+            local ordinary = fixtures.register_fixture(assert(surface.create_entity {
+                name = "steel-chest", position = pos,
+                force = force, fast_replace = true, raise_built = true,
             }))
+            assert(not old.valid and not scheduler.entry_for(ordinary.unit_number),
+                "Ordinary replacement did not retire the refrigerated entity")
+            local chest = fixtures.register_fixture(assert(surface.create_entity {
+                name = "refrigerated-steel-chest", position = pos,
+                force = force, fast_replace = true, raise_built = true,
+            }))
+            assert(not ordinary.valid, "Cold-chain replacement did not replace the ordinary chest")
             assert(not old.valid and chest.unit_number ~= old_uid, "The fixture did not fast replace the chest")
             local replacement = chest.get_inventory(defines.inventory.chest)[1]
             assert(replacement.valid_for_read and replacement.spoil_tick == deadline,

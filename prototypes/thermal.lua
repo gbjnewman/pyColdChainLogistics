@@ -152,7 +152,7 @@ for tier, spec in ipairs(thermal.tiers) do
         prerequisites = required,
         unit = research_unit(tier, required),
         effects = effects,
-        localised_name = tier == 4 and {"cold-chain.freezing"} or {"cold-chain.refrigeration", tostring(tier)},
+        localised_name = tier == 4 and {"cold-chain.freezing"} or {"cold-chain.thermal-engineering", tostring(tier)},
         localised_description = tier == 4 and {"cold-chain.freezing-description"}
             or {"cold-chain.refrigeration-description", tostring(spec.rate)},
     }})
@@ -174,16 +174,18 @@ for _, equipment in ipairs(thermal.equipment) do
         and entity and item and item.place_result == ordinary
         and data.raw.recipe[ordinary] and entity.minable
         and (equipment.kind ~= "loader" or not data.raw.recipe[ordinary].hidden) then
-        local last_tier = equipment.freezing and 4 or 3
-        for tier = 1, last_tier do
+        -- One passive prototype. The only distinct upgrade is the powered
+        -- warehouse freezer, not a higher passive research level.
+        local variants = equipment.freezing and {1, 4} or {1}
+        for _, tier in ipairs(variants) do
             local spec = thermal.tiers[tier]
             local name = thermal.variant_name(equipment, tier)
             local ordinary_name = entity.localised_name or {"entity-name." .. ordinary}
             local localised_name = tier == 4 and {"cold-chain.freezing-variant", ordinary_name}
-                or {"cold-chain.refrigerated-variant", ordinary_name, tostring(tier)}
+                or {"cold-chain.refrigerated-equipment", ordinary_name}
             local description = tier == 4 and {"cold-chain.freezing-description"}
-                or {equipment.kind == "loader" and "cold-chain.loader-description"
-                    or "cold-chain.refrigeration-description", tostring(spec.rate)}
+                or {equipment.kind == "loader" and "cold-chain.research-loader-description"
+                    or "cold-chain.research-preservation-description"}
             local new_entity = table.deepcopy(entity)
             local new_item = table.deepcopy(item)
             for _, prototype in ipairs({new_entity, new_item}) do
@@ -199,12 +201,12 @@ for _, equipment in ipairs(thermal.equipment) do
             new_entity.minable.result = name
             new_entity.minable.results = nil
             new_entity.placeable_by = {item = name, count = 1}
-            -- Only same-equipment tiers are upgrade targets. Rolling stock
-            -- cannot have next_upgrade in Factorio; use its crafting recipe.
+            -- Inherit native fast replacement; only the distinct powered
+            -- warehouse has an explicit next-upgrade target.
             new_entity.fast_replaceable_group = equipment.type ~= "cargo-wagon"
-                and "cold-chain-" .. ordinary or nil
-            new_entity.next_upgrade = equipment.type ~= "cargo-wagon" and tier < last_tier
-                and thermal.variant_name(equipment, tier + 1) or nil
+                and (entity.fast_replaceable_group or (equipment.freezing and "cold-chain-" .. ordinary)) or nil
+            new_entity.next_upgrade = equipment.freezing and tier == 1
+                and thermal.variant_name(equipment, 4) or nil
             if equipment.type == "cargo-wagon" then
                 new_entity.color = graphics.tints[tier]
                 new_entity.allow_manual_color = false
@@ -255,7 +257,7 @@ for _, equipment in ipairs(thermal.equipment) do
                 end
             end
             new_item.place_result = name
-            local previous = tier == 1 and ordinary or thermal.variant_name(equipment, tier - 1)
+            local previous = tier == 1 and ordinary or thermal.variant_name(equipment, 1)
             local inputs = {ingredient(previous, 1)}
             if tier <= 3 then
                 local units = equipment.units
@@ -307,7 +309,7 @@ if not data.raw.container["freezing-py-warehouse-basic"] then
     end
     item.place_result = name
     local r = recipe(name, {
-        ingredient("refrigerated-steel-chest-mk3", 4),
+        ingredient("refrigerated-steel-chest", 4),
         ingredient("heat-exchanger", 2), ingredient("processing-unit", 2),
         ingredient("electric-engine-unit", 4),
     }, 1, entity.localised_name, entity.localised_description, 4)

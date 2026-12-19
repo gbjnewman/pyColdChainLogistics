@@ -52,8 +52,8 @@ return function()
     test("Existing equipment follows its force research without retroactive credit", function()
         local a = game.create_force("pccl-thermal-rate-a")
         local b = game.create_force("pccl-thermal-rate-b")
-        local chest_a = create_entity("refrigerated-steel-chest-mk1")
-        local chest_b = create_entity("refrigerated-steel-chest-mk3")
+        local chest_a = create_entity("refrigerated-steel-chest")
+        local chest_b = create_entity("refrigerated-steel-chest")
         chest_a.force, chest_b.force = a, b
         a.technologies[thermal.tiers[1].id].researched = true
         b.technologies[thermal.tiers[1].id].researched = true
@@ -73,7 +73,7 @@ return function()
         local initial_a, initial_b = sa.spoil_tick, sb.spoil_tick
         assert(entry_a.shared_thermal and entry_b.shared_thermal)
         assert(research.rate(entry_a) == 5 and research.rate(entry_b) == 5,
-            "Prototype MK number overrode force research")
+            "Identical equipment did not use its force research")
 
         local function recovered(from_tick, to_tick, rate)
             return to_tick - from_tick - (math.floor(to_tick / rate) - math.floor(from_tick / rate))

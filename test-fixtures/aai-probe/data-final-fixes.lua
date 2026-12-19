@@ -13,12 +13,19 @@ end
 
 local count = 0
 for name, loader in pairs(loaders) do
-    if name:match("^aai%-.*loader$") and not name:match("%-cold%-chain%-mk%d%-loader$") then
+    if name:match("^aai%-.*loader$") and not name:match("%-cold%-chain%-loader$") then
         local ordinary = data.raw.item[name]
         if ordinary and ordinary.place_result == name and data.raw.recipe[name] and not data.raw.recipe[name].hidden then
             count = count + 1
-            for tier=1,3 do
-                local variant = (name:gsub("%-loader$", "-cold-chain-mk"..tier.."-loader"))
+            do
+                local tier = 1
+                local variant = (name:gsub("%-loader$", "-cold-chain-loader"))
+                for old_tier = 1, 3 do
+                    local old = name:gsub("%-loader$", "-cold-chain-mk"..old_tier.."-loader")
+                    assert(not loaders[old] and not data.raw.item[old] and not data.raw.recipe[old],
+                        "Obsolete MK loader leaked: " .. old)
+                    assert(not data.raw["storage-tank"][old.."-pipe"])
+                end
                 if mode == "graphics-only" then
                     assert(not loaders[variant] and not data.raw.item[variant]
                         and not data.raw.recipe[variant]
@@ -44,10 +51,10 @@ for name, loader in pairs(loaders) do
                         "missing AAI loader in-world badge: "..variant)
                     assert(entity.minable.result == variant)
                     assert(not recipe.enabled and not recipe.hidden)
-                    local previous = tier == 1 and name or (name:gsub("%-loader$", "-cold-chain-mk"..(tier-1).."-loader"))
+                    local previous = name
                     assert(recipe.ingredients[1].name == previous)
                     assert(recipe.ingredients[2].name == "cold-chain-cooling-unit-mk"..tier)
-                    assert(entity.next_upgrade == (tier < 3 and (name:gsub("%-loader$", "-cold-chain-mk"..(tier+1).."-loader")) or nil))
+                    assert(not entity.next_upgrade)
                     local pipe = data.raw["storage-tank"][name.."-pipe"]
                     local variant_pipe = data.raw["storage-tank"][variant.."-pipe"]
                     assert((pipe ~= nil) == (variant_pipe ~= nil), "wrong companion pipe")
@@ -55,11 +62,11 @@ for name, loader in pairs(loaders) do
             end
         end
     end
-    if mode == "graphics-only" then assert(not name:match("%-cold%-chain%-mk%d%-loader$")) end
+    if mode == "graphics-only" then assert(not name:match("%-cold%-chain%-loader$")) end
 end
 if mode ~= "graphics-only" then
     assert(count >= 3, "ordinary loader tiers missing")
-    if mods["space-age"] then assert(loaders["aai-turbo-cold-chain-mk3-loader"]) end
+    if mods["space-age"] then assert(loaders["aai-turbo-cold-chain-loader"]) end
 end
 local py_config = mods["pyhardmode"] and "pyhard" or mods["pyalternativeenergy"] and "py" or "none"
 log("AAI-TEST PASS: prototype matrix mode="..mode.." space_age="..tostring(not not mods["space-age"])

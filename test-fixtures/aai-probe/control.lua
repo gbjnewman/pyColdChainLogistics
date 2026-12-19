@@ -1,4 +1,4 @@
-local names = {"aai-loader", "aai-cold-chain-mk1-loader", "aai-cold-chain-mk2-loader", "aai-cold-chain-mk3-loader"}
+local names = {"aai-loader", "aai-cold-chain-loader", "aai-cold-chain-loader", "aai-cold-chain-loader"}
 local mode = settings.startup["aai-loaders-mode"].value
 local part = "pccl-loader-test-spoilable"
 local extended = require("extended")
@@ -22,7 +22,7 @@ local function loader_families(force)
     for name in pairs(force.recipes) do
         -- Strip the tier suffix, including its leading hyphen. The basic
         -- aai-loader has no speed component between aai and that suffix.
-        local ordinary, matched = name:gsub("%-cold%-chain%-mk1%-loader$", "-loader")
+        local ordinary, matched = name:gsub("%-cold%-chain%-loader$", "-loader")
         if matched == 1 and name:match("^aai%-") then
             families[#families+1] = ordinary
         end
@@ -33,17 +33,13 @@ local function loader_families(force)
 end
 
 local function check_loader_matrix(force, families)
-    local ready = true
-    for tier = 1, 3 do
-        local tech = assert(force.technologies["cold-chain-refrigeration-mk"..tier])
-        local unit = assert(force.recipes["cold-chain-cooling-unit-mk"..tier])
-        ready = ready and tech.researched and unit.enabled
-        for _, ordinary in ipairs(families) do
-            local name = ordinary:gsub("%-loader$", "-cold-chain-mk"..tier.."-loader")
-            local variant = assert(force.recipes[name], name)
-            assert(variant.enabled == (ready and force.recipes[ordinary].enabled),
-                force.name .. ": incorrect loader access " .. name)
-        end
+    local ready = force.technologies["cold-chain-refrigeration-mk1"].researched
+        and force.recipes["cold-chain-cooling-unit-mk1"].enabled
+    for _, ordinary in ipairs(families) do
+        local name = ordinary:gsub("%-loader$", "-cold-chain-loader")
+        local variant = assert(force.recipes[name], name)
+        assert(variant.enabled == (ready and force.recipes[ordinary].enabled),
+            force.name .. ": incorrect loader access " .. name)
     end
 end
 
@@ -54,7 +50,7 @@ local function check_research()
         force.technologies["cold-chain-refrigeration-mk"..tier].researched = true
     end
     -- Fast loader has a gated ordinary recipe in the base game.
-    local ordinary, mk1 = "aai-fast-loader", "aai-fast-cold-chain-mk1-loader"
+    local ordinary, mk1 = "aai-fast-loader", "aai-fast-cold-chain-loader"
     assert(not a.recipes[mk1].enabled and not b.recipes[mk1].enabled)
     research(a,ordinary)
     assert(a.recipes[ordinary].enabled and not a.recipes[mk1].enabled)
@@ -65,11 +61,11 @@ local function check_research()
     research(b,ordinary)
     assert(b.recipes[mk1].enabled)
     unlock(a,3)
-    assert(not a.recipes["aai-fast-cold-chain-mk3-loader"].enabled)
+    assert(a.recipes["aai-fast-cold-chain-loader"].enabled)
     unlock(a,2)
-    assert(a.recipes["aai-fast-cold-chain-mk3-loader"].enabled)
+    assert(a.recipes["aai-fast-cold-chain-loader"].enabled)
     a.reset_technology_effects()
-    assert(a.recipes["aai-fast-cold-chain-mk3-loader"].enabled)
+    assert(a.recipes["aai-fast-cold-chain-loader"].enabled)
     log("AAI-TEST PASS: research orders, cumulative tiers, and reset")
 
     local families = loader_families(a)
@@ -188,7 +184,8 @@ script.on_init(function()
         local loader=assert(surface.create_entity{name=name,position={1.5,y},direction=defines.direction.east,type="output",force=force,raise_built=true})
         storage.tests[i]={chest=chest,belt=belt,loader=loader}
     end
-    extended.setup(surface, names)
+    -- Mechanical parity needs only one refrigerated counterpart.
+    extended.setup(surface, {"aai-loader", "aai-cold-chain-loader"})
 end)
 
 script.on_event(defines.events.on_tick,function(e)
@@ -199,7 +196,7 @@ script.on_event(defines.events.on_tick,function(e)
         local destination = game.forces["aai-thermal-first"]
         -- Deliberately stale conditional recipe access tests the merge
         -- resynchronisation rather than merely the engine's research policy.
-        destination.recipes["aai-fast-cold-chain-mk1-loader"].enabled = true
+        destination.recipes["aai-fast-cold-chain-loader"].enabled = true
         game.merge_forces(game.forces["aai-equipment-first"], destination)
     elseif e.tick == 3 then
         assert(not game.forces["aai-equipment-first"], "Source force was not merged")

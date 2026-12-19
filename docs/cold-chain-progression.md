@@ -9,11 +9,11 @@ Replace separate MK1/MK2/MK3 cold-chain equipment variants with one shared force
 
 The target includes all cold-chain equipment, not just stationary storage. The portable pod's energy reserve and cryogenic capability are additional research branches within the same overall progression. Individual pod quality remains a separate per-unit capacity improvement.
 
-## Transitional implementation (P3a)
+## Implementation progress (P3a–P3b)
 
 The existing three cumulative refrigeration research IDs now feed a force-scoped rate history for generated passive storage, cargo wagons, inserters and AAI loaders. Rates are 1× without research, then 5×, 10× and 20× as the existing research chain is completed. The owning force’s current research is the sole rate source for generated passive equipment, regardless of MK prototype name. The same placed equipment benefits from higher research without replacement. Research reversals, force resets and merges refresh the cache; a changed owner observed during the existing visit conservatively resets elapsed timing. No technology polling or new scheduler is introduced.
 
-The following audit describes the pre-consolidation architecture. Legacy rate settings, powered freezer behaviour, pod dispatch energy and cryogenic parameters, research branches, prototype/recipe consolidation and safe migration remain outstanding. No MK identifiers or old unlocks are removed in P3a; consolidation is the next implementation step. Intermediate development builds are not required to preserve old-save compatibility. Implement and test migration once the target model is established, before release.
+P3b removes generated passive equipment MK variants and their tier-upgrade recipes. Each supported ordinary equipment role now has one generated refrigerated counterpart with an unsuffixed ID; AAI retains its native naming contract. Research level 1 and the ordinary equipment recipe unlock it; later research improves the same placed equipment. A powered warehouse freezer remains a distinct late-game capability. The existing three research IDs and cooling-unit recipes remain because Transport Drones still uses them. Existing legacy families, stationary freezer/pod energy research, and the plain snowflake art pass remain separate work. Intermediate development builds are not required to preserve old-save compatibility. Implement and test migration once the target model is established, before release. The following audit is historical.
 
 ## Current implementation audit
 
