@@ -252,7 +252,7 @@ local function run_rocket_feasibility_test(event)
                     .. "; weight=" .. rocket_inventory.weight
                     .. " max_weight=" .. tostring(rocket_inventory.max_weight))
 
-            -- The zero-weight slot item was swapped back into the source chest.
+            -- The newly inserted empty pod was swapped back into the source chest.
             source_stack.clear()
             verify_rocket_pod(test, index, test.pod_items[index], "rocket payload")
             check(target_stack.name == POD
@@ -280,6 +280,9 @@ local function run_rocket_feasibility_test(event)
             .. " inserted_fourth=" .. fourth_inserted)
         check(fourth_inserted == 0,
             "Rocket inventory inserted a fourth pod beyond its fixed outer-weight limit")
+        check(count_items(rocket_inventory, POD) == 3
+            and rocket_inventory.weight == test.lift_weight,
+            "Rejected fourth-pod insertion changed the rocket payload")
         local fourth = find_item_stack_by_number(source_inventory, POD, test.pod_numbers[4])
         check(fourth and fourth.valid_for_read,
             "The rejected fourth pod was lost or partially transferred")
