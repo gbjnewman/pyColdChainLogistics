@@ -168,8 +168,8 @@ return function()
         local base_usage = proxy.power_usage
         local base_flow = proxy.get_electric_input_flow_limit()
         assert(base_flow and base_flow > 0, "Freezer source has no buffer-recharge limit")
-        assert(proxy.input_flow_limit == 0,
-            "Freezer EII direct-input path should be disabled")
+        assert(proxy.input_flow_limit > 0,
+            "Freezer EII runtime input cap unexpectedly blocks network intake")
         local capacity = proxy.electric_buffer_size
         local other_usage = other_proxy.power_usage
         force.technologies[thermal.tiers[4].id].researched = true
@@ -192,9 +192,9 @@ return function()
             local scale = percent / 100
             assert(math.abs(proxy.power_usage - base_usage * scale) < 1,
                 "Thermal Efficiency level " .. (level - 1) .. " set the wrong maintenance draw")
-            assert(proxy.input_flow_limit == 0
+            assert(proxy.input_flow_limit > 0
                 and math.abs(proxy.get_electric_input_flow_limit() - base_flow) < 1,
-                "Thermal Efficiency changed the fixed buffer-recharge throughput or enabled direct input")
+                "Thermal Efficiency changed the fixed buffer-recharge throughput or disabled network intake")
             assert(other_proxy.power_usage == other_usage,
                 "Thermal Efficiency leaked between forces")
             assert(proxy.electric_buffer_size == capacity,
@@ -244,7 +244,7 @@ return function()
             local late_freezer = create_entity(freezer_name, force)
             local late_proxy = assert(scheduler.entry_for(late_freezer.unit_number)).proxy
             assert(math.abs(late_proxy.power_usage - base_usage * 0.25) < 1
-                and late_proxy.input_flow_limit == 0
+                and late_proxy.input_flow_limit > 0
                 and math.abs(late_proxy.get_electric_input_flow_limit() - base_flow) < 1,
                 "A freezer built after research did not inherit efficiency and buffer-charge settings")
             game.merge_forces(force, game.forces.neutral)

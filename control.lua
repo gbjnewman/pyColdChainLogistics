@@ -188,9 +188,8 @@ local function track(entity)
             end
             cold_state = cold.new(proxy.electric_buffer_size, 0, game.tick)
             base_power_usage = proxy.power_usage
-            -- The prototype energy source owns buffer charging. Disable the
-            -- EII's separate direct-input path so it cannot charge the buffer twice.
-            proxy.input_flow_limit = 0
+            -- The prototype energy source's input_flow_limit bounds buffer charging.
+            -- A zero EII runtime input cap disables all network intake.
             thermal_research.apply_freezer(proxy, entity.force, base_power_usage)
         end
     end
@@ -497,7 +496,6 @@ local function reset_preservation_timing(tick)
                 proxy.electric_interface_mode = defines.electric_interface_mode.secondary_input
                 proxy.energy = math.min(energy, proxy.electric_buffer_size)
                 local base_power_usage = proxy.power_usage
-                proxy.input_flow_limit = 0
                 thermal_research.apply_freezer(proxy, entity.force, base_power_usage)
                 local previous_heat_proxy = entry.heat_proxy
                 if previous_heat_proxy and previous_heat_proxy.valid then previous_heat_proxy.destroy() end

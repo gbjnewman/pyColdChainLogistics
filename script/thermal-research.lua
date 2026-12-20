@@ -29,7 +29,6 @@ end
 function research.apply_freezer(proxy, force, base_power_usage)
     local scale = efficiency_scale(efficiency_level(force))
     proxy.power_usage = base_power_usage * scale
-    proxy.input_flow_limit = 0
 end
 
 -- Called only on force research/lifecycle events, never from the tick loop.
@@ -48,7 +47,6 @@ function research.sync_efficiency(force)
                 assert(entry.base_power_usage,
                     "Cold freezer is missing its prototype power baseline")
                 proxy.power_usage = entry.base_power_usage * scale
-                proxy.input_flow_limit = 0
             end
         end
     end
