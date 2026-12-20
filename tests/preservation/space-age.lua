@@ -287,8 +287,10 @@ return function()
         local proxy = fixtures.register_fixture(entry.proxy)
         assert(proxy.type == "electric-energy-interface",
             "Aquilo freezer did not receive the native energy interface")
-        assert(not freezer.is_freezable and freezer.prototype.heating_energy == nil,
-            "The powered freezer must not require Space Age environmental heating")
+        assert(not freezer.is_freezable,
+            "The powered freezer must not be freezable on Aquilo")
+        assert(freezer.prototype.heating_energy == 0,
+            "The powered freezer must have zero Space Age heating demand")
         proxy.energy = 0
         after_ticks(1, function()
             executor.check_warehouse_power(game.tick)
