@@ -1,7 +1,7 @@
 local cargo = "raw-fish"
-local pack_recipe = "cc-pack-normal-" .. cargo
-local unpack_recipe = "cc-unpack-normal-" .. cargo
-local filled_name = "cc-filled-normal-" .. cargo
+local pack_recipe = "cc-pack-rare-" .. cargo
+local unpack_recipe = "cc-unpack-rare-" .. cargo
+local filled_name = "cc-filled-rare-" .. cargo
 local function find(inv, name)
     for i = 1, #inv do
         if inv[i].valid_for_read and inv[i].name == name then return inv[i] end
@@ -22,6 +22,7 @@ script.on_init(function()
     surface.set_tiles(tiles, true, true, true)
     surface.always_day = true
     local force = game.forces.player
+    force.unlock_quality("rare")
     force.recipes[pack_recipe].enabled = true
     force.recipes[unpack_recipe].enabled = true
     local function create(name, x, y)
@@ -39,7 +40,7 @@ script.on_init(function()
     end
     assert(count and count > 0)
     local input = inv(packer, "crafter_input")
-    assert(input.insert{name = "cc-empty-pod", count = 1} == 1)
+    assert(input.insert{name = "cc-empty-pod", count = 1, quality = "rare"} == 1)
     assert(input.insert{name = cargo, count = count, spoil_percent = 0.3} == count)
     storage.packer, storage.unpacker, storage.count = packer, unpacker, count
     storage.stage = 1
@@ -54,6 +55,7 @@ script.on_nth_tick(15, function()
         if not filled then return end
         local t = assert(filled.tags)
         assert(t.cargo.count == storage.count and t.cargo.quality == "normal")
+        assert(filled.quality.name == "rare" and t.pod.quality == "rare")
         assert(t.cargo.spoil_percent >= 0.3 and t.cargo.spoil_percent < 0.31)
         assert(t.pod.energy_j == 120000)
         local expected = 10000 + storage.count * prototypes.item[cargo].weight
@@ -69,7 +71,7 @@ script.on_nth_tick(15, function()
         local fish = assert(find(output, cargo))
         assert(output.get_item_count(cargo) == storage.count)
         assert(fish.quality.name == "normal" and math.abs(fish.spoil_percent - storage.freshness) < 0.001)
-        assert(returned.tags.pod.serial == storage.serial)
+        assert(returned.tags.pod.serial == storage.serial and returned.quality.name == "rare")
         assert(returned.tags.pod.energy_j > 0 and returned.tags.pod.energy_j <= 120000)
         storage.stage = 3
         log("[CC-POD-ROUNDTRIP] PASS generated recipe, charged pack, explicit weight, freshness, unpack and reusable pod")

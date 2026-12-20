@@ -14,8 +14,8 @@ function M.full_load(stack_size, weight, quality)
     local slots = M.slots[quality]
     if not slots or type(weight) ~= "number" or weight <= 0 then return nil end
     local payload = M.base_payload * slots / M.base_slots
-    local count = math.min(slots * stack_size, math.floor(payload / weight), 65535)
-    if count < 1 then return nil end
+    local count = math.min(slots * stack_size, math.floor(payload / weight))
+    if count < 1 or count > 65535 then return nil end
     -- Round upward to an integral native weight unit, never understate mass.
     return count, math.ceil(M.tare + count * weight)
 end
