@@ -13,7 +13,7 @@ Work in cohesive blocks. The new specification is authoritative. Do not use the 
 - [x] Set redesigned release target to 2.0.0. Do not create a second mod ID, listing or repository.
 - [ ] Establish Factorio 2.1.25 as the initial minimum and verify API contracts against it.
 - [ ] Establish supported configurations: Full Py, PyHardMode, Pyanodons-supported Space Age and optional AAI Loaders.
-- [ ] Audit current Py dependencies and data-stage ordering; do not assume arbitrary Py + vanilla Space Age combinations are supported.
+- [x] Add optional load-order dependencies for current Py gameplay modules, PyHardMode, Pyanodons post-processing, AAI Loaders and Space Age. Actual Full Py/PyHM runtime compatibility audit remains pending.
 - [x] Create minimal Factorio skeleton, packaging validation, local dev installation instructions and focused headless CI configuration from the repository template.
 - [x] Observe passing packaging and pinned headless fresh-map smoke checks (PR #147); this is not a Py compatibility or pod feasibility test.
 - [x] Keep AGENTS.md aligned with the new specification and deferred-migration rule.
