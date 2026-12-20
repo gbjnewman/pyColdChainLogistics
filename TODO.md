@@ -37,7 +37,7 @@ Use minimal disposable headless experiments. Do not build the full pod system un
 - [x] Prove a pre-craft snapshot captures the recipe's cargo quality and freshness before consumption. The crafting event itself does not provide consumed ingredient stacks.
 - [ ] If an ordinary crafting machine cannot provide a reliable input snapshot, test a minimal script-controlled packer using the same generated recipes.
 - [x] Prove script-controlled unpacking reconstructs the single cargo quality and freshness value after Factorio-native same-quality stack merging.
-- [x] Prove native spoil results after restoring cargo quality and `spoil_percent` from a manifest.
+- [x] Prove an `ItemStackDefinition` restored with the same cargo quality and `spoil_percent` produces the same native spoil result.
 - [ ] Set explicit native `ItemPrototype.weight` on every filled variant. Verify Space Age rocket capacity includes pod tare plus exact payload. Never rely on automatic recipe-derived weight.
 - [ ] Prove one cargo type and one cargo quality per pod, with Factorio-native freshness averaging when compatible stacks merge; verify exact full load and no partial output.
 - [ ] Prove pod-quality progression changes both slot allowance and payload mass proportionally, and that every cargo/quality filled variant has the correct explicit rocket weight.
