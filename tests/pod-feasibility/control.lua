@@ -476,6 +476,82 @@ local function create_recipe_fixture(surface)
         "assembler has one tagged empty pod and ten rare fish; a medium pole and four solar panels provide test power")
 end
 
+local function run_recipe_mixed_batch_probe(surface)
+    local machine = create_entity(surface, "assembling-machine-1", 30, 0)
+    assert(machine.set_recipe("cc-proof-pack", "rare"), "could not set mixed-batch probe recipe")
+    local input = machine.get_inventory(defines.inventory.crafter_input)
+    assert(input, "mixed-batch probe input inventory unavailable")
+
+    local function insert_pod(serial)
+        return input.insert({
+            name = "cc-proof-empty-pod",
+            count = 1,
+            quality = "rare",
+            tags = {schema = 1, pod = {serial = serial, quality = "rare", energy_j = 120000}}
+        })
+    end
+
+    local function describe_fish()
+        local batches = {}
+        for i = 1, #input do
+            local stack = input[i]
+            if stack.valid_for_read and stack.name == "raw-fish" then
+                batches[#batches + 1] = stack.quality.name .. ":" .. tostring(stack.count)
+                    .. ":" .. string.format("%.5f", stack.spoil_percent)
+            end
+        end
+        return table.concat(batches, "|"), #batches, input.get_item_count("raw-fish")
+    end
+
+    assert(insert_pod("mixed-probe-uncommon") == 1, "uncommon probe pod insert failed")
+    local uncommon_only = input.insert({
+        name = "raw-fish", count = 5, quality = "uncommon", spoil_percent = 0.21
+    })
+    local uncommon_state = describe_fish()
+
+    input.clear()
+    assert(insert_pod("mixed-probe-rare") == 1, "rare probe pod insert failed")
+    local rare_only = input.insert({
+        name = "raw-fish", count = 5, quality = "rare", spoil_percent = 0.21
+    })
+    local rare_state = describe_fish()
+
+    input.clear()
+    assert(insert_pod("mixed-probe-quality") == 1, "mixed-quality probe pod insert failed")
+    local uncommon_first = input.insert({
+        name = "raw-fish", count = 5, quality = "uncommon", spoil_percent = 0.21
+    })
+    local rare_second = input.insert({
+        name = "raw-fish", count = 5, quality = "rare", spoil_percent = 0.73
+    })
+    local mixed_quality_state, mixed_quality_stacks, mixed_quality_count = describe_fish()
+
+    input.clear()
+    assert(insert_pod("mixed-probe-freshness") == 1, "mixed-freshness probe pod insert failed")
+    local fresh_batch = input.insert({
+        name = "raw-fish", count = 5, quality = "rare", spoil_percent = 0.21
+    })
+    local older_batch = input.insert({
+        name = "raw-fish", count = 5, quality = "rare", spoil_percent = 0.73
+    })
+    local mixed_freshness_state, mixed_freshness_stacks, mixed_freshness_count = describe_fish()
+
+    return true,
+        "recipe_quality=rare"
+        .. ", uncommon_only_inserted=" .. tostring(uncommon_only)
+        .. ", uncommon_only_state=" .. uncommon_state
+        .. ", rare_only_inserted=" .. tostring(rare_only)
+        .. ", rare_only_state=" .. rare_state
+        .. ", mixed_quality_inserted=" .. tostring(uncommon_first) .. "+" .. tostring(rare_second)
+        .. ", mixed_quality_stacks=" .. tostring(mixed_quality_stacks)
+        .. ", mixed_quality_count=" .. tostring(mixed_quality_count)
+        .. ", mixed_quality_state=" .. mixed_quality_state
+        .. ", mixed_freshness_inserted=" .. tostring(fresh_batch) .. "+" .. tostring(older_batch)
+        .. ", mixed_freshness_stacks=" .. tostring(mixed_freshness_stacks)
+        .. ", mixed_freshness_count=" .. tostring(mixed_freshness_count)
+        .. ", mixed_freshness_state=" .. mixed_freshness_state
+end
+
 local function create_belt_fixture(surface)
     -- Burner inserter's default pickup side is east and drop side is west.
     -- Put the belt on its pickup side and the chest on its drop side.
@@ -756,6 +832,10 @@ script.on_init(function()
     safe_test("recipe-fixture", function()
         create_recipe_fixture(surface)
         return true, "standard assembling-machine recipe fixture created"
+    end)
+
+    safe_test("recipe-mixed-batch-probe", function()
+        return run_recipe_mixed_batch_probe(surface)
     end)
 
     safe_test("belt-inserter-fixture", function()
