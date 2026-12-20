@@ -267,33 +267,26 @@ return function()
     end)
 
     test("Freezer power interface retains Space Age heating", function()
-        local platform = create_platform()
-        -- Aquilo's ambient temperature requires heating for freezable entities.
         game.forces.player.unlock_space_location("aquilo")
-        platform.space_location = "aquilo"
-        assert(platform.space_location and platform.space_location.name == "aquilo",
-            "Could not park the test platform at Aquilo")
-        local surface = platform.surface
-        local tiles = {}
-        for x = 4, 15 do
-            for y = -4, 4 do
-                tiles[#tiles + 1] = {
-                    name = "space-platform-foundation", position = {x = x, y = y},
-                }
-            end
-        end
-        surface.set_tiles(tiles, false, false, false, false)
+        local planet = assert(game.planets.aquilo, "Aquilo planet is unavailable")
+        local surface = planet.surface or planet.create_surface()
+        surface.request_to_generate_chunks({x = 0, y = 0}, 1)
+        surface.force_generate_chunk_requests()
+        assert(surface.planet == planet, "Aquilo surface is not associated with its planet")
+        local position = surface.find_non_colliding_position(
+            "preservation-warehouse", {x = 0, y = 0}, 32, 1)
+        assert(position, "Could not find a freezer position on Aquilo")
         local freezer = surface.create_entity {
-            name = "preservation-warehouse", position = {x = 8, y = 0},
+            name = "preservation-warehouse", position = position,
             force = game.forces.player, raise_built = true,
         }
-        assert(freezer, "Could not create a powered freezer on the space platform")
+        assert(freezer, "Could not create a powered freezer on Aquilo")
         fixtures.register_fixture(freezer)
         local entry = assert(scheduler.entry_for(freezer.unit_number),
-            "Space-platform freezer was not tracked")
+            "Aquilo freezer was not tracked")
         local proxy = fixtures.register_fixture(entry.proxy)
         assert(proxy.type == "electric-energy-interface",
-            "Space-platform freezer did not receive the native energy interface")
+            "Aquilo freezer did not receive the native energy interface")
         assert(proxy.is_freezable and proxy.prototype.heating_energy > 0,
             "The native freezer interface did not inherit Space Age heating")
         -- Isolate the thermal-state test from electrical charging.
@@ -301,18 +294,21 @@ return function()
         proxy.energy = 0
         after_ticks(1, function()
             assert(proxy.frozen,
-                "The native freezer interface did not freeze at Aquilo")
+                "The native freezer interface did not freeze on Aquilo")
             executor.check_warehouse_power(game.tick)
             assert(entry.cold_state.level == 0,
                 "A frozen freezer interface did not block thermal preservation")
 
+            local pipe_position = {x = position.x + 4, y = position.y}
             local pipe = surface.create_entity {
-                name = "heat-pipe", position = {x = 12, y = 0}, force = game.forces.player,
+                name = "heat-pipe", position = pipe_position, force = game.forces.player,
             }
             assert(pipe, "Could not place a heat pipe against the freezer")
             fixtures.register_fixture(pipe)
             local heater = surface.create_entity {
-                name = "heat-interface", position = {x = 13, y = 0}, force = game.forces.player,
+                name = "heat-interface",
+                position = {x = position.x + 5, y = position.y},
+                force = game.forces.player,
             }
             assert(heater and heater.temperature,
                 "Could not create a Space Age heat source for the freezer test")

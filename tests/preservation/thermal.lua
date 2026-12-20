@@ -163,6 +163,8 @@ return function()
         local entry = assert(scheduler.entry_for(freezer.unit_number))
         local other_entry = assert(scheduler.entry_for(other_freezer.unit_number))
         local proxy, other_proxy = entry.proxy, other_entry.proxy
+        -- Keep the second force's freezer out of this isolated electrical measurement.
+        other_proxy.input_flow_limit = 0
         assert(proxy.type == "electric-energy-interface",
             "The powered freezer is not using the runtime-adjustable interface")
         local base_usage = proxy.power_usage
