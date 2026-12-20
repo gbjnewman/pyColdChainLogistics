@@ -361,15 +361,18 @@ proxy.icon = "__pyColdChainLogistics__/graphics/icons/preservation-warehouse.png
 proxy.icon_size = 256
 proxy.energy_source = {
     type = "electric",
-    usage_priority = "dynamic",
+    usage_priority = "secondary-input",
     buffer_capacity = capacity .. "MJ",
     input_flow_limit = (watts * 3) .. "MW",
     output_flow_limit = "0W",
 }
 proxy.energy_usage = watts .. "MW"
 proxy.energy_production = "0W"
--- Space Age thermal state is measured by a separate zero-draw roboport
--- sensor below; ElectricEnergyInterface does not expose the roboport frozen state.
+-- Reuse the existing roboport's native Space Age heating requirement. The
+-- EII is a FreezableEntity, so no second sensor entity is needed.
+if mods["space-age"] then
+    proxy.heating_energy = data.raw.roboport["warehouse-power-proxy"].heating_energy
+end
 proxy.localised_name = table.deepcopy(freezer.localised_name or {"cold-chain.freezing-warehouse"})
 proxy.gui_mode = "none"
 proxy.picture = {filename = "__core__/graphics/empty.png", width = 1, height = 1}

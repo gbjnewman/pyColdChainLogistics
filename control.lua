@@ -34,7 +34,7 @@ local legacy = require("script.legacy-recipe-access")
 
 local floor = math.floor
 
-local PRESERVATION_STATE_VERSION = 7
+local PRESERVATION_STATE_VERSION = 8
 
 ---- Tracked entities ----
 
@@ -166,7 +166,7 @@ local function track(entity)
         return
     end
 
-    local proxy, heat_proxy, cold_state, base_power_usage
+    local proxy, cold_state, base_power_usage
     if spec.kind == "warehouse" then
         proxy = entity.surface.create_entity {
             name = spec.cold and config.COLD_PROXY_NAME or config.PROXY_NAME,
@@ -175,17 +175,7 @@ local function track(entity)
         }
         if not proxy then return end
         if spec.cold then
-            proxy.electric_interface_mode = defines.electric_interface_mode.secondary_input
             proxy.energy = 0
-            if script.active_mods["space-age"] and entity.surface.platform then
-                heat_proxy = entity.surface.create_entity {
-                    name = config.HEAT_PROXY_NAME,
-                    position = entity.position,
-                    force = entity.force,
-                }
-                assert(heat_proxy, "Could not create the Space Age freezer heat proxy")
-                heat_proxy.energy = heat_proxy.electric_buffer_size
-            end
             cold_state = cold.new(proxy.electric_buffer_size, 0, game.tick)
             base_power_usage = proxy.power_usage
             -- The prototype energy source's input_flow_limit bounds buffer charging.
@@ -212,7 +202,6 @@ local function track(entity)
             entity = entity,
             uid = entity.unit_number,
             proxy = proxy,
-            heat_proxy = heat_proxy,
             cold_state = cold_state,
             cold_seen = cold_state and 0 or nil,
             base_power_usage = base_power_usage,
@@ -410,7 +399,6 @@ local function OnEntityRemoved(event)
 
     local entry = scheduler.entry_for(entity.unit_number)
     if entry and entry.proxy and entry.proxy.valid then entry.proxy.destroy() end
-    if entry and entry.heat_proxy and entry.heat_proxy.valid then entry.heat_proxy.destroy() end
     executor.probe_remove(entity.unit_number)
     for _, key in pairs(scheduler.chunk_keys(entity.unit_number)) do
         executor.forget(key)
@@ -493,22 +481,9 @@ local function reset_preservation_timing(tick)
                     force = entity.force,
                 }
                 assert(proxy, "Could not rebuild the cold-chain power interface")
-                proxy.electric_interface_mode = defines.electric_interface_mode.secondary_input
-                proxy.energy = math.min(energy, proxy.electric_buffer_size)
+                    proxy.energy = math.min(energy, proxy.electric_buffer_size)
                 local base_power_usage = proxy.power_usage
                 thermal_research.apply_freezer(proxy, entity.force, base_power_usage)
-                local previous_heat_proxy = entry.heat_proxy
-                if previous_heat_proxy and previous_heat_proxy.valid then previous_heat_proxy.destroy() end
-                local heat_proxy
-                if script.active_mods["space-age"] and entity.surface.platform then
-                    heat_proxy = entity.surface.create_entity {
-                        name = config.HEAT_PROXY_NAME,
-                        position = entity.position,
-                        force = entity.force,
-                    }
-                    assert(heat_proxy, "Could not rebuild the Space Age freezer heat proxy")
-                    heat_proxy.energy = heat_proxy.electric_buffer_size
-                end
                 state.capacity = proxy.electric_buffer_size
                 state.level = cold.level(proxy.energy, state.capacity)
                 state.total, state.tick = 0, tick
@@ -516,7 +491,6 @@ local function reset_preservation_timing(tick)
                     local chunk = scheduler.entry_for(key)
                     if chunk then
                         chunk.proxy = proxy
-                        chunk.heat_proxy = heat_proxy
                         chunk.base_power_usage = base_power_usage
                         chunk.cold_state = state
                         chunk.cold_seen = 0

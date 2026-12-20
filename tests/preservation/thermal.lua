@@ -178,8 +178,6 @@ return function()
             "Final Thermal Efficiency technology is missing")
         assert(final_technology.prototype.max_level == thermal.efficiency_max_level,
             "Thermal Efficiency does not have its finite level cap")
-        assert(proxy.electric_interface_mode == defines.electric_interface_mode.secondary_input,
-            "Freezer interface is not configured as a secondary power consumer")
 
         for level, percent in ipairs(thermal.efficiency_energy_percent) do
             local completed = level - 1

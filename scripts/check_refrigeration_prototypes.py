@@ -588,7 +588,7 @@ def check(data, full_py, industry, space_age, transport_drones=False):
     proxy = data["electric-energy-interface"]["cold-chain-power-proxy"]
     legacy_proxy = data["roboport"]["warehouse-power-proxy"]
     assert proxy["collision_box"] == data["container"][name]["collision_box"]
-    assert proxy["energy_source"]["usage_priority"] == "dynamic"
+    assert proxy["energy_source"]["usage_priority"] == "secondary-input"
     assert proxy["energy_source"].get("buffer_capacity")
     assert proxy["energy_source"].get("input_flow_limit"), \
         "EII must retain a native buffer-recharge limit"
@@ -596,11 +596,8 @@ def check(data, full_py, industry, space_age, transport_drones=False):
     assert float(proxy["energy_source"]["input_flow_limit"].removesuffix("MW")) == \
         3 * float(proxy["energy_usage"].removesuffix("MW"))
     if space_age:
-        heat_proxy = data["roboport"]["cold-chain-heat-proxy"]
-        assert heat_proxy["collision_box"] == data["container"][name]["collision_box"]
-        assert heat_proxy["heating_energy"] == legacy_proxy["heating_energy"]
-        assert heat_proxy["energy_usage"] == "0W"
-        assert heat_proxy["energy_source"]["input_flow_limit"] == "0W"
+        assert proxy["heating_energy"] == legacy_proxy["heating_energy"]
+        assert proxy["heating_energy"] > 0
 
     for level in range(1, 11):
         efficiency = tech[f"cold-chain-thermal-efficiency-{level}"]
