@@ -163,8 +163,13 @@ return function()
         local entry = assert(scheduler.entry_for(freezer.unit_number))
         local other_entry = assert(scheduler.entry_for(other_freezer.unit_number))
         local proxy, other_proxy = entry.proxy, other_entry.proxy
-        -- Keep the second force's freezer out of this isolated electrical measurement.
-        other_proxy.input_flow_limit = 0
+        -- Keep the second force's freezer and its power interface outside the
+        -- measured network. Electric networks are not force-scoped.
+        local far_position = {x = freezer.position.x + 1000, y = freezer.position.y}
+        assert(other_freezer.teleport(far_position),
+            "Could not isolate the second force's freezer")
+        assert(other_proxy.teleport(far_position),
+            "Could not isolate the second force's power interface")
         assert(proxy.type == "electric-energy-interface",
             "The powered freezer is not using the runtime-adjustable interface")
         local base_usage = proxy.power_usage
@@ -218,6 +223,8 @@ return function()
         assert(pole.electric_network_id == proxy.electric_network_id
             and pole.electric_network_id == generator.electric_network_id,
             "The efficiency test power network is not connected")
+        assert(other_proxy.electric_network_id ~= proxy.electric_network_id,
+            "The second force's freezer shares the measured electrical network")
 
         local expected_usage = base_usage * 0.25 * 60
         local expected_input = 10000000

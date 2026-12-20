@@ -266,7 +266,7 @@ return function()
         end)
     end)
 
-    test("Freezer power interface retains Space Age heating", function()
+    test("Powered freezer retains Space Age heating", function()
         game.forces.player.unlock_space_location("aquilo")
         local planet = assert(game.planets.aquilo, "Aquilo planet is unavailable")
         local surface = planet.surface or planet.create_surface()
@@ -297,7 +297,7 @@ return function()
                 "The powered freezer container did not freeze on Aquilo")
             executor.check_warehouse_power(game.tick)
             assert(entry.cold_state.level == 0,
-                "A frozen freezer interface did not block thermal preservation")
+                "A frozen freezer container did not block thermal preservation")
 
             local pipe_position = {x = position.x + 4, y = position.y}
             local pipe = surface.create_entity {
