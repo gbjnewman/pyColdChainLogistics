@@ -164,6 +164,7 @@ local function run_inventory_tag_test()
     local moved = middle.transfer_from_stack(source_stack)
     assert(moved == 1, "transfer_from_stack did not move one item")
     assert(middle[1].tags.pod.serial == "transfer-001", "tags lost during inventory transfer")
+    assert(middle[1].quality.name == "rare", "quality lost during inventory transfer")
 
     local exported = middle[1].export_stack()
     assert(type(exported) == "string" and #exported > 0, "export_stack returned no data")
@@ -172,6 +173,9 @@ local function run_inventory_tag_test()
     assert(imported == 0, "import_stack did not import the exported item")
     assert(final[1].tags.pod.serial == "transfer-001", "tags lost during export/import")
     assert(final[1].tags.cargo.batches[2].quality == "rare", "nested manifest was not retained")
+    assert(final[1].quality.name == "rare", "item quality lost during export/import")
+    assert(final[1].prototype.weight == prototypes.item["cc-proof-filled-pod-rare"].weight,
+        "item prototype weight changed during export/import")
 
     source.destroy()
     middle.destroy()
@@ -742,9 +746,19 @@ script.on_event(defines.events.on_tick, function(event)
             local chest = find_entity(surface, "steel-chest", fixture.position)
             local inventory = chest and chest.get_inventory(defines.inventory.chest)
             local stack = find_stack(inventory, "cc-proof-filled-pod-rare")
-            local serial = stack and stack.tags and stack.tags.pod and stack.tags.pod.serial
-            record("save-load-tags", serial == fixture.serial and "PASS" or "FAIL",
-                "expected serial=" .. tostring(fixture.serial) .. ", found=" .. tostring(serial))
+            local tags = stack and stack.tags
+            local serial = tags and tags.pod and tags.pod.serial
+            local manifest_ok = tags
+                and tags.cargo.count == 10
+                and #tags.cargo.batches == 2
+                and tags.pod.energy_j == 120000
+                and tags.cargo.batches[2].quality == "rare"
+            local quality_ok = stack and stack.quality.name == "rare"
+            local passed = serial == fixture.serial and manifest_ok and quality_ok
+            record("save-load-tags", passed and "PASS" or "FAIL",
+                "expected serial, two cargo batches, energy and rare item quality; found serial="
+                .. tostring(serial) .. ", manifest_ok=" .. tostring(manifest_ok)
+                .. ", quality_ok=" .. tostring(quality_ok))
         else
             record("save-load-tags", "FAIL", "save/load fixture metadata missing")
         end
@@ -823,9 +837,13 @@ script.on_event(defines.events.on_tick, function(event)
         local inventory = chest and chest.get_inventory(defines.inventory.chest)
         local stack = find_stack(inventory, "cc-proof-filled-pod-rare")
         local serial = stack and stack.tags and stack.tags.pod and stack.tags.pod.serial
+        local quality = stack and stack.quality.name
+        local weight = stack and stack.prototype.weight
+        local passed = serial == "belt-001" and quality == "rare" and weight == 3000
         record("belt-inserter-chest-tag-transfer",
-            serial == "belt-001" and "PASS" or "FAIL",
-            "expected serial=belt-001, found=" .. tostring(serial))
+            passed and "PASS" or "FAIL",
+            "serial=" .. tostring(serial) .. ", quality=" .. tostring(quality)
+            .. ", weight=" .. tostring(weight))
     end
 
     if storage.rocket_check_tick and not storage.rocket_checked and event.tick >= storage.rocket_check_tick then

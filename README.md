@@ -9,5 +9,6 @@ The gameplay and implementation are being redesigned around local refrigeration,
 - [SPEC.md](SPEC.md) — authoritative product and engineering specification.
 - [TODO.md](TODO.md) — implementation worklist and acceptance criteria.
 - [AGENTS.md](AGENTS.md) — repository development instructions.
+- [tests/pod-feasibility/](tests/pod-feasibility/) — disposable Factorio 2.1.25+ Space Age API test mod; not part of gameplay.
 
 The new implementation is not yet playable. Historical-save migration is deliberately deferred until the new 2.0.0 system is complete and verified; it must not constrain the new design.

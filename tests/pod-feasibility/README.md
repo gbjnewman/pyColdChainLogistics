@@ -24,7 +24,7 @@ The lab automatically tests:
 4. Explicit per-prototype item weights and how those weights contribute to `LuaInventory.weight`.
 5. A normal assembling-machine recipe with `raise_on_crafted`: whether the input inventory can be snapshotted before crafting starts, when the output becomes visible to `RecipeCraftedEvent`, and whether the output's tags can be written in the event or on the following tick.
 6. A real belt → burner inserter → chest transfer of a tagged filled pod.
-7. Platform hub and, where the silo exposes the cargo inventory, rocket cargo weight limits.
+7. Platform hub cargo weight, total platform-weight propagation, and (where the silo exposes the cargo inventory) rocket cargo weight limits.
 8. Save/load persistence of a tagged filled pod.
 
 The recipe experiment is intentionally observational. The event callback does not receive consumed ingredient stacks; the lab checks whether a pre-craft `on_tick` snapshot is available and whether the crafted output can be tagged.
