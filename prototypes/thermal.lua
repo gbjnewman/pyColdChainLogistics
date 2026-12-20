@@ -372,7 +372,8 @@ proxy.localised_name = table.deepcopy(freezer.localised_name or {"cold-chain.fre
 proxy.gui_mode = "none"
 proxy.picture = {filename = "__core__/graphics/empty.png", width = 1, height = 1}
 proxy.pictures, proxy.animation, proxy.animations = nil, nil, nil
-proxy.collision_box = table.deepcopy(freezer.collision_box)
+-- The EII is an electrical interface, not a second full-footprint thermal sensor.
+proxy.collision_box = {{-0.3, -0.3}, {0.3, 0.3}}
 proxy.selection_box = {{-0.3, -0.3}, {0.3, 0.3}}
 proxy.collision_mask = {layers = {}}
 proxy.flags = {
