@@ -97,7 +97,7 @@ return function()
             assert(unit_number, "The simulated upgrade lost its test entity identifier")
 
             local entry = scheduler.entry_for(unit_number)
-            assert(storage.preservation_state_version == 6,
+            assert(storage.preservation_state_version == 7,
                 "The previous preservation state version was not migrated")
             assert(entry and entry.slot_state_ready == false,
                 "The old preservation state retained a stale slot baseline")
@@ -122,7 +122,7 @@ return function()
         storage.preservation_state_version = 5
 
         after_ticks(2, function()
-            assert(storage.preservation_state_version == 6,
+            assert(storage.preservation_state_version == 7,
                 "The tracked-descriptor state version was not refreshed")
             local refreshed = scheduler.entry_for(fridge.unit_number)
             assert(refreshed and refreshed.shared_thermal and refreshed.rate_key == nil

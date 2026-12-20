@@ -368,10 +368,8 @@ proxy.energy_source = {
 }
 proxy.energy_usage = watts .. "MW"
 proxy.energy_production = "0W"
--- Retain Space Age's heat requirement from the former roboport proxy. The
--- collision footprint is also retained so a heat pipe against any freezer
--- wall can reach the hidden interface.
-proxy.heating_energy = data.raw.roboport["warehouse-power-proxy"].heating_energy
+-- Space Age thermal state is measured by a separate zero-draw roboport
+-- sensor below; ElectricEnergyInterface does not expose the roboport frozen state.
 proxy.localised_name = table.deepcopy(freezer.localised_name or {"cold-chain.freezing-warehouse"})
 proxy.gui_mode = "none"
 proxy.picture = {filename = "__core__/graphics/empty.png", width = 1, height = 1}
@@ -389,3 +387,23 @@ proxy.minable, proxy.placeable_by = nil, nil
 proxy.allow_copy_paste = false
 if mods["space-age"] then proxy.surface_conditions = {} end
 data:extend({proxy})
+
+if mods["space-age"] then
+    local heat_proxy = table.deepcopy(data.raw.roboport["warehouse-power-proxy"])
+    heat_proxy.name = "cold-chain-heat-proxy"
+    heat_proxy.localised_name = table.deepcopy(
+        freezer.localised_name or {"cold-chain.freezing-warehouse"})
+    -- This proxy exists only to expose Space Age's native frozen state. The
+    -- EII above owns all electrical draw and charging; the sensor draws none.
+    heat_proxy.energy_usage = "0W"
+    heat_proxy.energy_source.input_flow_limit = "0W"
+    heat_proxy.energy_source.output_flow_limit = "0W"
+    heat_proxy.energy_source.buffer_capacity = "1J"
+    heat_proxy.energy_source.drain = "0W"
+    heat_proxy.recharge_minimum = "0J"
+    heat_proxy.charging_energy = "0W"
+    heat_proxy.collision_box = table.deepcopy(freezer.collision_box)
+    heat_proxy.collision_mask = {layers = {}}
+    heat_proxy.surface_conditions = {}
+    data:extend({heat_proxy})
+end

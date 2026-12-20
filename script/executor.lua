@@ -974,8 +974,11 @@ function executor.check_warehouse_power(tick)
             index[uid] = nil
         elseif entry.cold_state then
             local state = entry.cold_state
-            -- On a freezing planet the native proxy must still be heated.
-            local frozen = space_age and proxy.frozen or false
+            -- Space Age's frozen-state sensor remains a zero-draw roboport:
+            -- ElectricEnergyInterface entities do not expose the same thermal state.
+            local heat_proxy = entry.heat_proxy
+            local frozen = space_age
+                and not (heat_proxy and heat_proxy.valid and not heat_proxy.frozen) or false
             cold.sample(state, proxy.energy, tick, frozen)
             local degrees = floor(state.level * 100)
             if (degrees ~= state.displayed or frozen ~= state.frozen) and entry.entity.valid then
