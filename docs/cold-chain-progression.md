@@ -1,6 +1,6 @@
 # Unified cold-chain equipment progression and save migration
 
-**Status:** Approved design direction; P3a–P3g are merged. P3h implements the runtime-adjustable freezer power interface and capped Thermal Efficiency research; exact-head CI and balance validation are pending. Pod Energy Storage, dispatch-time efficiency and historical-save migration remain outstanding  
+**Status:** Approved design direction; P3a–P3g are merged. P3h implements the runtime-adjustable freezer power interface and capped Thermal Efficiency research; exact-head Core, Pyanodons, PyHardMode and AAI CI passed, while in-game balance validation remains. Pod Energy Storage, dispatch-time efficiency and historical-save migration remain outstanding  
 **Last updated:** 20 December 2026
 
 ## Objective
@@ -117,7 +117,7 @@ Frozen cargo benefits from both performance branches: Thermal Efficiency reduces
 - Thermal Efficiency scales maintenance demand while leaving buffer capacity and maximum recharge throughput unchanged. This reduces total energy consumed per unit of preservation and means the freezer needs to recharge less often; it does not artificially throttle the charger. The level-10 25% floor is implemented; in-game balance and science-cost progression still require validation.
 - The provisional Thermal Efficiency research cost is `50 * L` at the Cryogenic Engineering science stage. Validate its total lab time against the actual Py progression before release. The Energy Storage cap remains a journey-measurement decision; pod research effects remain P3i work.
 
-P3g's physical pod energy accounting is merged in PR #142. P3h's native freezer power interface and finite Thermal Efficiency research are implemented in this work branch and awaiting exact-head CI. P3i still needs the journey-derived Energy Storage cap and pod dispatch-time research integration.
+P3g's physical pod energy accounting is merged in PR #142. P3h's native freezer power interface and finite Thermal Efficiency research are implemented in this work branch; exact-head Core, Pyanodons, PyHardMode and AAI CI passed, with in-game balance validation still outstanding. P3i still needs the journey-derived Energy Storage cap and pod dispatch-time research integration.
 
 Thermal Engineering is the force-level progression that establishes and improves preservation capability across ordinary cold-chain equipment. Thermal Efficiency is a separate finite repeatable branch for powered preservation systems; it reduces the energy consumed for a fixed amount of active preservation, but does not turn ordinary refrigeration into deep freezing. Exact prerequisites, science costs and stage placement must adapt to Base, partial Py, Full Py and PyHardMode progression.
 
