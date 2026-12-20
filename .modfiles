@@ -21,6 +21,7 @@ data.lua
 ?images/**/*
 ?compat/**/*.lua
 ?runtime/**/*.lua
+?shared/**/*.lua
 ?prototypes/**/*.lua
 ?data/**/*
 ?settings/**/*.lua

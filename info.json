@@ -8,6 +8,20 @@
   "spoiling_required": true,
   "dependencies": [
     "base >= 2.1.25",
-    "? space-age"
+    "? space-age",
+    "? quality",
+    "? recycler",
+    "? elevated-rails",
+    "? pycoalprocessing",
+    "? pyindustry",
+    "? pyfusionenergy",
+    "? pyhightech",
+    "? pyrawores",
+    "? pypetroleumhandling",
+    "? pyalienlife",
+    "? pyalternativeenergy",
+    "? PyBlock",
+    "? pyhardmode",
+    "? pypostprocessing"
   ]
 }

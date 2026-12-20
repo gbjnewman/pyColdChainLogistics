@@ -49,12 +49,12 @@ Use minimal disposable headless experiments. Do not build the full pod system un
 
 ## C. Perishable eligibility and Py audit
 
-- [ ] Reuse the previous policy: all spoilable item prototypes by default, excluding `py-nuclear`.
-- [ ] When Py Alternative Energy is active, also exclude `redhot-coke`, `time-crystal`, `charged-auog` and `charged-dingrit`.
-- [ ] Run a fresh read-only spoilage audit against current Full Py and PyHardMode.
+- [x] Implement the shared eligibility predicate: positive spoil timer by default, excluding the `py-nuclear` subgroup.
+- [x] Apply the conditional Py Alternative Energy exclusions: `redhot-coke`, `time-crystal`, `charged-auog` and `charged-dingrit`.
+- [x] Add a data-stage audit that enumerates eligible and excluded prototypes after optional Py modules load, including stack size and native weight.
+- [ ] Run the read-only audit against the actual supported Full Py and PyHardMode playset and review every result.
 - [ ] Change exclusions only for a documented prototype-level reason.
-- [ ] Use one authoritative eligibility predicate for runtime preservation and recipe generation.
-
+- [ ] Reuse this same predicate in recipe generation and runtime preservation.
 **Acceptance:** Intentional timed transformations remain unaffected and every generated recipe references a valid eligible prototype.
 
 ## D. Local refrigeration
