@@ -268,12 +268,12 @@ return function()
 
     test("Freezer power interface retains Space Age heating", function()
         local platform = create_platform()
-        -- A newly created test platform has not yet completed a trip. Park it
-        -- explicitly at the cold solar-system edge so the native FreezableEntity
-        -- sensor is tested against a known cold space location.
-        platform.space_location = "solar-system-edge"
-        assert(platform.space_location and platform.space_location.name == "solar-system-edge",
-            "Could not park the test platform at the solar-system edge")
+        -- Put the test platform at Aquilo, whose low ambient temperature
+        -- guarantees the native FreezableEntity sensor has to request heating.
+        game.forces.player.unlock_space_location("aquilo")
+        platform.space_location = "aquilo"
+        assert(platform.space_location and platform.space_location.name == "aquilo",
+            "Could not park the test platform at Aquilo")
         local surface = platform.surface
         local tiles = {}
         for x = 4, 15 do
