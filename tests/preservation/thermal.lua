@@ -168,6 +168,7 @@ return function()
         local base_flow = proxy.get_electric_input_flow_limit()
         local capacity = proxy.electric_buffer_size
         local other_usage = other_proxy.power_usage
+        force.technologies[thermal.tiers[4].id].researched = true
         local final_technology = assert(force.technologies[
             thermal.efficiency_technology .. "-" .. thermal.efficiency_max_level],
             "Final Thermal Efficiency technology is missing")
@@ -194,6 +195,11 @@ return function()
             assert(proxy.electric_buffer_size == capacity,
                 "Thermal Efficiency changed the freezer's thermal capacity")
         end
+
+        local late_freezer = create_entity(freezer_name, force)
+        local late_proxy = assert(scheduler.entry_for(late_freezer.unit_number)).proxy
+        assert(math.abs(late_proxy.power_usage - base_usage * 0.25) < 1,
+            "A freezer built after research did not inherit the force's efficiency")
 
         local position = freezer.position
         local surface = freezer.surface
