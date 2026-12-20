@@ -50,8 +50,6 @@ local config = {
 
     PROXY_NAME = "warehouse-power-proxy",
     COLD_PROXY_NAME = "cold-chain-power-proxy",
-    -- Cleanup-only prototype retained for the unreleased two-proxy experiment.
-    HEAT_PROXY_NAME = "cold-chain-heat-proxy",
 }
 
 -- How far ahead of spoiling an entry is brought back. Wide enough to absorb a

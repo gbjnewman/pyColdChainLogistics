@@ -676,10 +676,6 @@ local function init_entities(reset_timing)
             end
         end
         local proxy_names = {config.PROXY_NAME, config.COLD_PROXY_NAME}
-        -- Remove any sensor left by the unreleased two-proxy development build.
-        if script.active_mods["space-age"] then
-            proxy_names[#proxy_names + 1] = config.HEAT_PROXY_NAME
-        end
         for _, proxy in pairs(surface.find_entities_filtered {name = proxy_names}) do
             proxy.destroy()
         end

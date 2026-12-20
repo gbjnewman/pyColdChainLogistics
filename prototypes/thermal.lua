@@ -391,24 +391,4 @@ proxy.allow_copy_paste = false
 if mods["space-age"] then proxy.surface_conditions = {} end
 data:extend({proxy})
 
-if mods["space-age"] then
-    -- Retain the obsolete sensor prototype only so saves from the unreleased
-    -- two-proxy development build can load; runtime initialization removes it.
-    local heat_proxy = table.deepcopy(data.raw.roboport["warehouse-power-proxy"])
-    heat_proxy.name = "cold-chain-heat-proxy"
-    heat_proxy.localised_name = table.deepcopy(
-        freezer.localised_name or {"cold-chain.freezing-warehouse"})
-    -- No current runtime code creates this entity. It exists only for cleanup
-    -- of saves created while the earlier two-proxy experiment was in use.
-    heat_proxy.energy_usage = "0W"
-    heat_proxy.energy_source.input_flow_limit = "0W"
-    heat_proxy.energy_source.output_flow_limit = "0W"
-    heat_proxy.energy_source.buffer_capacity = "1J"
-    heat_proxy.energy_source.drain = "0W"
-    heat_proxy.recharge_minimum = "0J"
-    heat_proxy.charging_energy = "0W"
-    heat_proxy.collision_box = table.deepcopy(freezer.collision_box)
-    heat_proxy.collision_mask = {layers = {}}
-    heat_proxy.surface_conditions = {}
-    data:extend({heat_proxy})
-end
+
