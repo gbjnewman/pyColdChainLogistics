@@ -500,6 +500,8 @@ local function reset_preservation_timing(tick)
                 local base_input_flow_limit = proxy.input_flow_limit
                 thermal_research.apply_freezer(proxy, entity.force,
                     base_power_usage, base_input_flow_limit)
+                local previous_heat_proxy = entry.heat_proxy
+                if previous_heat_proxy and previous_heat_proxy.valid then previous_heat_proxy.destroy() end
                 local heat_proxy
                 if script.active_mods["space-age"] then
                     heat_proxy = entity.surface.create_entity {

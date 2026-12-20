@@ -326,7 +326,7 @@ return function()
 
         local idle = settings.startup["fridge-power-consumption"].value * 1000000
         local capacity = settings.startup["fridge-power-capacity"].value * 1000000
-        local input_limit = proxy.get_electric_input_flow_limit() * 60
+        local input_limit = proxy.input_flow_limit * 60
         assert(math.abs(input_limit - idle * 3) < 1,
             "Freezer input-flow limit does not match its configured 3x charging limit")
         assert(math.abs(proxy.electric_buffer_size - capacity) < 1,
@@ -468,7 +468,7 @@ return function()
             and pole.electric_network_id == generator.electric_network_id,
             "Underpowered source and freezer are not on the same network")
         local idle = settings.startup["fridge-power-consumption"].value * 1000000
-        local input_limit = proxy.get_electric_input_flow_limit() * 60
+        local input_limit = proxy.input_flow_limit * 60
         assert(math.abs(input_limit - idle * 3) < 1,
             "Freezer input-flow limit does not match its configured 3x charging limit")
         assert(supply_watts < idle,
