@@ -588,7 +588,7 @@ def check(data, full_py, industry, space_age, transport_drones=False):
     proxy = data["electric-energy-interface"]["cold-chain-power-proxy"]
     legacy_proxy = data["roboport"]["warehouse-power-proxy"]
     assert proxy["collision_box"] == data["container"][name]["collision_box"]
-    assert proxy["energy_source"]["usage_priority"] == "secondary-input"
+    assert proxy["energy_source"]["usage_priority"] == "dynamic"
     assert proxy["energy_source"].get("buffer_capacity")
     assert proxy["energy_source"].get("input_flow_limit")
     assert proxy.get("energy_usage")
