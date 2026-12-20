@@ -299,7 +299,6 @@ local RATE_KEY_BY_KIND = {
 
 local cold = require("script.thermal-state")
 local research = require("script.thermal-research")
-local space_age = script.active_mods["space-age"] ~= nil
 
 local function rate_for(entry)
     if entry.cold_state then return 0 end -- always maintain slot baselines
@@ -968,23 +967,21 @@ function executor.check_warehouse_power(tick)
     for uid, key in pairs(index) do
         local position = positions[key]
         local entry = position and queue[position]
+        local entity = entry and entry.entity
         local proxy = entry and entry.proxy
 
-        if not (proxy and proxy.valid) then
+        if not (entity and entity.valid and proxy and proxy.valid) then
             index[uid] = nil
         elseif entry.cold_state then
             local state = entry.cold_state
-            -- On a freezing planet the native proxy must still be heated.
-            local frozen = space_age and proxy.frozen or false
-            cold.sample(state, proxy.energy, tick, frozen)
+            cold.sample(state, proxy.energy, tick)
             local degrees = floor(state.level * 100)
-            if (degrees ~= state.displayed or frozen ~= state.frozen) and entry.entity.valid then
-                state.displayed, state.frozen = degrees, frozen
-                entry.entity.custom_status = {
+            if degrees ~= state.displayed then
+                state.displayed = degrees
+                entity.custom_status = {
                     diode = degrees == 100 and defines.entity_status_diode.green
                         or defines.entity_status_diode.yellow,
-                    label = frozen and {"cold-chain.heating-required"}
-                        or {"cold-chain.temperature", -degrees},
+                    label = {"cold-chain.temperature", -degrees},
                 }
             end
         else

@@ -48,6 +48,19 @@ local function check_matrix(force)
 
     local tech = assert(force.technologies["cold-chain-freezing"])
     assert(tech.enabled)
+    for level = 1, thermal.efficiency_max_level do
+        local efficiency = assert(force.technologies[
+            thermal.efficiency_technology .. "-" .. level],
+            "Missing Thermal Efficiency level " .. level)
+        local previous = level == 1 and thermal.tiers[4].id
+            or (thermal.efficiency_technology .. "-" .. (level - 1))
+        assert(efficiency.prototype.upgrade and efficiency.prototype.max_level == level,
+            "Thermal Efficiency has an invalid finite level " .. level)
+        assert(efficiency.prerequisites[previous],
+            "Thermal Efficiency level " .. level .. " has the wrong prerequisite")
+    end
+    assert(force.technologies[thermal.efficiency_technology .. "-11"] == nil,
+        "Thermal Efficiency must not offer a level beyond its hard cap")
     local freezer = force.recipes["freezing-py-warehouse-basic"] or force.recipes["preservation-warehouse"]
     local refrigerated = force.recipes["refrigerated-py-warehouse-basic"] or force.recipes["refrigerated-steel-chest"]
     assert(freezer and not freezer.hidden)

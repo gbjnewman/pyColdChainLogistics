@@ -28,12 +28,13 @@ end
 local thermal = require("shared.thermal")
 local transport_drones = require("shared.transport-drones")
 local unlocks = require("script.thermal-unlocks")
+local thermal_research = require("script.thermal-research")
 local cold = require("script.thermal-state")
 local legacy = require("script.legacy-recipe-access")
 
 local floor = math.floor
 
-local PRESERVATION_STATE_VERSION = 6
+local PRESERVATION_STATE_VERSION = 8
 
 ---- Tracked entities ----
 
@@ -165,7 +166,7 @@ local function track(entity)
         return
     end
 
-    local proxy, cold_state
+    local proxy, cold_state, base_power_usage
     if spec.kind == "warehouse" then
         proxy = entity.surface.create_entity {
             name = spec.cold and config.COLD_PROXY_NAME or config.PROXY_NAME,
@@ -176,6 +177,10 @@ local function track(entity)
         if spec.cold then
             proxy.energy = 0
             cold_state = cold.new(proxy.electric_buffer_size, 0, game.tick)
+            base_power_usage = proxy.power_usage
+            -- The prototype energy source's input_flow_limit bounds buffer charging.
+            -- A zero EII runtime input cap disables all network intake.
+            thermal_research.apply_freezer(proxy, entity.force, base_power_usage)
         end
     end
 
@@ -199,6 +204,7 @@ local function track(entity)
             proxy = proxy,
             cold_state = cold_state,
             cold_seen = cold_state and 0 or nil,
+            base_power_usage = base_power_usage,
             inventory = spec.inventory,
             from = from,
             to = to < slots and to or slots,
@@ -465,13 +471,34 @@ local function reset_preservation_timing(tick)
         end
         if entry.cold_state then
             local state = entry.cold_state
-            if entry.from == 1 then
+            if entry.from == 1 and entity and entity.valid then
+                local previous = entry.proxy
+                local energy = previous and previous.valid and previous.energy or 0
+                if previous and previous.valid then previous.destroy() end
+                local proxy = entity.surface.create_entity {
+                    name = config.COLD_PROXY_NAME,
+                    position = entity.position,
+                    force = entity.force,
+                }
+                assert(proxy, "Could not rebuild the cold-chain power interface")
+                    proxy.energy = math.min(energy, proxy.electric_buffer_size)
+                local base_power_usage = proxy.power_usage
+                thermal_research.apply_freezer(proxy, entity.force, base_power_usage)
+                state.capacity = proxy.electric_buffer_size
+                state.level = cold.level(proxy.energy, state.capacity)
                 state.total, state.tick = 0, tick
-                local proxy = entry.proxy
-                state.level = proxy and proxy.valid
-                    and cold.level(proxy.energy, state.capacity) or 0
+                for _, key in ipairs(scheduler.chunk_keys(entry.uid)) do
+                    local chunk = scheduler.entry_for(key)
+                    if chunk then
+                        chunk.proxy = proxy
+                        chunk.base_power_usage = base_power_usage
+                        chunk.cold_state = state
+                        chunk.cold_seen = 0
+                    end
+                end
+            else
+                entry.cold_seen = 0
             end
-            entry.cold_seen = 0
         elseif entry.kind == "warehouse" then
             local proxy = entry.proxy
             entry.powered = proxy and proxy.valid
@@ -648,7 +675,8 @@ local function init_entities(reset_timing)
                 end
             end
         end
-        for _, proxy in pairs(surface.find_entities_filtered { name = {config.PROXY_NAME, config.COLD_PROXY_NAME} }) do
+        local proxy_names = {config.PROXY_NAME, config.COLD_PROXY_NAME}
+        for _, proxy in pairs(surface.find_entities_filtered {name = proxy_names}) do
             proxy.destroy()
         end
         for _, entity in pairs(entities) do

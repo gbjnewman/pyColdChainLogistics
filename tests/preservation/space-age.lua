@@ -266,6 +266,43 @@ return function()
         end)
     end)
 
+    test("Powered freezer operates on Aquilo without environmental heating", function()
+        game.forces.player.unlock_space_location("aquilo")
+        local planet = assert(game.planets.aquilo, "Aquilo planet is unavailable")
+        local surface = planet.surface or planet.create_surface()
+        surface.request_to_generate_chunks({x = 0, y = 0}, 1)
+        surface.force_generate_chunk_requests()
+        assert(surface.planet == planet, "Aquilo surface is not associated with its planet")
+        local position = surface.find_non_colliding_position(
+            "preservation-warehouse", {x = 0, y = 0}, 32, 1)
+        assert(position, "Could not find a freezer position on Aquilo")
+        local freezer = surface.create_entity {
+            name = "preservation-warehouse", position = position,
+            force = game.forces.player, raise_built = true,
+        }
+        assert(freezer, "Could not create a powered freezer on Aquilo")
+        fixtures.register_fixture(freezer)
+        local entry = assert(scheduler.entry_for(freezer.unit_number),
+            "Aquilo freezer was not tracked")
+        local proxy = fixtures.register_fixture(entry.proxy)
+        assert(proxy.type == "electric-energy-interface",
+            "Aquilo freezer did not receive the native energy interface")
+        assert(not freezer.is_freezable,
+            "The powered freezer must not be freezable on Aquilo")
+        assert(freezer.prototype.heating_energy == 0,
+            "The powered freezer must have zero Space Age heating demand")
+        proxy.energy = 0
+        after_ticks(1, function()
+            executor.check_warehouse_power(game.tick)
+            assert(entry.cold_state.level == 0,
+                "An empty electrical buffer preserved items on Aquilo")
+            proxy.energy = proxy.electric_buffer_size
+            executor.check_warehouse_power(game.tick)
+            assert(entry.cold_state.level > 0,
+                "Electrical charge did not restore preservation on Aquilo")
+        end)
+    end)
+
     test("Legacy platform entries split before their first visit", function()
         local platform, hub = create_platform()
         extend_platform(platform, 4, 11)

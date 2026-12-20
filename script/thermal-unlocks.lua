@@ -30,6 +30,7 @@ function unlocks.sync(force)
         if ready[tier] then rate = thermal.tiers[tier].rate end
     end
     research.record(force, game.tick, rate)
+    research.sync_efficiency(force)
 
     local freezing = technologies[thermal.tiers[4].id]
     local freezing_ready = ready[3] and freezing and freezing.researched or false

@@ -158,6 +158,39 @@ for tier, spec in ipairs(thermal.tiers) do
     }})
 end
 
+local efficiency_ingredients = {}
+for _, pack in ipairs(science[4]) do
+    efficiency_ingredients[#efficiency_ingredients + 1] = {pack, 1}
+end
+for level = 1, thermal.efficiency_max_level do
+    local previous = level == 1 and thermal.tiers[4].id
+        or (thermal.efficiency_technology .. "-" .. (level - 1))
+    data:extend({{
+        type = "technology",
+        name = thermal.efficiency_technology .. "-" .. level,
+        icons = graphics.icons(fridge_icon, 4),
+        enabled = true,
+        hidden = false,
+        hidden_in_factoriopedia = false,
+        upgrade = true,
+        show_levels_info = true,
+        max_level = level,
+        prerequisites = {previous},
+        unit = {
+            count_formula = "50 * L",
+            ingredients = table.deepcopy(efficiency_ingredients),
+            time = 60,
+        },
+        effects = {{
+            type = "nothing",
+            effect_description = {"cold-chain.thermal-efficiency-effect"},
+        }},
+        localised_name = {"cold-chain.thermal-efficiency"},
+        localised_description = {"cold-chain.thermal-efficiency-description"},
+        order = "z[cold-chain]-thermal-efficiency",
+    }})
+end
+
 -- AAI's API builds new speed tiers; we need identical mechanical variants of
 -- already-generated loaders instead. Copy the final entity, item and its
 -- associated fluid tank (when present), retaining AAI's runtime naming.
@@ -313,20 +346,45 @@ end
 -- remains available for Py legacy saves until the P4 migration.
 local freezer = data.raw.container["freezing-py-warehouse-basic"]
     or data.raw.container["preservation-warehouse"]
-local proxy = table.deepcopy(data.raw.roboport["warehouse-power-proxy"])
+local proxy = table.deepcopy(assert(
+    data.raw["electric-energy-interface"]["electric-energy-interface"],
+    "Missing native electric-energy-interface prototype"))
 proxy.name = "cold-chain-power-proxy"
--- Attribute network statistics to the freezer the proxy powers.
-proxy.localised_name = table.deepcopy(freezer.localised_name or {"cold-chain.freezing-warehouse"})
-proxy.collision_box = table.deepcopy(freezer.collision_box)
+local watts = settings.startup["fridge-power-consumption"].value
+local capacity = settings.startup["fridge-power-capacity"].value
 if mods["pyhardmode"] then
-    -- PyHard heat consumers have much larger thermal inertia than their
-    -- ordinary Py counterparts. Keep the existing settings as the baseline:
-    -- triple capacity and increase maintenance by 50%, doubling both times.
-    local watts = settings.startup["fridge-power-consumption"].value * 1.5
-    local capacity = settings.startup["fridge-power-capacity"].value * 3
-    proxy.energy_usage = watts .. "MW"
-    proxy.energy_source.input_flow_limit = (watts * 3) .. "MW"
-    proxy.energy_source.buffer_capacity = capacity .. "MJ"
-    proxy.recharge_minimum = (capacity * 0.05) .. "MJ"
+    -- Preserve PyHard's existing 1.5x maintenance and 3x thermal capacity.
+    watts = watts * 1.5
+    capacity = capacity * 3
 end
+proxy.icon = "__pyColdChainLogistics__/graphics/icons/preservation-warehouse.png"
+proxy.icon_size = 256
+proxy.energy_source = {
+    type = "electric",
+    usage_priority = "secondary-input",
+    buffer_capacity = capacity .. "MJ",
+    input_flow_limit = (watts * 3) .. "MW",
+    output_flow_limit = "0W",
+}
+proxy.energy_usage = watts .. "MW"
+proxy.energy_production = "0W"
+proxy.localised_name = table.deepcopy(freezer.localised_name or {"cold-chain.freezing-warehouse"})
+proxy.gui_mode = "none"
+proxy.picture = {filename = "__core__/graphics/empty.png", width = 1, height = 1}
+proxy.pictures, proxy.animation, proxy.animations = nil, nil, nil
+-- The EII is an electrical interface, not a second full-footprint thermal sensor.
+proxy.collision_box = {{-0.3, -0.3}, {0.3, 0.3}}
+proxy.selection_box = {{-0.3, -0.3}, {0.3, 0.3}}
+proxy.collision_mask = {layers = {}}
+proxy.flags = {
+    "not-blueprintable", "not-deconstructable", "placeable-off-grid",
+    "not-on-map", "not-repairable", "not-upgradable",
+}
+proxy.selection_priority = 1
+proxy.selectable_in_game = false
+proxy.minable, proxy.placeable_by = nil, nil
+proxy.allow_copy_paste = false
+if mods["space-age"] then proxy.surface_conditions = {} end
 data:extend({proxy})
+
+

@@ -585,9 +585,35 @@ def check(data, full_py, industry, space_age, transport_drones=False):
             and not tech[technology].get("enabled", True)
             for technology in unlocks[name]
         ), (name, unlocks[name])
-    proxy = data["roboport"]["cold-chain-power-proxy"]
-    assert proxy["collision_box"] == data["container"][name]["collision_box"]
-    assert proxy["heating_energy"] == data["roboport"]["warehouse-power-proxy"]["heating_energy"] if space_age else True
+    proxy = data["electric-energy-interface"]["cold-chain-power-proxy"]
+    legacy_proxy = data["roboport"]["warehouse-power-proxy"]
+    assert proxy["collision_box"] == proxy["selection_box"], (
+        "Electrical freezer proxy must keep its small, non-thermal collision footprint")
+    assert proxy["energy_source"]["usage_priority"] == "secondary-input"
+    assert proxy["energy_source"].get("buffer_capacity")
+    assert proxy["energy_source"].get("input_flow_limit"), \
+        "EII must retain a native buffer-recharge limit"
+    assert proxy.get("energy_usage")
+    assert float(proxy["energy_source"]["input_flow_limit"].removesuffix("MW")) == \
+        3 * float(proxy["energy_usage"].removesuffix("MW"))
+    if space_age:
+        freezer = data["container"][name]
+        legacy_proxy = data["roboport"]["warehouse-power-proxy"]
+        for label, entity in (
+            ("powered freezer", freezer),
+            ("freezer power interface", proxy),
+            ("legacy warehouse power proxy", legacy_proxy),
+        ):
+            heating_energy = entity.get("heating_energy")
+            assert heating_energy in (None, 0, "0W"), (label, heating_energy)
+
+    for level in range(1, 11):
+        efficiency = tech[f"cold-chain-thermal-efficiency-{level}"]
+        previous = "cold-chain-freezing" if level == 1 else f"cold-chain-thermal-efficiency-{level - 1}"
+        assert efficiency.get("upgrade") and efficiency.get("max_level") == level
+        assert efficiency.get("prerequisites") == [previous]
+        assert efficiency.get("unit", {}).get("count_formula") == "50 * L"
+    assert "cold-chain-thermal-efficiency-11" not in tech
     print(f"PASS {len(expected)} generated equipment variants, recipes, mechanical fields and upgrade paths.")
 
 

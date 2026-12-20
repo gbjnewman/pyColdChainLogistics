@@ -3,8 +3,8 @@
 local cold = {}
 local min, max = math.min, math.max
 
-local function level_for(energy, capacity, frozen)
-    if frozen or capacity <= 0 then return 0 end
+local function level_for(energy, capacity)
+    if capacity <= 0 then return 0 end
     return max(0, min(1, energy / capacity))
 end
 
@@ -20,8 +20,8 @@ end
 -- A sample is taken on the existing warehouse power pass, before visits.
 -- Use the colder interval's LOWER preservation bound, so a rapid change
 -- never credits time before it happened. Unknown/missed ticks get no credit.
-function cold.sample(state, energy, tick, frozen)
-    local level = level_for(energy, state.capacity, frozen)
+function cold.sample(state, energy, tick)
+    local level = level_for(energy, state.capacity)
     if tick == state.tick + 1 then
         state.total = state.total + min(state.level, level)
     end

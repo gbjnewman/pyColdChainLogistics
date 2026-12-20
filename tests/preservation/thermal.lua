@@ -4,6 +4,7 @@ local scheduler = require("script.scheduler")
 local executor = require("script.executor")
 local cold = require("script.thermal-state")
 local research = require("script.thermal-research")
+local unlocks = require("script.thermal-unlocks")
 local thermal = require("shared.thermal")
 local WAREHOUSE_POWER_CAPACITY = fixtures.WAREHOUSE_POWER_CAPACITY
 local add_spoilable = fixtures.add_spoilable
@@ -152,6 +153,108 @@ return function()
         end)
     end)
 
+    test("Thermal Efficiency scales maintenance power and preserves charge throughput", function()
+        local force = game.create_force("pccl-efficiency-power-a")
+        local other = game.create_force("pccl-efficiency-power-b")
+        local freezer_name = prototypes.entity["freezing-py-warehouse-basic"]
+            and "freezing-py-warehouse-basic" or "preservation-warehouse"
+        local freezer = create_entity(freezer_name, force)
+        local other_freezer = create_entity(freezer_name, other)
+        local entry = assert(scheduler.entry_for(freezer.unit_number))
+        local other_entry = assert(scheduler.entry_for(other_freezer.unit_number))
+        local proxy, other_proxy = entry.proxy, other_entry.proxy
+        -- Keep the second force's freezer and its power interface outside the
+        -- measured network. Electric networks are not force-scoped.
+        local far_position = {x = freezer.position.x + 1000, y = freezer.position.y}
+        assert(other_freezer.teleport(far_position),
+            "Could not isolate the second force's freezer")
+        assert(other_proxy.teleport(far_position),
+            "Could not isolate the second force's power interface")
+        assert(proxy.type == "electric-energy-interface",
+            "The powered freezer is not using the runtime-adjustable interface")
+        local base_usage = proxy.power_usage
+        local base_flow = proxy.get_electric_input_flow_limit()
+        assert(base_flow and base_flow > 0, "Freezer source has no buffer-recharge limit")
+        local capacity = proxy.electric_buffer_size
+        local other_usage = other_proxy.power_usage
+        force.technologies[thermal.tiers[4].id].researched = true
+        local final_technology = assert(force.technologies[
+            thermal.efficiency_technology .. "-" .. thermal.efficiency_max_level],
+            "Final Thermal Efficiency technology is missing")
+        assert(final_technology.prototype.max_level == thermal.efficiency_max_level,
+            "Thermal Efficiency does not have its finite level cap")
+
+        for level, percent in ipairs(thermal.efficiency_energy_percent) do
+            local completed = level - 1
+            if completed > 0 then
+                force.technologies[thermal.efficiency_technology .. "-" .. completed].researched = true
+            end
+            assert(research.efficiency_level(force) == completed,
+                "Thermal Efficiency did not resolve the completed research level")
+            unlocks.sync(force)
+            local scale = percent / 100
+            assert(math.abs(proxy.power_usage - base_usage * scale) < 1,
+                "Thermal Efficiency level " .. (level - 1) .. " set the wrong maintenance draw")
+            assert(math.abs(proxy.get_electric_input_flow_limit() - base_flow) < 1,
+                "Thermal Efficiency changed the fixed buffer-recharge throughput")
+            assert(other_proxy.power_usage == other_usage,
+                "Thermal Efficiency leaked between forces")
+            assert(proxy.electric_buffer_size == capacity,
+                "Thermal Efficiency changed the freezer's thermal capacity")
+        end
+
+        local position = freezer.position
+        local surface = freezer.surface
+        local pole = surface.create_entity {
+            name = "substation", position = {x = position.x + 5, y = position.y}, force = force,
+        }
+        assert(pole, "Could not place the efficiency test substation")
+        register_fixture(pole)
+        local generator = surface.create_entity {
+            name = "electric-energy-interface",
+            position = {x = position.x + 8, y = position.y}, force = force,
+        }
+        assert(generator, "Could not create the efficiency test generator")
+        register_fixture(generator)
+        generator.power_production = watts_to_joules_per_tick(100000000)
+        generator.power_usage = 0
+        generator.output_flow_limit = watts_to_joules_per_tick(10000000)
+        generator.energy = generator.electric_buffer_size
+        assert(pole.electric_network_id == proxy.electric_network_id
+            and pole.electric_network_id == generator.electric_network_id,
+            "The efficiency test power network is not connected")
+        assert(other_proxy.electric_network_id ~= proxy.electric_network_id,
+            "The second force's freezer shares the measured electrical network")
+
+        local expected_usage = base_usage * 0.25 * 60
+        local expected_input = 10000000
+        proxy.energy = 0
+        after_ticks(360, function()
+            local seconds = 6
+            local reported = reported_flow_watts(pole, proxy.name, "input")
+            local produced = reported_flow_watts(pole, generator.name, "output")
+            local stored = proxy.energy / seconds
+            assert_power_watts(reported, expected_input,
+                "Level-10 freezer network consumption")
+            assert_power_watts(produced, expected_input,
+                "Level-10 freezer generator output")
+            assert_power_watts(stored, expected_input - expected_usage,
+                "Level-10 freezer buffer growth")
+            assert_only_proxy_consumes(pole.electric_network_statistics, proxy.name)
+            assert(proxy.energy > 0 and proxy.energy < capacity,
+                "Level-10 freezer did not retain a partial native energy buffer")
+            -- Verify a newly built freezer after research, but keep its proxy
+            -- out of the isolated network measurement above.
+            local late_freezer = create_entity(freezer_name, force)
+            local late_proxy = assert(scheduler.entry_for(late_freezer.unit_number)).proxy
+            assert(math.abs(late_proxy.power_usage - base_usage * 0.25) < 1
+                and math.abs(late_proxy.get_electric_input_flow_limit() - base_flow) < 1,
+                "A freezer built after research did not inherit efficiency and buffer-charge settings")
+            game.merge_forces(force, game.forces.neutral)
+            game.merge_forces(other, game.forces.neutral)
+        end)
+    end)
+
     test("Temperature history integration", function()
         local state = cold.new(100, 0, 0)
         local a = {cold_state = state, cold_seen = 0}
@@ -168,8 +271,9 @@ return function()
         assert(cold.recovery(a, 2) == 1 and cold.recovery(b, 2) == 1)
         cold.sample(state, 100, 20)
         assert(cold.recovery(a, 10) == 0, "Unobserved interval gained preservation")
-        cold.sample(state, 100, 21, true)
-        assert(cold.recovery(a, 1) == 0 and state.level == 0, "Unheated proxy preserved items")
+        cold.sample(state, 100, 21)
+        assert(cold.recovery(a, 1) == 1 and state.level == 1,
+            "A full electrical buffer did not restore preservation")
 
         -- Check the original integration formula, including clamping and
         -- non-consecutive samples, independently of the hot-path implementation.
@@ -178,16 +282,16 @@ return function()
             local previous = capacity > 0 and 25 / capacity or 0
             local total, last = 0, 0
             for _, sample in ipairs({
-                {1, 0}, {2, 25}, {3, 100}, {4, 125}, {5, 25, true},
+                {1, 0}, {2, 25}, {3, 100}, {4, 125}, {5, 25},
                 {6, 75}, {6, 100}, {9, 100}, {10, 50}, {11, 0},
             }) do
-                local tick, energy, frozen = sample[1], sample[2], sample[3]
+                local tick, energy = sample[1], sample[2]
                 local level = 0
-                if not frozen and capacity > 0 then
+                if capacity > 0 then
                     level = math.max(0, math.min(1, energy / capacity))
                 end
                 if tick == last + 1 then total = total + math.min(previous, level) end
-                cold.sample(actual, energy, tick, frozen)
+                cold.sample(actual, energy, tick)
                 assert(actual.level == level and actual.total == total and actual.tick == tick,
                     "Thermal sampling changed the integration formula")
                 previous, last = level, tick

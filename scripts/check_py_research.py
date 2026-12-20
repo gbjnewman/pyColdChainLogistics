@@ -148,6 +148,16 @@ def audit_thermal_balance(data):
         return ", ".join(f"{name(p)}={unit['count'] * (p[1] if isinstance(p, list) else p['amount']):g}"
                          for p in unit["ingredients"])
 
+    efficiency = technologies["cold-chain-thermal-efficiency-10"]
+    efficiency_unit = efficiency["unit"]
+    assert efficiency.get("upgrade") and efficiency.get("max_level") == 10
+    assert efficiency.get("prerequisites") == ["cold-chain-thermal-efficiency-9"]
+    assert efficiency_unit.get("count_formula") == "50 * L"
+    assert rank(efficiency_unit) == rank(technologies["cold-chain-freezing"]["unit"])
+    assert "cold-chain-thermal-efficiency-11" not in technologies
+    print("BALANCE Thermal Efficiency: 10 finite levels, 50 * L units, "
+          f"same Py science stage as Cryogenic Engineering ({rank(efficiency_unit)}).")
+
     print("\nBALANCE RESEARCH — finite visible research at the same highest science stage")
     for tier, thermal_name in enumerate((
         "cold-chain-refrigeration-mk1", "cold-chain-refrigeration-mk2",
