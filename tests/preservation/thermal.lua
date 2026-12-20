@@ -152,6 +152,83 @@ return function()
         end)
     end)
 
+    test("Thermal Efficiency scales freezer power and network draw", function()
+        local force = game.create_force("pccl-efficiency-power-a")
+        local other = game.create_force("pccl-efficiency-power-b")
+        local freezer_name = prototypes.entity["freezing-py-warehouse-basic"]
+            and "freezing-py-warehouse-basic" or "preservation-warehouse"
+        local freezer = create_entity(freezer_name, force)
+        local other_freezer = create_entity(freezer_name, other)
+        local entry = assert(scheduler.entry_for(freezer.unit_number))
+        local other_entry = assert(scheduler.entry_for(other_freezer.unit_number))
+        local proxy, other_proxy = entry.proxy, other_entry.proxy
+        assert(proxy.type == "electric-energy-interface",
+            "The powered freezer is not using the runtime-adjustable interface")
+        local base_usage = proxy.power_usage
+        local base_flow = proxy.get_electric_input_flow_limit()
+        local capacity = proxy.electric_buffer_size
+        local other_usage = other_proxy.power_usage
+        local technology = assert(force.technologies[thermal.efficiency_technology],
+            "Thermal Efficiency technology is missing")
+        assert(technology.prototype.max_level == thermal.efficiency_max_level,
+            "Thermal Efficiency does not have its finite level cap")
+
+        for level, percent in ipairs(thermal.efficiency_energy_percent) do
+            technology.level = level - 1
+            research.sync_efficiency(force)
+            local scale = percent / 100
+            assert(math.abs(proxy.power_usage - base_usage * scale) < 1,
+                "Thermal Efficiency level " .. (level - 1) .. " set the wrong maintenance draw")
+            assert(math.abs(proxy.get_electric_input_flow_limit() - base_flow * scale) < 1,
+                "Thermal Efficiency level " .. (level - 1) .. " set the wrong charging limit")
+            assert(other_proxy.power_usage == other_usage,
+                "Thermal Efficiency leaked between forces")
+            assert(proxy.electric_buffer_size == capacity,
+                "Thermal Efficiency changed the freezer's thermal capacity")
+        end
+
+        local position = freezer.position
+        local surface = freezer.surface
+        local pole = surface.create_entity {
+            name = "substation", position = {x = position.x + 5, y = position.y}, force = force,
+        }
+        assert(pole, "Could not place the efficiency test substation")
+        register_fixture(pole)
+        local generator = surface.create_entity {
+            name = "electric-energy-interface",
+            position = {x = position.x + 8, y = position.y}, force = force,
+        }
+        assert(generator, "Could not create the efficiency test generator")
+        register_fixture(generator)
+        generator.power_production = watts_to_joules_per_tick(100000000)
+        generator.power_usage = 0
+        generator.energy = generator.electric_buffer_size
+        assert(pole.electric_network_id == proxy.electric_network_id
+            and pole.electric_network_id == generator.electric_network_id,
+            "The efficiency test power network is not connected")
+
+        local expected_usage = base_usage * 0.25 * 60
+        local expected_input = base_flow * 0.25 * 60
+        proxy.energy = 0
+        after_ticks(360, function()
+            local seconds = 6
+            local reported = reported_flow_watts(pole, proxy.name, "input")
+            local produced = reported_flow_watts(pole, generator.name, "output")
+            local stored = proxy.energy / seconds
+            assert_power_watts(reported, expected_input,
+                "Level-10 freezer network consumption")
+            assert_power_watts(produced, expected_input,
+                "Level-10 freezer generator output")
+            assert_power_watts(stored, expected_input - expected_usage,
+                "Level-10 freezer buffer growth")
+            assert_only_proxy_consumes(pole.electric_network_statistics, proxy.name)
+            assert(proxy.energy > 0 and proxy.energy < capacity,
+                "Level-10 freezer did not retain a partial native energy buffer")
+            game.merge_forces(force, game.forces.neutral)
+            game.merge_forces(other, game.forces.neutral)
+        end)
+    end)
+
     test("Temperature history integration", function()
         local state = cold.new(100, 0, 0)
         local a = {cold_state = state, cold_seen = 0}

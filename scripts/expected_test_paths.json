@@ -52,7 +52,9 @@
     "tests.preservation > Preservation > Thermal and power > Normal decay and complete preservation",
     "tests.preservation > Preservation > Thermal and power > Preservation-rate history",
     "tests.preservation > Preservation > Thermal and power > Portable pod reserve uses joules and dispatch cost",
-    "tests.preservation > Preservation > Thermal and power > Temperature history integration"
+    "tests.preservation > Preservation > Thermal and power > Temperature history integration",
+    "tests.preservation > Preservation > Thermal and power > Thermal Efficiency scales freezer power and network draw",
+    "tests.preservation > Preservation > Space Age platforms > Freezer power interface retains Space Age heating"
   ],
   "factorio-test-no-space-age-data-dir": [
     "tests.compatibility > Compatibility > Default preservation rates",

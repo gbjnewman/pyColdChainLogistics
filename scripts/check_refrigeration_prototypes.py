@@ -585,9 +585,20 @@ def check(data, full_py, industry, space_age, transport_drones=False):
             and not tech[technology].get("enabled", True)
             for technology in unlocks[name]
         ), (name, unlocks[name])
-    proxy = data["roboport"]["cold-chain-power-proxy"]
+    proxy = data["electric-energy-interface"]["cold-chain-power-proxy"]
+    legacy_proxy = data["roboport"]["warehouse-power-proxy"]
     assert proxy["collision_box"] == data["container"][name]["collision_box"]
-    assert proxy["heating_energy"] == data["roboport"]["warehouse-power-proxy"]["heating_energy"] if space_age else True
+    assert proxy["energy_source"]["usage_priority"] == "secondary-input"
+    assert proxy["energy_source"].get("buffer_capacity")
+    assert proxy["energy_source"].get("input_flow_limit")
+    assert proxy.get("energy_usage")
+    if space_age:
+        assert proxy["heating_energy"] == legacy_proxy["heating_energy"]
+
+    efficiency = tech["cold-chain-thermal-efficiency"]
+    assert efficiency.get("upgrade") and efficiency.get("max_level") == 10
+    assert efficiency.get("prerequisites") == ["cold-chain-freezing"]
+    assert efficiency.get("unit", {}).get("count_formula") == "50 * L"
     print(f"PASS {len(expected)} generated equipment variants, recipes, mechanical fields and upgrade paths.")
 
 

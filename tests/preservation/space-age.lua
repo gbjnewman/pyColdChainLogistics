@@ -266,6 +266,52 @@ return function()
         end)
     end)
 
+    test("Freezer power interface retains Space Age heating", function()
+        local platform = create_platform()
+        local surface = platform.surface
+        local tiles = {}
+        for x = 4, 15 do
+            for y = -4, 4 do
+                tiles[#tiles + 1] = {
+                    name = "space-platform-foundation", position = {x = x, y = y},
+                }
+            end
+        end
+        surface.set_tiles(tiles, false, false, false, false)
+        local freezer = surface.create_entity {
+            name = "preservation-warehouse", position = {x = 8, y = 0},
+            force = game.forces.player, raise_built = true,
+        }
+        assert(freezer, "Could not create a powered freezer on the space platform")
+        fixtures.register_fixture(freezer)
+        local entry = assert(scheduler.entry_for(freezer.unit_number),
+            "Space-platform freezer was not tracked")
+        local proxy = fixtures.register_fixture(entry.proxy)
+        assert(proxy.type == "electric-energy-interface",
+            "Space-platform freezer did not receive the native energy interface")
+        assert(proxy.prototype.heating_energy > 0,
+            "The new interface lost the roboport proxy's Space Age heating requirement")
+        proxy.energy = proxy.electric_buffer_size
+        executor.check_warehouse_power(game.tick)
+        assert(proxy.frozen and entry.cold_state.level == 0,
+            "An unheated freezer interface did not freeze on a space platform")
+
+        local heater = surface.create_entity {
+            name = "heat-interface", position = {x = 12, y = 0}, force = game.forces.player,
+        }
+        assert(heater and heater.temperature,
+            "Could not create a Space Age heat source for the freezer test")
+        fixtures.register_fixture(heater)
+        heater.temperature = 1000
+        after_ticks(120, function()
+            executor.check_warehouse_power(game.tick)
+            assert(not proxy.frozen,
+                "A heat source could not thaw the new freezer power interface")
+            assert(entry.cold_state.level > 0,
+                "The freezer did not resume thermal sampling after external heating")
+        end)
+    end)
+
     test("Legacy platform entries split before their first visit", function()
         local platform, hub = create_platform()
         extend_platform(platform, 4, 11)
