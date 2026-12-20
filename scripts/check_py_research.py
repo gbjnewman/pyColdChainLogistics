@@ -154,6 +154,7 @@ def audit_thermal_balance(data):
     assert efficiency.get("prerequisites") == ["cold-chain-thermal-efficiency-9"]
     assert efficiency_unit.get("count_formula") == "50 * L"
     assert rank(efficiency_unit) == rank(technologies["cold-chain-freezing"]["unit"])
+    assert "cold-chain-thermal-efficiency-11" not in technologies
     print("BALANCE Thermal Efficiency: 10 finite levels, 50 * L units, "
           f"same Py science stage as Cryogenic Engineering ({rank(efficiency_unit)}).")
 
