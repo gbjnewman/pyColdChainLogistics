@@ -71,6 +71,7 @@ jobs:
           "$RUNNER_TEMP/factorio/bin/x64/factorio" --mod-directory "$mods" --create "$RUNNER_TEMP/cold-chain-smoke.zip" 2>&1 | tee "$RUNNER_TEMP/cold-chain-smoke.log"
           grep -F 'Loading mod pyColdChainLogistics 2.0.0' "$RUNNER_TEMP/cold-chain-smoke.log"
           grep -E 'Perishable prototype audit: [1-9][0-9]* eligible' "$RUNNER_TEMP/cold-chain-smoke.log"
+          grep -E 'Runtime perishable prototype audit: [1-9][0-9]* eligible' "$RUNNER_TEMP/cold-chain-smoke.log"
           test -s "$RUNNER_TEMP/cold-chain-smoke.zip"
 
       - name: Upload smoke log

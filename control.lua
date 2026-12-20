@@ -1,5 +1,60 @@
--- Runtime entry point.
---
--- Keep this file as the Factorio-loaded entry point. As runtime behaviour grows,
--- move cohesive systems into modules under runtime/ and load them with require.
--- Do not create modules or event frameworks before the mod needs them.
+local Perishables = require("shared.perishables")
+
+local function log_runtime_perishable_audit()
+    local qualities = {}
+    for name, quality in pairs(prototypes.quality) do
+        qualities[#qualities + 1] = {name = name, prototype = quality}
+    end
+    table.sort(qualities, function(a, b)
+        return a.name < b.name
+    end)
+
+    local active_mods = script.active_mods or {}
+    local eligible = {}
+
+    for name, prototype in pairs(prototypes.item) do
+        local quality_results = {}
+        for _, quality in ipairs(qualities) do
+            local ok, accepted = pcall(Perishables.is_eligible, prototype, active_mods, quality.prototype)
+            if ok and accepted then
+                local ticks = prototype.get_spoil_ticks(quality.prototype)
+                quality_results[#quality_results + 1] = quality.name .. ":" .. tostring(ticks)
+            end
+        end
+
+        if #quality_results > 0 then
+            local subgroup = prototype.subgroup
+            eligible[#eligible + 1] = {
+                name = name,
+                stack_size = prototype.stack_size,
+                weight = prototype.weight,
+                subgroup = subgroup and subgroup.name or nil,
+                qualities = table.concat(quality_results, ",")
+            }
+        end
+    end
+
+    table.sort(eligible, function(a, b)
+        return a.name < b.name
+    end)
+
+    log(string.format(
+        "[Py Cold Chain] Runtime perishable prototype audit: %d eligible across %d qualities",
+        #eligible,
+        #qualities
+    ))
+
+    for _, item in ipairs(eligible) do
+        log(string.format(
+            "[Py Cold Chain] runtime eligible: %s stack=%s weight=%s subgroup=%s spoil_ticks_by_quality=%s",
+            item.name,
+            tostring(item.stack_size),
+            tostring(item.weight),
+            tostring(item.subgroup),
+            item.qualities
+        ))
+    end
+end
+
+script.on_init(log_runtime_perishable_audit)
+script.on_configuration_changed(log_runtime_perishable_audit)
