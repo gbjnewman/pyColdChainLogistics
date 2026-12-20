@@ -222,16 +222,19 @@ local function run_script_pack_unpack_test()
     local pod_manifest = table.deepcopy(empty_pod.tags.pod)
 
     local batches = {}
+    local batch_by_quality = {}
     local cargo_count = 0
 
     for i = 1, #source do
         local stack = source[i]
         if stack.valid_for_read and stack.name == "raw-fish" then
-            batches[#batches + 1] = {
+            local batch = {
                 count = stack.count,
                 quality = stack.quality.name,
                 spoil_percent = stack.spoil_percent
             }
+            batches[#batches + 1] = batch
+            batch_by_quality[batch.quality] = batch
             cargo_count = cargo_count + stack.count
             stack.clear()
         end
@@ -295,9 +298,10 @@ local function run_script_pack_unpack_test()
 
     assert(qualities.uncommon and qualities.uncommon.count == 5, "uncommon batch was not restored")
     assert(qualities.rare and qualities.rare.count == 5, "rare batch was not restored")
-    assert(math.abs(qualities.uncommon.spoil_percent - batches[1].spoil_percent) < 0.00001,
+    assert(batch_by_quality.uncommon and batch_by_quality.rare, "source quality batches were not captured")
+    assert(math.abs(qualities.uncommon.spoil_percent - batch_by_quality.uncommon.spoil_percent) < 0.00001,
         "uncommon freshness changed")
-    assert(math.abs(qualities.rare.spoil_percent - batches[2].spoil_percent) < 0.00001,
+    assert(math.abs(qualities.rare.spoil_percent - batch_by_quality.rare.spoil_percent) < 0.00001,
         "rare freshness changed")
 
     local returned_pod = find_stack(unpacked, "cc-proof-empty-pod")
@@ -526,18 +530,30 @@ local function run_platform_weight_test()
         return "SKIP", "platform hub main inventory is unavailable"
     end
 
-    local max_weight = inventory.max_weight
-    if not max_weight then
-        return "SKIP", "platform hub inventory exposes no max_weight"
-    end
-
+    local platform_weight_before = platform.weight
     local normal_inserted = inventory.insert({
         name = "cc-proof-filled-pod-normal",
         count = 1,
         quality = "normal",
         tags = make_manifest("platform-fit-001")
     })
+    local platform_weight_after = platform.weight
+    local expected_item_weight = prototypes.item["cc-proof-filled-pod-normal"].weight
+    local platform_weight_delta = platform_weight_after - platform_weight_before
+    local platform_weight_matches = normal_inserted == 1
+        and math.abs(platform_weight_delta - expected_item_weight) < 0.001
+
+    record("platform-total-weight-includes-cargo",
+        platform_weight_matches and "PASS" or "FAIL",
+        "platform weight delta=" .. tostring(platform_weight_delta)
+        .. ", expected item weight=" .. tostring(expected_item_weight))
+
     inventory.remove({name = "cc-proof-filled-pod-normal", count = 1})
+
+    local max_weight = inventory.max_weight
+    if not max_weight then
+        return "SKIP", "platform hub inventory exposes no max_weight; platform total-weight result recorded separately"
+    end
 
     local heavy_inserted = inventory.insert({
         name = "cc-proof-overweight-pod",
@@ -641,7 +657,10 @@ if recipe_prototype and recipe_prototype.on_crafted_event then
             "event fired at tick " .. tostring(event.tick)
             .. "; input item count after craft=" .. tostring(input and input.get_item_count() or "n/a")
             .. "; output item count at callback="
-            .. tostring(output and count_by_name(output, "cc-proof-filled-pod-normal") or "n/a"))
+            .. tostring(output and count_by_name(output, "cc-proof-filled-pod-normal") or "n/a")
+            .. "; pre-snapshot tick=" .. tostring(storage.recipe_snapshot_tick)
+            .. "; snapshot-to-event ticks="
+            .. tostring(storage.recipe_snapshot_tick and event.tick - storage.recipe_snapshot_tick or "n/a"))
 
         try_tag_recipe_output(entity, "event-callback")
     end)
@@ -742,12 +761,42 @@ script.on_event(defines.events.on_tick, function(event)
         if machine and machine.valid then
             if machine.crafting_progress > 0 then
                 storage.recipe_started = true
+                storage.recipe_started_tick = event.tick
+                local fish_count = 0
+                local pod_count = 0
+                local fish_quality
+                local fish_spoil_percent
+                local pod_serial
+
+                if storage.recipe_snapshot then
+                    for _, stack in ipairs(storage.recipe_snapshot.stacks) do
+                        if stack.name == "raw-fish" then
+                            fish_count = fish_count + stack.count
+                            fish_quality = stack.quality
+                            fish_spoil_percent = stack.spoil_percent
+                        elseif stack.name == "cc-proof-empty-pod" then
+                            pod_count = pod_count + stack.count
+                            pod_serial = stack.tags and stack.tags.pod and stack.tags.pod.serial
+                        end
+                    end
+                end
+
+                local valid_snapshot = storage.recipe_snapshot
+                    and fish_count == 10
+                    and pod_count == 1
+                    and fish_quality == "rare"
+                    and fish_spoil_percent and fish_spoil_percent > 0
+                    and pod_serial == "recipe-input-001"
+
                 record("pre-craft-input-snapshot",
-                    storage.recipe_snapshot and "PASS" or "FAIL",
-                    storage.recipe_snapshot
-                        and ("captured at tick " .. tostring(storage.recipe_snapshot_tick)
-                            .. " with " .. tostring(#storage.recipe_snapshot.stacks) .. " input stacks")
-                        or "machine started crafting before the on_tick handler could snapshot ingredients")
+                    valid_snapshot and "PASS" or "FAIL",
+                    "fish_count=" .. tostring(fish_count)
+                    .. ", fish_quality=" .. tostring(fish_quality)
+                    .. ", fish_spoil_percent=" .. tostring(fish_spoil_percent)
+                    .. ", pod_count=" .. tostring(pod_count)
+                    .. ", pod_serial=" .. tostring(pod_serial)
+                    .. ", snapshot_tick=" .. tostring(storage.recipe_snapshot_tick)
+                    .. ", start_tick=" .. tostring(storage.recipe_started_tick))
             else
                 local input = machine.get_inventory(defines.inventory.crafter_input)
                 local fish_count = count_by_name(input, "raw-fish")
