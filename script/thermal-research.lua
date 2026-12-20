@@ -1,7 +1,52 @@
 -- Force-scoped preservation capabilities, independent of equipment MK names.
 -- Only research/lifecycle events read technologies; visits read cached rates.
 local scheduler = require("script.scheduler")
+local thermal = require("shared.thermal")
 local research = {}
+
+local function efficiency_level(force)
+    local technology = force.technologies[thermal.efficiency_technology]
+    local level = technology and technology.level or 0
+    return math.max(0, math.min(thermal.efficiency_max_level, level))
+end
+
+local function efficiency_scale(level)
+    return thermal.efficiency_energy_percent[level + 1] / 100
+end
+
+function research.efficiency_level(force)
+    return efficiency_level(force)
+end
+
+-- EII power fields are joules per tick. Preserve prototype baselines so
+-- research changes never compound a previously scaled value.
+function research.apply_freezer(proxy, force, base_power_usage, base_input_flow_limit)
+    local scale = efficiency_scale(efficiency_level(force))
+    proxy.power_usage = base_power_usage * scale
+    proxy.input_flow_limit = base_input_flow_limit * scale
+end
+
+-- Called only on force research/lifecycle events, never from the tick loop.
+-- warehouse_index gives one entry per warehouse, regardless of inventory chunks.
+function research.sync_efficiency(force)
+    local scale = efficiency_scale(efficiency_level(force))
+    local index = force.index
+    local positions, queue = storage.index, storage.queue
+    for _, key in pairs(storage.warehouse_index or {}) do
+        local position = positions and positions[key]
+        local entry = position and queue and queue[position]
+        if entry and entry.cold_state and entry.entity and entry.entity.valid
+            and entry.entity.force.index == index then
+            local proxy = entry.proxy
+            if proxy and proxy.valid then
+                assert(entry.base_power_usage and entry.base_input_flow_limit,
+                    "Cold freezer is missing its prototype power baseline")
+                proxy.power_usage = entry.base_power_usage * scale
+                proxy.input_flow_limit = entry.base_input_flow_limit * scale
+            end
+        end
+    end
+end
 
 function research.record(force, tick, rate)
     storage.force_thermal_history = storage.force_thermal_history or {}

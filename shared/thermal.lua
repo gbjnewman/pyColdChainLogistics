@@ -7,6 +7,12 @@ local thermal = {}
 -- has one passive variant, regardless of the research level.
 thermal.active_tiers = 3
 
+-- Powered-freezer maintenance and charging demand, as a percentage of the
+-- prototype baseline. Index 1 is the unresearched level 0.
+thermal.efficiency_technology = "cold-chain-thermal-efficiency"
+thermal.efficiency_max_level = 10
+thermal.efficiency_energy_percent = {100, 89, 79, 69, 60, 52, 44, 37, 32, 27, 25}
+
 thermal.tiers = {
     { id = "cold-chain-refrigeration-mk1", rate_key = "mk1", rate = 5,  count = 50 },
     { id = "cold-chain-refrigeration-mk2", rate_key = "mk2", rate = 10, count = 100 },
