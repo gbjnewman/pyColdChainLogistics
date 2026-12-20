@@ -55,6 +55,7 @@ Use minimal disposable headless experiments. Do not build the full pod system un
 - [ ] Run the read-only audit against the actual supported Full Py and PyHardMode playset and review every result.
 - [ ] Change exclusions only for a documented prototype-level reason.
 - [ ] Reuse this same predicate in recipe generation and runtime preservation.
+
 **Acceptance:** Intentional timed transformations remain unaffected and every generated recipe references a valid eligible prototype.
 
 ## D. Local refrigeration
