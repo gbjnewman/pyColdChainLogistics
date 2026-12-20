@@ -392,12 +392,14 @@ if mods["space-age"] then proxy.surface_conditions = {} end
 data:extend({proxy})
 
 if mods["space-age"] then
+    -- Retain the obsolete sensor prototype only so saves from the unreleased
+    -- two-proxy development build can load; runtime initialization removes it.
     local heat_proxy = table.deepcopy(data.raw.roboport["warehouse-power-proxy"])
     heat_proxy.name = "cold-chain-heat-proxy"
     heat_proxy.localised_name = table.deepcopy(
         freezer.localised_name or {"cold-chain.freezing-warehouse"})
-    -- This proxy exists only to expose Space Age's native frozen state. The
-    -- EII above owns all electrical draw and charging; the sensor draws none.
+    -- No current runtime code creates this entity. It exists only for cleanup
+    -- of saves created while the earlier two-proxy experiment was in use.
     heat_proxy.energy_usage = "0W"
     heat_proxy.energy_source.input_flow_limit = "0W"
     heat_proxy.energy_source.output_flow_limit = "0W"
