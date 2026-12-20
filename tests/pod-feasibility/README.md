@@ -27,7 +27,7 @@ The lab automatically tests:
 7. Tagged pod insertion into the platform hub, platform structural mass reporting, and rocket cargo weight limits.
 8. Save/load persistence of a tagged filled pod.
 
-The recipe experiment is intentionally observational. The event callback does not receive consumed ingredient stacks; the lab checks whether a pre-craft `on_tick` snapshot is available and whether the crafted output can be tagged.
+The recipe experiment is intentionally observational. A second recipe checks that a rare pod can be packed with normal-quality cargo and that the resulting filled prototype retains its rare weight. The event callback does not receive consumed ingredient stacks; the lab checks whether a pre-craft `on_tick` snapshot is available and whether the crafted output can be tagged.
 
 ## Commands
 

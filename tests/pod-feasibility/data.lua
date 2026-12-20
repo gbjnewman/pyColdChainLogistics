@@ -93,6 +93,7 @@ data:extend({
         },
         allow_productivity = false,
         allow_quality = false,
-        can_set_quality = true
+        can_set_quality = true,
+        raise_on_crafted = true
     }
 })

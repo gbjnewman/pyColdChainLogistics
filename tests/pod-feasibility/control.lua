@@ -553,6 +553,12 @@ local function run_recipe_mixed_batch_probe(surface)
 end
 
 local function run_pod_cargo_quality_independence_probe(surface)
+    create_entity(surface, "medium-electric-pole", 43, 0)
+    create_entity(surface, "solar-panel", 45, 0)
+    create_entity(surface, "solar-panel", 48, 0)
+    create_entity(surface, "solar-panel", 45, 3)
+    create_entity(surface, "solar-panel", 48, 3)
+
     local machine = create_entity(surface, "assembling-machine-1", 40, 0)
     assert(machine.set_recipe("cc-proof-pack-rare-pod", "normal"),
         "could not set normal-cargo/rare-pod recipe")
@@ -573,11 +579,14 @@ local function run_pod_cargo_quality_independence_probe(surface)
     })
     local pod_count = count_by_name(input, "cc-proof-empty-pod")
     local cargo_count = count_by_name(input, "raw-fish")
+    storage.independent_recipe_timeout_tick = game.tick + 1800
+    storage.independent_recipe_event_seen = false
+
     return pod_inserted == 1 and cargo_inserted == 10,
         "rare pod + normal-quality cargo: pod_inserted=" .. tostring(pod_inserted)
         .. ", cargo_inserted=" .. tostring(cargo_inserted)
-        .. ", pod_count=" .. tostring(pod_count)
-        .. ", cargo_count=" .. tostring(cargo_count)
+        .. ", pod_count_at_seed=" .. tostring(pod_count)
+        .. ", cargo_count_at_seed=" .. tostring(cargo_count)
 end
 
 local function create_belt_fixture(surface)
@@ -814,6 +823,23 @@ if recipe_prototype and recipe_prototype.on_crafted_event then
     end)
 end
 
+local rare_pod_recipe_prototype = prototypes.recipe["cc-proof-pack-rare-pod"]
+if rare_pod_recipe_prototype and rare_pod_recipe_prototype.on_crafted_event then
+    script.on_event(rare_pod_recipe_prototype.on_crafted_event, function(event)
+        storage.independent_recipe_event_seen = true
+        local output = event.entity.get_inventory(defines.inventory.crafter_output)
+        local stack = find_stack(output, "cc-proof-filled-pod-rare")
+        local quality = stack and stack.quality.name or "missing"
+        local weight = stack and stack.prototype.weight or -1
+        local passed = stack ~= nil and quality == "rare" and weight == 3000
+        record("recipe-independent-pod-cargo-quality-output",
+            passed and "PASS" or "FAIL",
+            "normal-quality cargo produced rare filled pod: item_quality=" .. tostring(quality)
+            .. ", item_weight=" .. tostring(weight)
+            .. ", output_count=" .. tostring(count_by_name(output, "cc-proof-filled-pod-rare")))
+    end)
+end
+
 script.on_init(function()
     storage.results = {}
 
@@ -1023,6 +1049,14 @@ script.on_event(defines.events.on_tick, function(event)
         safe_test("rocket-cargo-weight-enforcement", function()
             return run_rocket_weight_test(surface)
         end)
+    end
+
+    if storage.independent_recipe_timeout_tick and event.tick >= storage.independent_recipe_timeout_tick then
+        storage.independent_recipe_timeout_tick = nil
+        if not storage.independent_recipe_event_seen then
+            record("recipe-independent-pod-cargo-quality-output", "FAIL",
+                "rare-pod/normal-cargo recipe did not produce an output before timeout")
+        end
     end
 
     if storage.recipe_timeout_tick and event.tick >= storage.recipe_timeout_tick then
