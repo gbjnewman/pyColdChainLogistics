@@ -416,15 +416,15 @@ local function create_recipe_fixture(surface)
     local input = machine.get_inventory(defines.inventory.crafter_input)
     assert(input, "crafter input inventory unavailable")
 
-    local rare_pod_inserted = input.insert({
+    local normal_pod_inserted = input.insert({
         name = "cc-proof-empty-pod",
         count = 1,
-        quality = "rare",
+        quality = "normal",
         tags = {
             schema = 1,
             pod = {
                 serial = "recipe-input-001",
-                quality = "rare",
+                quality = "normal",
                 energy_j = 120000
             }
         }
@@ -435,8 +435,8 @@ local function create_recipe_fixture(surface)
         quality = "rare",
         spoil_percent = 0.63
     })
-    local rare_pod_can_insert = input.can_insert({
-        name = "cc-proof-empty-pod", count = 1, quality = "rare"
+    local normal_pod_can_insert = input.can_insert({
+        name = "cc-proof-empty-pod", count = 1, quality = "normal"
     })
     local rare_fish_can_insert = input.can_insert({
         name = "raw-fish", count = 1, quality = "rare"
@@ -444,9 +444,9 @@ local function create_recipe_fixture(surface)
     local normal_pod_insertable = input.get_insertable_count("cc-proof-empty-pod")
     local normal_fish_insertable = input.get_insertable_count("raw-fish")
     local recipe, recipe_quality = machine.get_recipe()
-    local detail = "rare_pod_inserted=" .. tostring(rare_pod_inserted)
+    local detail = "normal_pod_inserted=" .. tostring(normal_pod_inserted)
         .. ", rare_fish_inserted=" .. tostring(rare_fish_inserted)
-        .. ", can_insert_rare_pod=" .. tostring(rare_pod_can_insert)
+        .. ", can_insert_normal_pod=" .. tostring(normal_pod_can_insert)
         .. ", can_insert_rare_fish=" .. tostring(rare_fish_can_insert)
         .. ", normal_pod_insertable=" .. tostring(normal_pod_insertable)
         .. ", normal_fish_insertable=" .. tostring(normal_fish_insertable)
@@ -459,8 +459,8 @@ local function create_recipe_fixture(surface)
         .. ", recipe_ingredient_count=" .. tostring(recipe and #recipe.ingredients)
         .. ", input_inventory=" .. tostring(machine.get_inventory_name(defines.inventory.crafter_input))
     record("recipe-input-seed-diagnostic", "INFO", detail)
-    assert(rare_pod_inserted == 1 and rare_fish_inserted == 10,
-        "could not seed rare recipe input inventory: " .. detail)
+    assert(normal_pod_inserted == 1 and rare_fish_inserted == 10,
+        "could not seed normal-pod/rare-cargo recipe input inventory: " .. detail)
 
 
     storage.recipe_position = position(0, 0)
@@ -486,8 +486,8 @@ local function run_recipe_mixed_batch_probe(surface)
         return input.insert({
             name = "cc-proof-empty-pod",
             count = 1,
-            quality = "rare",
-            tags = {schema = 1, pod = {serial = serial, quality = "rare", energy_j = 120000}}
+            quality = "normal",
+            tags = {schema = 1, pod = {serial = serial, quality = "normal", energy_j = 120000}}
         })
     end
 
@@ -550,6 +550,34 @@ local function run_recipe_mixed_batch_probe(surface)
         .. ", mixed_freshness_stacks=" .. tostring(mixed_freshness_stacks)
         .. ", mixed_freshness_count=" .. tostring(mixed_freshness_count)
         .. ", mixed_freshness_state=" .. mixed_freshness_state
+end
+
+local function run_pod_cargo_quality_independence_probe(surface)
+    local machine = create_entity(surface, "assembling-machine-1", 40, 0)
+    assert(machine.set_recipe("cc-proof-pack-rare-pod", "normal"),
+        "could not set normal-cargo/rare-pod recipe")
+    local input = machine.get_inventory(defines.inventory.crafter_input)
+    assert(input, "pod/cargo quality probe input inventory unavailable")
+
+    local pod_inserted = input.insert({
+        name = "cc-proof-empty-pod",
+        count = 1,
+        quality = "rare",
+        tags = {schema = 1, pod = {serial = "independent-quality-001", quality = "rare", energy_j = 120000}}
+    })
+    local cargo_inserted = input.insert({
+        name = "raw-fish",
+        count = 10,
+        quality = "normal",
+        spoil_percent = 0.42
+    })
+    local pod_count = input.get_item_count("cc-proof-empty-pod")
+    local cargo_count = input.get_item_count("raw-fish")
+    return pod_inserted == 1 and cargo_inserted == 10,
+        "rare pod + normal-quality cargo: pod_inserted=" .. tostring(pod_inserted)
+        .. ", cargo_inserted=" .. tostring(cargo_inserted)
+        .. ", pod_count=" .. tostring(pod_count)
+        .. ", cargo_count=" .. tostring(cargo_count)
 end
 
 local function create_belt_fixture(surface)
@@ -836,6 +864,10 @@ script.on_init(function()
 
     safe_test("recipe-mixed-batch-probe", function()
         return run_recipe_mixed_batch_probe(surface)
+    end)
+
+    safe_test("recipe-independent-pod-cargo-quality", function()
+        return run_pod_cargo_quality_independence_probe(surface)
     end)
 
     safe_test("belt-inserter-fixture", function()

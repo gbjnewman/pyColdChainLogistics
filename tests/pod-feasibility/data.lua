@@ -33,7 +33,7 @@ data:extend({
                 name = "cc-proof-empty-pod",
                 amount = 1,
                 quality_min = "normal",
-                quality_max = "legendary"
+                quality_max = "normal"
             },
             {
                 type = "item",
@@ -57,5 +57,42 @@ data:extend({
         allow_quality = false,
         can_set_quality = true,
         raise_on_crafted = true
+    },
+    {
+        type = "recipe",
+        name = "cc-proof-pack-rare-pod",
+        categories = {"crafting"},
+        enabled = true,
+        hide_from_player_crafting = true,
+        energy_required = 1,
+        ingredients = {
+            {
+                type = "item",
+                name = "cc-proof-empty-pod",
+                amount = 1,
+                quality_min = "rare",
+                quality_max = "rare"
+            },
+            {
+                type = "item",
+                name = "raw-fish",
+                amount = 10,
+                quality_min = "normal",
+                quality_max = "legendary"
+            }
+        },
+        results = {
+            {
+                type = "item",
+                name = "cc-proof-filled-pod-rare",
+                amount = 1,
+                quality_min = "rare",
+                quality_max = "rare",
+                affected_by_quality = false
+            }
+        },
+        allow_productivity = false,
+        allow_quality = false,
+        can_set_quality = true
     }
 })
