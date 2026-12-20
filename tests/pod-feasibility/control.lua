@@ -416,7 +416,7 @@ local function create_recipe_fixture(surface)
     local input = machine.get_inventory(defines.inventory.crafter_input)
     assert(input, "crafter input inventory unavailable")
 
-    local pod_inserted = input.insert({
+    local rare_pod_inserted = input.insert({
         name = "cc-proof-empty-pod",
         count = 1,
         quality = "rare",
@@ -429,21 +429,41 @@ local function create_recipe_fixture(surface)
             }
         }
     })
-    local fish_inserted = input.insert({
+    local rare_fish_inserted = input.insert({
         name = "raw-fish",
         count = 10,
         quality = "rare",
         spoil_percent = 0.63
     })
-
-    local detail = "pod_inserted=" .. tostring(pod_inserted)
-        .. ", fish_inserted=" .. tostring(fish_inserted)
+    local rare_pod_can_insert = input.can_insert({
+        name = "cc-proof-empty-pod", count = 1, quality = "rare"
+    })
+    local rare_fish_can_insert = input.can_insert({
+        name = "raw-fish", count = 1, quality = "rare"
+    })
+    local normal_pod_insertable = input.get_insertable_count("cc-proof-empty-pod")
+    local normal_fish_insertable = input.get_insertable_count("raw-fish")
+    local recipe = machine.get_recipe()
+    local filter1 = input.get_filter(1)
+    local filter2 = input.get_filter(2)
+    local detail = "rare_pod_inserted=" .. tostring(rare_pod_inserted)
+        .. ", rare_fish_inserted=" .. tostring(rare_fish_inserted)
+        .. ", can_insert_rare_pod=" .. tostring(rare_pod_can_insert)
+        .. ", can_insert_rare_fish=" .. tostring(rare_fish_can_insert)
+        .. ", normal_pod_insertable=" .. tostring(normal_pod_insertable)
+        .. ", normal_fish_insertable=" .. tostring(normal_fish_insertable)
         .. ", pod_count=" .. tostring(input.get_item_count("cc-proof-empty-pod"))
         .. ", fish_count=" .. tostring(input.get_item_count("raw-fish"))
         .. ", input_slots=" .. tostring(#input)
-        .. ", recipe=" .. tostring(machine.get_recipe() and machine.get_recipe().name)
-    record("recipe-input-seed", pod_inserted == 1 and fish_inserted == 10 and "PASS" or "FAIL", detail)
-    assert(pod_inserted == 1 and fish_inserted == 10, "could not seed recipe input inventory: " .. detail)
+        .. ", filter1=" .. tostring(filter1 and filter1.name)
+        .. ", filter2=" .. tostring(filter2 and filter2.name)
+        .. ", recipe=" .. tostring(recipe and recipe.name)
+        .. ", recipe_category=" .. tostring(recipe and recipe.category)
+        .. ", input_inventory=" .. tostring(machine.get_inventory_name(defines.inventory.crafter_input))
+    record("recipe-input-seed-diagnostic", "INFO", detail)
+    assert(rare_pod_inserted == 1 and rare_fish_inserted == 10,
+        "could not seed rare recipe input inventory: " .. detail)
+
 
     storage.recipe_position = position(0, 0)
     storage.recipe_timeout_tick = game.tick + 3600
@@ -459,26 +479,25 @@ local function create_recipe_fixture(surface)
 end
 
 local function create_belt_fixture(surface)
+    -- Burner inserter's default pickup side is east and drop side is west.
+    -- Put the belt on its pickup side and the chest on its drop side.
     for i = 0, 5 do
-        create_entity(surface, "transport-belt", 10 + i, 10, defines.direction.east)
+        create_entity(surface, "transport-belt", 17 + i, 10, defines.direction.east)
     end
 
     local inserter = create_entity(surface, "burner-inserter", 16, 10, defines.direction.east)
-    local chest = create_entity(surface, "steel-chest", 17, 10)
-    local last_belt = find_entity(surface, "transport-belt", position(15, 10))
-    inserter.pickup_position = position(15, 10)
-    inserter.drop_position = position(17, 10)
+    local chest = create_entity(surface, "steel-chest", 15, 10)
+    local pickup_belt = find_entity(surface, "transport-belt", position(17, 10))
     inserter.pickup_from_left_lane = true
     inserter.pickup_from_right_lane = true
-    inserter.pickup_target = last_belt
+    inserter.pickup_target = pickup_belt
     inserter.drop_target = chest
     local fuel = inserter.get_fuel_inventory()
     assert(fuel and fuel.insert({name = "coal", count = 5}) == 5,
         "could not fuel burner inserter")
+    assert(pickup_belt, "pickup belt missing")
 
-    local first_belt = find_entity(surface, "transport-belt", position(10, 10))
-    assert(first_belt and last_belt, "belt line missing")
-    local line = last_belt.get_transport_line(1)
+    local line = pickup_belt.get_transport_line(1)
     assert(line, "belt transport line unavailable")
 
     local inserted = line.insert_at_back({
@@ -489,10 +508,10 @@ local function create_belt_fixture(surface)
     })
     assert(inserted, "could not insert tagged pod onto belt")
 
-    storage.belt_chest_position = position(17, 10)
+    storage.belt_chest_position = position(15, 10)
     storage.belt_check_tick = game.tick + 1200
     record("belt-fixture-created", "PASS",
-        "tagged pod placed on six eastbound belts feeding a fueled burner inserter and steel chest")
+        "tagged pod placed on the inserter pickup-side belt feeding a fueled burner inserter and chest")
 end
 
 local function create_reload_fixture(surface)
@@ -568,13 +587,17 @@ local function run_platform_hub_test()
     })
     local stack = find_stack(inventory, "cc-proof-filled-pod-normal")
     local tags = stack and stack.tags
+    local item_quality = stack and stack.quality.name or "missing"
+    local item_weight = stack and stack.prototype.weight or -1
+    local tag_serial = tags and tags.pod and tags.pod.serial
     local platform_weight_after = platform.weight
-    local weight_unchanged = math.abs(platform_weight_after - platform_weight_before) < 0.001
+    local platform_weight_delta = platform_weight_after - platform_weight_before
+    local weight_unchanged = math.abs(platform_weight_delta) < 0.001
     local passed = inserted == 1
         and stack ~= nil
-        and tags and tags.pod and tags.pod.serial == "platform-fit-001"
-        and stack.quality.name == "normal"
-        and stack.prototype.weight == prototypes.item["cc-proof-filled-pod-normal"].weight
+        and tag_serial == "platform-fit-001"
+        and item_quality == "normal"
+        and item_weight == prototypes.item["cc-proof-filled-pod-normal"].weight
         and weight_unchanged
 
     if stack then
@@ -583,9 +606,10 @@ local function run_platform_hub_test()
 
     return passed,
         "hub inserted=" .. tostring(inserted)
-        .. ", tags_retained=" .. tostring(tags and tags.pod and tags.pod.serial == "platform-fit-001")
-        .. ", item_weight=" .. tostring(stack and stack.prototype.weight)
-        .. ", platform_structural_weight_delta=" .. tostring(platform_weight_after - platform_weight_before)
+        .. ", tags_retained=" .. tostring(tag_serial == "platform-fit-001")
+        .. ", item_quality=" .. tostring(item_quality)
+        .. ", item_weight=" .. tostring(item_weight)
+        .. ", platform_structural_weight_delta=" .. tostring(platform_weight_delta)
         .. ", hub_inventory_max_weight=" .. tostring(inventory.max_weight)
 end
 
@@ -863,11 +887,13 @@ script.on_event(defines.events.on_tick, function(event)
         local held_serial = held and held.valid_for_read and held.tags and held.tags.pod and held.tags.pod.serial
         local fuel = inserter and inserter.get_fuel_inventory()
         local fuel_count = fuel and fuel.get_item_count("coal") or 0
-        local belt = find_entity(surface, "transport-belt", position(15, 10))
+        local belt = find_entity(surface, "transport-belt", position(17, 10))
         local lane1 = belt and belt.get_transport_line(1)
         local lane2 = belt and belt.get_transport_line(2)
         local pickup = inserter and inserter.pickup_position or {}
         local drop = inserter and inserter.drop_position or {}
+        local lane1_count = lane1 and lane1.get_item_count("cc-proof-filled-pod-rare") or 0
+        local lane2_count = lane2 and lane2.get_item_count("cc-proof-filled-pod-rare") or 0
         local passed = serial == "belt-001" and quality == "rare" and weight == 3000
         record("belt-inserter-chest-tag-transfer",
             passed and "PASS" or "FAIL",
@@ -876,10 +902,10 @@ script.on_event(defines.events.on_tick, function(event)
             .. ", held=" .. tostring(held_name) .. ", held_serial=" .. tostring(held_serial)
             .. ", fuel_remaining=" .. tostring(fuel_count)
             .. ", inserter_status=" .. tostring(inserter and inserter.status)
-            .. ", pickup=" .. tostring(pickup.x) .. "," .. tostring(pickup.y)
-            .. ", drop=" .. tostring(drop.x) .. "," .. tostring(drop.y)
-            .. ", lane1=" .. tostring(lane1 and lane1.get_contents())
-            .. ", lane2=" .. tostring(lane2 and lane2.get_contents()))
+            .. ", pickup=" .. tostring(pickup[1] or pickup.x) .. "," .. tostring(pickup[2] or pickup.y)
+            .. ", drop=" .. tostring(drop[1] or drop.x) .. "," .. tostring(drop[2] or drop.y)
+            .. ", pickup_belt_lane1_count=" .. tostring(lane1_count)
+            .. ", pickup_belt_lane2_count=" .. tostring(lane2_count))
     end
 
     if storage.rocket_check_tick and not storage.rocket_checked and event.tick >= storage.rocket_check_tick then
