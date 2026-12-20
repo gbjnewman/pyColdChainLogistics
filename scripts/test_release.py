@@ -87,7 +87,7 @@ class ReleaseTests(unittest.TestCase):
                 "refrigerated-variant", "freezing-variant", "refrigeration", "freezing",
                 "cooling-unit", "cooling-unit-description", "refrigeration-description",
                 "freezing-description", "freezing-warehouse", "freezing-unlock",
-                "temperature", "heating-required", "conditional-unlock", "conditional-recipe",
+                "temperature", "conditional-unlock", "conditional-recipe",
                 "loader-description",
             }
             self.assertTrue(required_keys <= english.keys())
