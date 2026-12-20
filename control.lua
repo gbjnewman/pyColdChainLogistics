@@ -166,7 +166,7 @@ local function track(entity)
         return
     end
 
-    local proxy, heat_proxy, cold_state, base_power_usage, base_input_flow_limit
+    local proxy, heat_proxy, cold_state, base_power_usage
     if spec.kind == "warehouse" then
         proxy = entity.surface.create_entity {
             name = spec.cold and config.COLD_PROXY_NAME or config.PROXY_NAME,
@@ -520,7 +520,6 @@ local function reset_preservation_timing(tick)
                         chunk.proxy = proxy
                         chunk.heat_proxy = heat_proxy
                         chunk.base_power_usage = base_power_usage
-                        chunk.base_input_flow_limit = base_input_flow_limit
                         chunk.cold_state = state
                         chunk.cold_seen = 0
                     end
