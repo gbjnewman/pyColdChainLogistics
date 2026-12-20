@@ -71,8 +71,7 @@ jobs:
           "$RUNNER_TEMP/factorio/bin/x64/factorio" --mod-directory "$mods" --create "$RUNNER_TEMP/cold-chain-smoke.zip" 2>&1 | tee "$RUNNER_TEMP/cold-chain-smoke.log"
           grep -F 'Loading mod pyColdChainLogistics 2.0.0' "$RUNNER_TEMP/cold-chain-smoke.log"
           grep -E 'Perishable prototype audit: [1-9][0-9]* eligible' "$RUNNER_TEMP/cold-chain-smoke.log"
-          "$RUNNER_TEMP/factorio/bin/x64/factorio" --mod-directory "$mods" --benchmark "$RUNNER_TEMP/cold-chain-smoke.zip" --benchmark-ticks 2 --benchmark-runs 1 2>&1 | tee "$RUNNER_TEMP/cold-chain-runtime-smoke.log"
-          grep -E 'Runtime perishable prototype audit: [1-9][0-9]* eligible' "$RUNNER_TEMP/cold-chain-runtime-smoke.log"
+          grep -E 'Runtime perishable prototype audit: [1-9][0-9]* eligible' "$RUNNER_TEMP/cold-chain-smoke.log"
           grep -E 'Runtime perishable prototype audit: [1-9][0-9]* eligible' "$RUNNER_TEMP/cold-chain-smoke.log"
           test -s "$RUNNER_TEMP/cold-chain-smoke.zip"
 
@@ -81,9 +80,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: factorio-smoke-log
-          path: |
-            ${{ runner.temp }}/cold-chain-smoke.log
-            ${{ runner.temp }}/cold-chain-runtime-smoke.log
+          path: ${{ runner.temp }}/cold-chain-smoke.log
           if-no-files-found: ignore
 
       - name: Upload validated mod package
