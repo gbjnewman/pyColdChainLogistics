@@ -199,11 +199,6 @@ return function()
                 "Thermal Efficiency changed the freezer's thermal capacity")
         end
 
-        local late_freezer = create_entity(freezer_name, force)
-        local late_proxy = assert(scheduler.entry_for(late_freezer.unit_number)).proxy
-        assert(math.abs(late_proxy.power_usage - base_usage * 0.25) < 1,
-            "A freezer built after research did not inherit the force's efficiency")
-
         local position = freezer.position
         local surface = freezer.surface
         local pole = surface.create_entity {
@@ -241,6 +236,13 @@ return function()
             assert_only_proxy_consumes(pole.electric_network_statistics, proxy.name)
             assert(proxy.energy > 0 and proxy.energy < capacity,
                 "Level-10 freezer did not retain a partial native energy buffer")
+            -- Verify a newly built freezer after research, but keep its proxy
+            -- out of the isolated network measurement above.
+            local late_freezer = create_entity(freezer_name, force)
+            local late_proxy = assert(scheduler.entry_for(late_freezer.unit_number)).proxy
+            assert(math.abs(late_proxy.power_usage - base_usage * 0.25) < 1
+                and math.abs(late_proxy.input_flow_limit - base_flow * 0.25) < 1,
+                "A freezer built after research did not inherit both efficiency limits")
             game.merge_forces(force, game.forces.neutral)
             game.merge_forces(other, game.forces.neutral)
         end)

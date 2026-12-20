@@ -268,6 +268,12 @@ return function()
 
     test("Freezer power interface retains Space Age heating", function()
         local platform = create_platform()
+        -- A newly created test platform has not yet completed a trip. Park it
+        -- explicitly in Nauvis orbit so the native FreezableEntity sensor is
+        -- tested against the cold space environment, not the default surface.
+        platform.space_location = "nauvis-orbit"
+        assert(platform.space_location and platform.space_location.name == "nauvis-orbit",
+            "Could not park the test platform in Nauvis orbit")
         local surface = platform.surface
         local tiles = {}
         for x = 4, 15 do
@@ -295,28 +301,32 @@ return function()
             "Space-platform freezer did not receive its native heat-state sensor")
         proxy.energy = proxy.electric_buffer_size
         heat_proxy.energy = heat_proxy.electric_buffer_size
-        executor.check_warehouse_power(game.tick)
-        assert(heat_proxy.frozen and entry.cold_state.level == 0,
-            "An unheated freezer heat sensor did not freeze on a space platform")
+        after_ticks(1, function()
+            assert(heat_proxy.frozen,
+                "The roboport heat sensor did not freeze in Nauvis orbit")
+            executor.check_warehouse_power(game.tick)
+            assert(entry.cold_state.level == 0,
+                "A frozen freezer sensor did not block thermal preservation")
 
-        local pipe = surface.create_entity {
+            local pipe = surface.create_entity {
             name = "heat-pipe", position = {x = 12, y = 0}, force = game.forces.player,
         }
         assert(pipe, "Could not place a heat pipe against the freezer")
-        fixtures.register_fixture(pipe)
-        local heater = surface.create_entity {
-            name = "heat-interface", position = {x = 13, y = 0}, force = game.forces.player,
-        }
-        assert(heater and heater.temperature,
-            "Could not create a Space Age heat source for the freezer test")
-        fixtures.register_fixture(heater)
-        heater.temperature = 1000
-        after_ticks(120, function()
-            executor.check_warehouse_power(game.tick)
-            assert(not heat_proxy.frozen,
-                "A heat pipe could not thaw the freezer's native heat-state sensor")
-            assert(entry.cold_state.level > 0,
-                "The freezer did not resume thermal sampling after external heating")
+            fixtures.register_fixture(pipe)
+            local heater = surface.create_entity {
+                name = "heat-interface", position = {x = 13, y = 0}, force = game.forces.player,
+            }
+            assert(heater and heater.temperature,
+                "Could not create a Space Age heat source for the freezer test")
+            fixtures.register_fixture(heater)
+            heater.temperature = 1000
+            after_ticks(120, function()
+                executor.check_warehouse_power(game.tick)
+                assert(not heat_proxy.frozen,
+                    "A heat pipe could not thaw the freezer's native heat-state sensor")
+                assert(entry.cold_state.level > 0,
+                    "The freezer did not resume thermal sampling after external heating")
+            end)
         end)
     end)
 
