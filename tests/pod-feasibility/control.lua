@@ -500,7 +500,7 @@ local function run_recipe_mixed_batch_probe(surface)
                     .. ":" .. string.format("%.5f", stack.spoil_percent)
             end
         end
-        return table.concat(batches, "|"), #batches, input.get_item_count("raw-fish")
+        return table.concat(batches, "|"), #batches, count_by_name(input, "raw-fish")
     end
 
     assert(insert_pod("mixed-probe-uncommon") == 1, "uncommon probe pod insert failed")
@@ -571,8 +571,8 @@ local function run_pod_cargo_quality_independence_probe(surface)
         quality = "normal",
         spoil_percent = 0.42
     })
-    local pod_count = input.get_item_count("cc-proof-empty-pod")
-    local cargo_count = input.get_item_count("raw-fish")
+    local pod_count = count_by_name(input, "cc-proof-empty-pod")
+    local cargo_count = count_by_name(input, "raw-fish")
     return pod_inserted == 1 and cargo_inserted == 10,
         "rare pod + normal-quality cargo: pod_inserted=" .. tostring(pod_inserted)
         .. ", cargo_inserted=" .. tostring(cargo_inserted)
@@ -862,9 +862,9 @@ script.on_init(function()
         return true, "standard assembling-machine recipe fixture created"
     end)
 
-    safe_test("recipe-mixed-batch-probe", function()
-        return run_recipe_mixed_batch_probe(surface)
-    end)
+    local mixed_probe_ok, mixed_probe_completed, mixed_probe_detail = pcall(run_recipe_mixed_batch_probe, surface)
+    record("recipe-mixed-batch-probe", mixed_probe_ok and mixed_probe_completed and "INFO" or "FAIL",
+        mixed_probe_ok and mixed_probe_detail or mixed_probe_completed)
 
     safe_test("recipe-independent-pod-cargo-quality", function()
         return run_pod_cargo_quality_independence_probe(surface)

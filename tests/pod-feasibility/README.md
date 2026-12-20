@@ -63,6 +63,7 @@ The lab attempts automatic checks against the rocket silo cargo inventory and th
 - **FAIL** means the assertion ran and the requirement was not met, or the fixture failed to initialise.
 - **SKIP** means the engine did not expose the relevant inventory in this fixture; perform the documented manual test.
 - **PENDING** means the test needs a save/reload or its scheduled tick has not arrived.
+- **INFO** records an observed engine behaviour or limitation; it is not a pass/fail assertion.
 
 Do not treat documentation or static inspection as a runtime pass. The actual Factorio version and log must be recorded before accepting the feasibility gate.
 
