@@ -53,6 +53,7 @@ Use minimal disposable headless experiments. Do not build the full pod system un
 - [x] Apply the conditional Py Alternative Energy exclusions: `redhot-coke`, `time-crystal`, `charged-auog` and `charged-dingrit`.
 - [x] Add a data-stage audit that enumerates eligible and excluded prototypes after optional Py modules load, including stack size, declared native weight and spoil result.
 - [x] Add a runtime audit of resolved item weights and quality-specific spoil timers, so prototype defaults are measured rather than guessed.
+- [x] Restrict pod progression to the five player-facing qualities; exclude Factorio's internal `quality-unknown` prototype.
 - [ ] Run the read-only audit against the actual supported Full Py and PyHardMode playset and review every result.
 - [ ] Change exclusions only for a documented prototype-level reason.
 - [ ] Reuse this same predicate in recipe generation and runtime preservation.

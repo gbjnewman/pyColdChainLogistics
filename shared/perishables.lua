@@ -1,5 +1,7 @@
 local M = {}
 
+M.SUPPORTED_QUALITY_NAMES = {"normal", "uncommon", "rare", "epic", "legendary"}
+
 local PY_ALTERNATIVE_ENERGY_EXCLUSIONS = {
     ["redhot-coke"] = true,
     ["time-crystal"] = true,
@@ -41,6 +43,17 @@ end
 
 function M.get_spoil_ticks(prototype, quality)
     return get_spoil_ticks(prototype, quality)
+end
+
+function M.get_supported_qualities(quality_prototypes)
+    local supported = {}
+    for _, name in ipairs(M.SUPPORTED_QUALITY_NAMES) do
+        local quality = quality_prototypes and quality_prototypes[name]
+        if quality then
+            supported[#supported + 1] = {name = name, prototype = quality}
+        end
+    end
+    return supported
 end
 
 function M.is_eligible(prototype, active_mods, quality)

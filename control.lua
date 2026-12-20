@@ -6,13 +6,7 @@ local function log_runtime_perishable_audit()
         return
     end
 
-    local qualities = {}
-    for name, quality in pairs(prototypes.quality) do
-        qualities[#qualities + 1] = {name = name, prototype = quality}
-    end
-    table.sort(qualities, function(a, b)
-        return a.name < b.name
-    end)
+    local qualities = Perishables.get_supported_qualities(prototypes.quality)
 
     local active_mods = script.active_mods or {}
     local eligible = {}

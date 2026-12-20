@@ -45,6 +45,14 @@ local quality_sensitive = {
 assert(Perishables.is_eligible(quality_sensitive, {}, "normal"))
 assert(not Perishables.is_eligible(quality_sensitive, {}, "rare"))
 
+local supported_qualities = Perishables.get_supported_qualities({
+    normal = {}, uncommon = {}, rare = {}, epic = {}, legendary = {},
+    ["quality-unknown"] = {}
+})
+assert(#supported_qualities == 5, "internal quality-unknown must not become a pod quality tier")
+assert(supported_qualities[1].name == "normal" and supported_qualities[5].name == "legendary",
+    "supported pod qualities must follow native player-facing quality order")
+
 local eligible, excluded = Perishables.collect({
     item = {
         ["ordinary-perishable"] = item("ordinary-perishable", {spoil_ticks = 600}),
