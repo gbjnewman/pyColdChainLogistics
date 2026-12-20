@@ -104,7 +104,18 @@ Level 10 is the actual practical maximum, not a soft asymptote. The 25% floor an
 
 **Cryogenic Engineering** is a finite capability unlock. It enables deep freezing for portable pods and the designated powered freezing warehouse; it does not receive infinite performance levels.
 
-Frozen cargo benefits from both performance branches: Thermal Efficiency reduces the energy consumed per unit of preservation, while Energy Storage increases the total energy available in the pod. In simplified terms, longer preservation comes from lower consumption and a larger reserve. Research completed after dispatch does not retroactively alter a pod's journey.
+Frozen cargo benefits from both performance branches: Thermal Efficiency reduces the energy consumed per unit of preservation, while Energy Storage increases the total energy available in the pod. Research completed after dispatch does not retroactively alter a pod's journey.
+
+#### Energy accounting implementation
+
+- Store each pod's remaining reserve in joules, independently of its dispatch-time cost in joules per tick. Its maximum whole-tick preservation duration is floor(reserve / cost). Retain any remainder smaller than one operating tick for the next charge; do not keep a depleted pod scheduled.
+- The packer debits exactly the missing joules, never the difference between old and new preservation durations. The current baseline remains 36 MJ and 1 kJ/tick (10 game minutes at 60 UPS); the approved level-10 efficiency multiplier of 0.25 would reduce the cost to 250 J/tick and extend the same reserve to 40 game minutes. These figures are engineering targets, not final balance.
+- Capture dispatch-time cost when the packer successfully loads the same reusable pod. Future research changes must not reinterpret the energy already stored in a pod. Energy Storage increases capacity independently; the packer's buffer must support the largest permitted top-up before storage levels become visible.
+- Stationary freezer power currently comes from a hidden roboport. Its idle power is a prototype property, not a writable runtime power-usage field. Investigate a hidden ElectricEnergyInterface with native electrical draw, adjustable consumption and charging limit. Prove equivalent energy accounting, low-power behavior, statistics and Space Age heating on the pinned Factorio 2.1.25 engine before switching production proxies. If heating cannot be preserved by that interface, retain the roboport and evaluate a bounded internal-only alternative. Do not simulate efficiency by injecting free energy into the existing buffer.
+- Keep freezer thermal capacity unchanged by Thermal Efficiency; scale maintenance demand and maximum charging input together using the agreed multiplier, retaining the existing 3x input/maintenance ratio unless measurements justify changing it. This would extend both cooldown and warm-up times at higher efficiency; verify this trade-off before exposing the technology.
+- Do not expose a research level until the corresponding gameplay effect is wired and verified. The Energy Storage cap and science costs remain open balance decisions.
+
+P3g separates physical pod energy from preservation duration without changing baseline packer behavior. The research technologies, force-level parameters, warehouse power interface and final pod reserve caps remain outstanding.
 
 Thermal Engineering is the force-level progression that establishes and improves preservation capability across ordinary cold-chain equipment. Thermal Efficiency is a separate finite repeatable branch for powered preservation systems; it reduces the energy consumed for a fixed amount of active preservation, but does not turn ordinary refrigeration into deep freezing. Exact prerequisites, science costs and stage placement must adapt to Base, partial Py, Full Py and PyHardMode progression.
 

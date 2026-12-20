@@ -111,6 +111,47 @@ return function()
         end)
     end)
 
+    test("Portable pod reserve uses joules and dispatch cost", function()
+        local inv = game.create_inventory(2)
+        local function make_pod(index, cost)
+            assert(inv[index].set_stack {name = "portable-cold-chain-pod", count = 1})
+            local pod = inv[index].item
+            local cargo = pod.get_inventory(defines.inventory.item_main)
+            local stack = add_spoilable_at(cargo, 1)
+            stack.spoil_tick = game.tick + 600
+            executor.register_portable_pod(pod, 2250, cost, game.tick)
+            local entry = assert(scheduler.entry_for("portable:" .. tostring(pod.item_number)))
+            scheduler.schedule_at(entry, game.tick, 1000)
+            return pod, stack, stack.spoil_tick
+        end
+
+        local baseline, baseline_stack, baseline_deadline = make_pod(1, 1000)
+        local efficient, efficient_stack, efficient_deadline = make_pod(2, 250)
+        after_ticks(4, function()
+            executor.visit_portable_pod(baseline, game.tick)
+            executor.visit_portable_pod(efficient, game.tick)
+            assert(executor.portable_pod_charge(baseline) == 250,
+                "Baseline pod did not spend two full ticks of energy")
+            assert(executor.portable_pod_charge(efficient) == 1250,
+                "Efficient pod did not spend four ticks at its dispatch cost")
+            assert(baseline_stack.spoil_tick == baseline_deadline + 2
+                and efficient_stack.spoil_tick == efficient_deadline + 4,
+                "Pod preservation did not follow available energy")
+            assert(not scheduler.entry_for("portable:" .. tostring(baseline.item_number)),
+                "Insufficient reserve for a full tick left the pod active")
+            executor.visit_portable_pod(efficient, game.tick)
+            assert(executor.portable_pod_charge(efficient) == 1250,
+                "A repeated visit spent energy twice")
+            after_ticks(5, function()
+                executor.visit_portable_pod(efficient, game.tick)
+                assert(executor.portable_pod_charge(efficient) == 0
+                    and efficient_stack.spoil_tick == efficient_deadline + 9,
+                    "Efficient pod did not exhaust its finite reserve")
+                inv.destroy()
+            end)
+        end)
+    end)
+
     test("Temperature history integration", function()
         local state = cold.new(100, 0, 0)
         local a = {cold_state = state, cold_seen = 0}

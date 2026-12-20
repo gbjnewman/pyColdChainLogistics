@@ -630,17 +630,17 @@ local function process_portable_pod(entry, tick)
         return 0
     end
     local elapsed = math.max(0, tick - entry.charge_last_tick)
-    local recover = math.min(elapsed, entry.charge_ticks)
+    local recover = math.min(elapsed, floor(entry.energy_joules / entry.joules_per_tick))
     local scanned, deadline = walk(inventory, {}, 1, #inventory, recover, tick,
         nil, entry.slot_state, entry.slot_state_ready)
     -- An active record was established with eligible cargo. The unpacker
     -- stops it on the exact tick the last eligible stack leaves.
-    entry.charge_ticks = entry.charge_ticks - recover
+    entry.energy_joules = entry.energy_joules - recover * entry.joules_per_tick
     entry.charge_last_tick = tick
     entry.slot_state_ready = true
     entry.last = tick
     entry.deadline = deadline
-    if entry.charge_ticks <= 0 or not deadline then
+    if entry.energy_joules < entry.joules_per_tick or not deadline then
         stop_pod(entry)
     else
         scheduler.set_work(entry, scanned)
@@ -649,12 +649,15 @@ local function process_portable_pod(entry, tick)
     return scanned
 end
 
+-- Reserve is physical energy, independent of the dispatch-time cost.
 function executor.portable_pod_charge(item)
     local entry = pod_state(item)
-    return entry and entry.charge_ticks or 0
+    return entry and entry.energy_joules or 0
 end
 
-function executor.register_portable_pod(item, charge_ticks, tick)
+function executor.register_portable_pod(item, energy_joules, joules_per_tick, tick)
+    assert(energy_joules >= 0 and joules_per_tick > 0,
+        "Invalid portable pod energy parameters")
     local entry = pod_state(item)
     if not entry then
         local number = item.item_number
@@ -668,7 +671,8 @@ function executor.register_portable_pod(item, charge_ticks, tick)
     elseif entry.active then
         stop_pod(entry)
     end
-    entry.charge_ticks = charge_ticks
+    entry.energy_joules = energy_joules
+    entry.joules_per_tick = joules_per_tick
     entry.charge_last_tick = tick
     entry.slot_state = {}
     local inventory = item.get_inventory(defines.inventory.item_main)
@@ -677,7 +681,7 @@ function executor.register_portable_pod(item, charge_ticks, tick)
     entry.slot_state_ready = true
     entry.deadline = deadline
     entry.work = scanned
-    if deadline and charge_ticks > 0 then
+    if deadline and energy_joules >= joules_per_tick then
         entry.active = true
         scheduler.queue_add(entry)
         entry.last = tick
@@ -720,13 +724,14 @@ function executor.rebuild_portable_pods(reset_timing)
             states[number] = nil
         elseif entry.active then
             if reset_timing then
-                entry.charge_ticks = math.max(0, entry.charge_ticks -
-                    math.max(0, game.tick - entry.charge_last_tick))
+                local elapsed = math.max(0, game.tick - entry.charge_last_tick)
+                local spent_ticks = math.min(elapsed, floor(entry.energy_joules / entry.joules_per_tick))
+                entry.energy_joules = entry.energy_joules - spent_ticks * entry.joules_per_tick
                 entry.charge_last_tick = game.tick
                 entry.slot_state = {}
                 entry.slot_state_ready = false
             end
-            if entry.charge_ticks > 0 then
+            if entry.energy_joules >= entry.joules_per_tick then
                 scheduler.queue_add(entry)
             else
                 stop_pod(entry)

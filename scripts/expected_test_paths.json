@@ -51,6 +51,7 @@
     "tests.preservation > Preservation > Thermal and power > Native energy buffer and electrical network reporting",
     "tests.preservation > Preservation > Thermal and power > Normal decay and complete preservation",
     "tests.preservation > Preservation > Thermal and power > Preservation-rate history",
+    "tests.preservation > Preservation > Thermal and power > Portable pod reserve uses joules and dispatch cost",
     "tests.preservation > Preservation > Thermal and power > Temperature history integration"
   ],
   "factorio-test-no-space-age-data-dir": [
