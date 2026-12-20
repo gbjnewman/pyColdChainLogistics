@@ -176,12 +176,6 @@ Each filled cargo-and-pod-quality-specific item is unstackable. Unpacking return
 
 Use final Factorio item prototype weights and stack sizes after all Py prototypes are loaded.
 
-Let:
-- (S) = permitted cargo stack slots per pod.
-- (M) = maximum cargo payload mass.
-- (w_i) = final native item weight of cargo item (i).
-- (b_i) = native stack size of cargo item (i).
-
 Pod quality is an approved capacity progression: higher-quality pods gain both cargo slots and permitted payload mass. These two limits scale together, not independently.
 
 Let:
