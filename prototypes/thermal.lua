@@ -363,7 +363,6 @@ proxy.energy_source = {
     type = "electric",
     usage_priority = "dynamic",
     buffer_capacity = capacity .. "MJ",
-    input_flow_limit = (watts * 3) .. "MW",
     output_flow_limit = "0W",
 }
 proxy.energy_usage = watts .. "MW"

@@ -188,7 +188,10 @@ local function track(entity)
             end
             cold_state = cold.new(proxy.electric_buffer_size, 0, game.tick)
             base_power_usage = proxy.power_usage
-            base_input_flow_limit = proxy.input_flow_limit
+            -- The EII runtime limit is the sole input cap. The energy-source
+            -- prototype intentionally has no second buffer-recharge limit.
+            base_input_flow_limit = base_power_usage * 3 / 60
+            proxy.input_flow_limit = base_input_flow_limit
             thermal_research.apply_freezer(proxy, entity.force,
                 base_power_usage, base_input_flow_limit)
         end
@@ -497,7 +500,8 @@ local function reset_preservation_timing(tick)
                 proxy.electric_interface_mode = defines.electric_interface_mode.secondary_input
                 proxy.energy = math.min(energy, proxy.electric_buffer_size)
                 local base_power_usage = proxy.power_usage
-                local base_input_flow_limit = proxy.input_flow_limit
+                local base_input_flow_limit = base_power_usage * 3 / 60
+                proxy.input_flow_limit = base_input_flow_limit
                 thermal_research.apply_freezer(proxy, entity.force,
                     base_power_usage, base_input_flow_limit)
                 local previous_heat_proxy = entry.heat_proxy

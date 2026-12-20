@@ -590,7 +590,8 @@ def check(data, full_py, industry, space_age, transport_drones=False):
     assert proxy["collision_box"] == data["container"][name]["collision_box"]
     assert proxy["energy_source"]["usage_priority"] == "dynamic"
     assert proxy["energy_source"].get("buffer_capacity")
-    assert proxy["energy_source"].get("input_flow_limit")
+    assert not proxy["energy_source"].get("input_flow_limit"), \
+        "EII must use its runtime input_flow_limit as the only network input cap"
     assert proxy.get("energy_usage")
     if space_age:
         heat_proxy = data["roboport"]["cold-chain-heat-proxy"]
