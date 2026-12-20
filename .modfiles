@@ -1,0 +1,30 @@
+# Explicit allowlist for the Factorio ZIP, relative to this repository.
+# Required patterns must match at least one file. Prefix optional patterns with '?'.
+# Keep development files (docs, tests, tools, .github, AGENTS.md, TODO.md) out.
+
+info.json
+changelog.txt
+
+LICENSE.txt
+control.lua
+data.lua
+?settings.lua
+?data-updates.lua
+?data-final-fixes.lua
+?settings-updates.lua
+?settings-final-fixes.lua
+?thumbnail.png
+
+?locale/**/*.cfg
+?graphics/**/*
+?sounds/**/*
+?images/**/*
+?compat/**/*.lua
+?runtime/**/*.lua
+?prototypes/**/*.lua
+?data/**/*
+?settings/**/*.lua
+?presets/**/*
+?scenarios/**/*
+?campaigns/**/*
+?tutorials/**/*
