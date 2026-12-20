@@ -1,8 +1,13 @@
-# Py Cold Chain 2
+# Py Cold Chain Logistics
 
-Greenfield Factorio cold-chain mod. Development has not begun. This repository's previous implementation is preserved in Git history, not part of the new design.
+**Redesigned 2.0.0 development**
+
+This repository retains the existing `pyColdChainLogistics` mod identity and Mod Portal listing. The next major release is **2.0.0**; this is not a second mod or a new listing.
+
+The gameplay and implementation are being redesigned around local refrigeration, stationary deep freezing and full-load, cargo-specific reusable freezer pods for long-haul logistics. The old implementation is not the design reference. Its perishable eligibility policy is the approved data reuse.
 
 - [SPEC.md](SPEC.md) — authoritative product and engineering specification.
 - [TODO.md](TODO.md) — implementation worklist and acceptance criteria.
+- [AGENTS.md](AGENTS.md) — repository development instructions.
 
-This branch is not a playable mod and must not be published or used to upgrade an existing save. The first release will use a separate mod identity.
+The new implementation is not yet playable. Historical-save migration is deliberately deferred until the new 2.0.0 system is complete and verified; it must not constrain the new design.

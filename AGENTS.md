@@ -1,5 +1,13 @@
 # Repository instructions
 
-Py Cold Chain 2 is a greenfield project. Read [SPEC.md](SPEC.md) and [TODO.md](TODO.md) before making changes. Explicit maintainer decisions take precedence. The previous mod's source, tests, prototypes, settings, research and architecture are not requirements. Do not restore them to satisfy historical expectations; consult old experiments only as technical evidence.
+This repository retains the existing `pyColdChainLogistics` mod identity and Mod Portal listing. The redesigned major release is version 2.0.0. Read [SPEC.md](SPEC.md) and [TODO.md](TODO.md) before changes.
 
-Work on authorised cohesive blocks on dedicated branches from current main. Keep the design minimal, use native Factorio APIs where feasible, and justify added complexity. No historical migration obligations for the new mod. Resolve essential feasibility gates and unresolved material design choices explicitly rather than inventing defaults. Preserve actual cargo, energy and identity; keep work bounded. Use focused tests for distinct risks, not a permutation matrix. Report actual checks and limitations. Review the diff and do not merge, publish, alter repository settings or change secrets without explicit approval.
+The new specification, not the 1.4.1 implementation, defines the product. The old perishable eligibility policy is explicitly reused; other old code, prototypes, research, settings, tests and architecture are not requirements. Do not restore old features to satisfy historical tests.
+
+Non-negotiable: no heat pipes/heat networks; no MK-equivalent preservation ladder; no refrigerated cargo wagons; no Transport Drones integration; no platform-specific freezer facilities. Portable pods are full-load, one-cargo-type recipes with explicit native rocket weights. Preserve cargo quality and freshness.
+
+Work on cohesive blocks. Prove API feasibility before committing to essential mechanics. Prefer native Factorio APIs, deletion and simple designs. Report real engine limitations and ask the maintainer where a requirement cannot be met.
+
+**Migration is deferred.** Do not implement, prototype, test or accommodate old-save migration while building the new system. Complete and verify new 2.0.0 gameplay first. Afterwards, convert clear equivalents, preserve non-equivalent legacy assets where practical, and obtain approval before destructive migration.
+
+Report actual checks and limitations. Do not claim tests passed unless they ran. Do not merge, publish, alter repository settings or change secrets without explicit approval.
