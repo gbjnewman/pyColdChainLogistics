@@ -1,4 +1,6 @@
 local Perishables = require("shared.perishables")
+local PodRuntime = require("runtime.pods")
+PodRuntime.register_events()
 
 local function log_runtime_perishable_audit()
     if not prototypes.quality or not prototypes.quality.normal then
@@ -57,5 +59,10 @@ local function log_runtime_perishable_audit()
     end
 end
 
-script.on_init(log_runtime_perishable_audit)
-script.on_configuration_changed(log_runtime_perishable_audit)
+local function initialise()
+    PodRuntime.init()
+    log_runtime_perishable_audit()
+end
+
+script.on_init(initialise)
+script.on_configuration_changed(initialise)

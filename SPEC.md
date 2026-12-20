@@ -5,7 +5,7 @@
 **Current released version:** 1.4.1  
 **Redesigned release target:** 2.0.0  
 **Date:** 20 December 2026  
-**Status:** Maintainer decisions incorporated; recipe-pod feasibility still requires headless proof.
+**Status:** Core API feasibility established in PR #146; first recipe-pod implementation in progress.
 
 This document is the product and engineering authority for 2.0.0. The old implementation is not the design reference. The previous perishable eligibility policy is explicitly reused; old code, prototypes, research, architecture and tests are not requirements.
 
@@ -205,7 +205,7 @@ The empty pod weighs its tare. Tare includes the reusable shell and energy-stora
 
 **Do not rely on automatic recipe-derived item weight.** Factorio applies `ingredient_to_weight_coefficient` and recipe-ordering rules to automatic weight. A single item prototype has one static weight; it cannot represent different payload weights for different stack quality values. Use a distinct filled prototype per cargo type and pod-quality level (or prove an equally exact native representation), with explicit weight on each. Verify actual Space Age rocket loading at every supported pod quality. The full cargo payload must never disappear because it is represented by a pod item.
 
-Determine `S_0`, `M_0`, quality scaling and tare from real Py cargo and journey examples. Use engine-native weight units; do not guess kilogram conversions.
+Initial development balance: 15 normal slots, 100,000 native payload units and 10,000 native tare units. Slot counts by quality are 15/20/24/29/38 (rounded native-style +30% per quality level); payload scales with those slot counts. These are provisional pending representative Py journeys. Filled weight is rounded upward by less than one native unit to prevent underweight quantisation. Recipes with missing or unsafe weights are skipped; the runtime must reject any generated recipe whose resolved cargo weight no longer agrees.
 
 ### Sealed cargo-specific filled pod items
 
@@ -228,7 +228,7 @@ The cargo is represented by the filled pod's self-contained item data while in t
 
 Factorio 2.1 provides `RecipePrototype::raise_on_crafted` and `RecipeCraftedEvent`. The event identifies the crafting entity and recipe, but does not provide the consumed ingredient stacks. An ordinary assembler recipe therefore cannot be assumed to transfer input spoilage/quality into its output.
 
-The packer must capture the exact input cargo prototype, quantity, quality and native averaged `spoil_percent` before recipe consumption, then attach them to the filled pod. The unpacker reads the manifest and restores the cargo stack. Test event ordering, input snapshot, output availability and quality/spoilage restoration on the minimum supported version.
+The packer uses a script-controlled transaction with native recipe input/output inventories, never native crafting. It captures the exact input cargo prototype, quantity, quality and quantity-weighted `spoil_percent` of the consumed same-quality stacks, then attaches them to the filled pod. Native merged stacks retain Factorio's own average. The unpacker reads the manifest and restores the cargo stack. Test event ordering, input snapshot, output availability and quality/spoilage restoration on the minimum supported version.
 
 If a normal crafting-machine path cannot guarantee this, use a small script-controlled packer implementing the same generated full-load recipes and visible workflow. Do not alter freshness beyond Factorio's native stack-merging average; preserve the resulting single value through packing, transit and unpacking. Do not silently substitute a nested inventory. If neither approach preserves cargo correctly, stop and report the limitation.
 

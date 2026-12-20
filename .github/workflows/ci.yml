@@ -91,36 +91,29 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Execute standalone pod feasibility lab
+      - name: Exercise generated pod recipes in Factorio
         shell: bash
         run: |
           set -euo pipefail
-          mods="$RUNNER_TEMP/pod-lab-mods"
-          mkdir -p "$mods"
-          cp -R tests/pod-feasibility "$mods/pycoldchain-pod-feasibility_0.0.1"
-          printf '%s\n' '{"mods":[{"name":"base","enabled":true},{"name":"elevated-rails","enabled":true},{"name":"recycler","enabled":true},{"name":"quality","enabled":true},{"name":"space-age","enabled":true},{"name":"pycoldchain-pod-feasibility","enabled":true}]}' > "$mods/mod-list.json"
+          mods="$RUNNER_TEMP/cold-chain-mods"
+          cp -R tests/pod-roundtrip "$mods/cc-pod-roundtrip-test_0.0.1"
+          python - "$mods/mod-list.json" <<'PY'
+          import json, sys
+          from pathlib import Path
+          p = Path(sys.argv[1])
+          data = json.loads(p.read_text())
+          data["mods"].append({"name": "cc-pod-roundtrip-test", "enabled": True})
+          p.write_text(json.dumps(data))
+          PY
           factorio="$RUNNER_TEMP/factorio/bin/x64/factorio"
-          "$factorio" --mod-directory "$mods" --create "$RUNNER_TEMP/pod-lab.zip" 2>&1 | tee "$RUNNER_TEMP/pod-lab-create.log"
-          "$factorio" --mod-directory "$mods" --benchmark "$RUNNER_TEMP/pod-lab.zip" --benchmark-ticks 3700 --benchmark-runs 1 2>&1 | tee "$RUNNER_TEMP/pod-lab-run.log"
-          grep -hF '[POD-FEASIBILITY]' "$RUNNER_TEMP/pod-lab-create.log" "$RUNNER_TEMP/pod-lab-run.log" | tee "$RUNNER_TEMP/pod-lab-results.log"
-          if grep -F '[POD-FEASIBILITY] FAIL' "$RUNNER_TEMP/pod-lab-results.log"; then
-            echo "::error::The lab reported failed assertions; inspect the results before selecting an implementation."
-            exit 1
-          fi
-          for check in tagged-inventory-transfer-export-import script-controlled-pack-unpack-roundtrip explicit-prototype-weight-accounting quality-freshness-and-native-spoil-roundtrip pre-craft-input-snapshot recipe-crafted-event recipe-output-tags-writable recipe-cargo-quality-and-freshness-rule recipe-independent-pod-cargo-quality-output belt-inserter-chest-tag-transfer save-load-tags; do
-            grep -F "[POD-FEASIBILITY] PASS $check " "$RUNNER_TEMP/pod-lab-results.log"
-          done
-          for check in space-platform-hub-tag-transfer rocket-cargo-weight-enforcement; do
-            grep -E "\\[POD-FEASIBILITY\\] (PASS|SKIP) $check " "$RUNNER_TEMP/pod-lab-results.log"
-          done
-          if grep -F '[POD-FEASIBILITY] SKIP' "$RUNNER_TEMP/pod-lab-results.log"; then
-            echo "::warning::Some feasibility checks remain unresolved; manual tests are required."
-          fi
+          "$factorio" --mod-directory "$mods" --create "$RUNNER_TEMP/pod-roundtrip.zip" 2>&1 | tee "$RUNNER_TEMP/pod-roundtrip-create.log"
+          "$factorio" --mod-directory "$mods" --benchmark "$RUNNER_TEMP/pod-roundtrip.zip" --benchmark-ticks 1800 --benchmark-runs 1 2>&1 | tee "$RUNNER_TEMP/pod-roundtrip-run.log"
+          grep -F '[CC-POD-ROUNDTRIP] PASS' "$RUNNER_TEMP/pod-roundtrip-run.log"
 
-      - name: Upload lab logs
+      - name: Upload round-trip logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: pod-feasibility-logs
-          path: ${{ runner.temp }}/pod-lab-*.log
+          name: pod-roundtrip-logs
+          path: ${{ runner.temp }}/pod-roundtrip-*.log
           if-no-files-found: ignore

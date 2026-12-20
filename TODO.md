@@ -3,7 +3,7 @@
 **Authority:** [SPEC.md](SPEC.md)  
 **Identity:** Existing `pyColdChainLogistics` Mod Portal listing and internal ID.  
 **Version target:** 2.0.0 (current released line: 1.4.1).  
-**Status:** Design and backlog only; no new gameplay code exists.
+**Status:** First recipe-pod implementation in progress; not release-ready.
 
 Work in cohesive blocks. The new specification is authoritative. Do not use the old implementation as a template. The old perishable eligibility policy is the approved data reuse. Do not implement old-save migration until the new 2.0.0 system is complete and verified.
 
@@ -11,7 +11,7 @@ Work in cohesive blocks. The new specification is authoritative. Do not use the 
 
 - [x] Preserve internal mod name, Mod Portal listing, display identity and author credits.
 - [x] Set redesigned release target to 2.0.0. Do not create a second mod ID, listing or repository.
-- [ ] Establish Factorio 2.1.25 as the initial minimum and verify API contracts against it.
+- [x] Establish Factorio 2.1.25 as the initial minimum; feasibility lab verified core API contracts.
 - [ ] Establish supported configurations: Full Py, PyHardMode, Pyanodons-supported Space Age and optional AAI Loaders.
 - [x] Add optional load-order dependencies for current Py gameplay modules, PyHardMode, Pyanodons post-processing, AAI Loaders and Space Age. Actual Full Py/PyHM runtime compatibility audit remains pending.
 - [x] Create minimal Factorio skeleton, packaging validation, local dev installation instructions and focused headless CI configuration from the repository template.
@@ -27,15 +27,15 @@ Use minimal disposable headless experiments. Do not build the full pod system un
 - [x] Prototype an empty unstackable `item-with-tags` pod and a cargo-specific filled `item-with-tags` variant in the standalone feasibility lab.
 - [x] Run the standalone `tests/pod-feasibility` lab on the minimum supported Factorio version (Factorio 2.1.25); CI run [#50624748650](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/50624748650) records the `[POD-FEASIBILITY]` results.
 - [ ] Verify nested tags through inventory transfer, belts/inserters, cargo wagons, rocket cargo, platform hubs and save/load.
-- [ ] Verify exact cargo quality/freshness reconstruction and native spoil transformation.
+- [x] Verify cargo quality/freshness reconstruction and native spoil-result equivalence in the standalone lab.
 - [x] Observe `RecipeCraftedEvent` timing, pre-craft input snapshot availability and output-tag mutation in the Factorio 2.1.25 feasibility lab. The event fires after consumption; a pre-craft `on_tick` snapshot is available and output tags are writable.
 - [ ] Verify explicit filled-pod weights against rocket cargo limits; verify tagged pod transfer through the platform hub. Platform hub inventory has no exposed cargo max-weight limit.
 - [ ] Count generated filled prototypes and recipes per eligible cargo and pod quality; measure data-stage load and recipe UI impact before choosing the final representation.
 - [ ] Prove tags retain pod serial, cargo manifest, quality/freshness batches and energy through belts, inserters, chests, trains, rockets, platform logistics and save/load.
 - [ ] Prove a full-load recipe creates the filled variant and a reverse recipe restores cargo and the empty pod.
-- [ ] Test `RecipePrototype::raise_on_crafted` and `RecipeCraftedEvent` on Factorio 2.1.25. Establish event timing and output mutation.
+- [x] Test `RecipePrototype::raise_on_crafted` and `RecipeCraftedEvent` on Factorio 2.1.25. Establish event timing and output mutation.
 - [x] Prove a pre-craft snapshot captures the recipe's cargo quality and freshness before consumption. The crafting event itself does not provide consumed ingredient stacks.
-- [ ] If an ordinary crafting machine cannot provide a reliable input snapshot, test a minimal script-controlled packer using the same generated recipes.
+- [x] Prove script-controlled conversion in the standalone lab; choose it over relying on a pre-craft snapshot race.
 - [x] Prove script-controlled unpacking reconstructs the single cargo quality and freshness value after Factorio-native same-quality stack merging.
 - [x] Prove an `ItemStackDefinition` restored with the same cargo quality and `spoil_percent` produces the same native spoil result.
 - [ ] Set explicit native `ItemPrototype.weight` on every filled variant. Verify Space Age rocket capacity includes pod tare plus exact payload. Never rely on automatic recipe-derived weight.
@@ -55,7 +55,7 @@ Use minimal disposable headless experiments. Do not build the full pod system un
 - [x] Add a runtime audit of resolved item weights and quality-specific spoil timers, so prototype defaults are measured rather than guessed.
 - [x] Restrict pod progression to the five player-facing qualities; exclude Factorio's internal `quality-unknown` prototype.
 - [x] Compare data-stage and runtime weight values; base + Space Age demonstrates that `captive-biter-spawner` has no explicit data-stage weight but resolves to 1,000,000 at runtime. Do not infer or silently substitute missing weights.
-- [ ] Run the read-only audit against the actual supported Full Py and PyHardMode playset and review every result.
+- [ ] Run the current Full Py/PyHardMode audit for resolved weights; prior PR #79/#80 data established 72 eligible of 97 in both pinned profiles, but did not record weights.
 - [ ] Change exclusions only for a documented prototype-level reason.
 - [ ] Reuse this same predicate in recipe generation and runtime preservation.
 
@@ -102,10 +102,10 @@ Use minimal disposable headless experiments. Do not build the full pod system un
 
 ## G. Full-load pod recipes and machinery
 
-- [ ] Set normal-quality cargo slot count, maximum payload mass and pod tare using representative Py cargo and rocket journeys.
+- [ ] Balance provisional normal pod capacity (15 slots, 100,000 native payload units, 10,000 tare) against representative Py cargo and journeys.
 - [ ] Audit native pod quality levels and define proportional slot and payload-mass scaling; higher quality must increase both.
 - [ ] Calculate exact full-load quantity for every cargo prototype at every pod quality from native item weight, stack size, slot allowance and payload mass.
-- [ ] Generate an unstackable filled variant for each cargo-type/pod-quality combination, with explicit tare-plus-payload weight.
+- [ ] Complete filled variants for all eligible cargo: initial generator handles explicit weights, skips unresolved weights, and rounds upward to integral native weight units.
 - [ ] Generate packing recipe: one empty pod of a given quality plus exactly the full-load quantity of one cargo type.
 - [ ] Generate reverse unpacking recipe: one matching filled variant into one empty pod of the same quality plus exact cargo quantity.
 - [ ] Ensure packer never mixes cargo types or emits partial pods.
