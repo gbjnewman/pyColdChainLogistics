@@ -299,7 +299,6 @@ local RATE_KEY_BY_KIND = {
 
 local cold = require("script.thermal-state")
 local research = require("script.thermal-research")
-local space_age = script.active_mods["space-age"] ~= nil
 
 local function rate_for(entry)
     if entry.cold_state then return 0 end -- always maintain slot baselines
@@ -974,8 +973,8 @@ function executor.check_warehouse_power(tick)
             index[uid] = nil
         elseif entry.cold_state then
             local state = entry.cold_state
-            -- The EII is itself a FreezableEntity in Space Age.
-            local frozen = space_age and proxy.frozen or false
+            -- The native frozen flag is false for entities that are not freezable.
+            local frozen = proxy.frozen
             cold.sample(state, proxy.energy, tick, frozen)
             local degrees = floor(state.level * 100)
             if (degrees ~= state.displayed or frozen ~= state.frozen) and entry.entity.valid then
