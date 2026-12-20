@@ -177,7 +177,7 @@ local function track(entity)
         if spec.cold then
             proxy.electric_interface_mode = defines.electric_interface_mode.secondary_input
             proxy.energy = 0
-            if script.active_mods["space-age"] then
+            if script.active_mods["space-age"] and entity.surface.platform then
                 heat_proxy = entity.surface.create_entity {
                     name = config.HEAT_PROXY_NAME,
                     position = entity.position,
@@ -503,7 +503,7 @@ local function reset_preservation_timing(tick)
                 local previous_heat_proxy = entry.heat_proxy
                 if previous_heat_proxy and previous_heat_proxy.valid then previous_heat_proxy.destroy() end
                 local heat_proxy
-                if script.active_mods["space-age"] then
+                if script.active_mods["space-age"] and entity.surface.platform then
                     heat_proxy = entity.surface.create_entity {
                         name = config.HEAT_PROXY_NAME,
                         position = entity.position,

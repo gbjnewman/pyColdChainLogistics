@@ -977,7 +977,9 @@ function executor.check_warehouse_power(tick)
             -- Space Age's frozen-state sensor remains a zero-draw roboport:
             -- ElectricEnergyInterface entities do not expose the same thermal state.
             local heat_proxy = entry.heat_proxy
-            local frozen = space_age
+            local on_platform = space_age and entry.entity and entry.entity.valid
+                and entry.entity.surface.platform ~= nil
+            local frozen = on_platform
                 and not (heat_proxy and heat_proxy.valid and not heat_proxy.frozen) or false
             cold.sample(state, proxy.energy, tick, frozen)
             local degrees = floor(state.level * 100)
