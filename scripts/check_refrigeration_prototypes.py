@@ -597,8 +597,13 @@ def check(data, full_py, industry, space_age, transport_drones=False):
         3 * float(proxy["energy_usage"].removesuffix("MW"))
     if space_age:
         freezer = data["container"][name]
-        assert freezer.get("heating_energy") == legacy_proxy["heating_energy"]
-        assert freezer["heating_energy"] > 0
+        legacy_proxy = data["roboport"]["warehouse-power-proxy"]
+        assert not freezer.get("heating_energy"), (
+            "Powered freezer must not require Space Age environmental heating")
+        assert not proxy.get("heating_energy"), (
+            "Freezer power interface must not inherit environmental heating")
+        assert not legacy_proxy.get("heating_energy"), (
+            "Legacy warehouse power proxy must not inherit roboport heating")
 
     for level in range(1, 11):
         efficiency = tech[f"cold-chain-thermal-efficiency-{level}"]

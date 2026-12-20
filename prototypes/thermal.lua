@@ -368,11 +368,6 @@ proxy.energy_source = {
 }
 proxy.energy_usage = watts .. "MW"
 proxy.energy_production = "0W"
--- The freezer container owns the native Space Age thermal state. The EII
--- supplies electrical power only.
-if mods["space-age"] then
-    freezer.heating_energy = data.raw.roboport["warehouse-power-proxy"].heating_energy
-end
 proxy.localised_name = table.deepcopy(freezer.localised_name or {"cold-chain.freezing-warehouse"})
 proxy.gui_mode = "none"
 proxy.picture = {filename = "__core__/graphics/empty.png", width = 1, height = 1}

@@ -38,7 +38,7 @@
     "tests.preservation > Preservation > Scheduler > Speed-adjusted probe budget",
     "tests.preservation > Preservation > Space Age platforms > Cargo-bay layout changes",
     "tests.preservation > Preservation > Space Age platforms > Effective hub resize resets platform observations",
-    "tests.preservation > Preservation > Space Age platforms > Powered freezer retains Space Age heating",
+    "tests.preservation > Preservation > Space Age platforms > Powered freezer operates on Aquilo without environmental heating",
     "tests.preservation > Preservation > Space Age platforms > Freezing-bay slot allocation",
     "tests.preservation > Preservation > Space Age platforms > Large mixed platforms share bounded visits",
     "tests.preservation > Preservation > Space Age platforms > Legacy platform entries split before their first visit",

@@ -271,8 +271,9 @@ return function()
         assert(cold.recovery(a, 2) == 1 and cold.recovery(b, 2) == 1)
         cold.sample(state, 100, 20)
         assert(cold.recovery(a, 10) == 0, "Unobserved interval gained preservation")
-        cold.sample(state, 100, 21, true)
-        assert(cold.recovery(a, 1) == 0 and state.level == 0, "Unheated proxy preserved items")
+        cold.sample(state, 100, 21)
+        assert(cold.recovery(a, 1) == 1 and state.level == 1,
+            "A full electrical buffer did not restore preservation")
 
         -- Check the original integration formula, including clamping and
         -- non-consecutive samples, independently of the hot-path implementation.
@@ -281,16 +282,16 @@ return function()
             local previous = capacity > 0 and 25 / capacity or 0
             local total, last = 0, 0
             for _, sample in ipairs({
-                {1, 0}, {2, 25}, {3, 100}, {4, 125}, {5, 25, true},
+                {1, 0}, {2, 25}, {3, 100}, {4, 125}, {5, 25},
                 {6, 75}, {6, 100}, {9, 100}, {10, 50}, {11, 0},
             }) do
-                local tick, energy, frozen = sample[1], sample[2], sample[3]
+                local tick, energy = sample[1], sample[2]
                 local level = 0
-                if not frozen and capacity > 0 then
+                if capacity > 0 then
                     level = math.max(0, math.min(1, energy / capacity))
                 end
                 if tick == last + 1 then total = total + math.min(previous, level) end
-                cold.sample(actual, energy, tick, frozen)
+                cold.sample(actual, energy, tick)
                 assert(actual.level == level and actual.total == total and actual.tick == tick,
                     "Thermal sampling changed the integration formula")
                 previous, last = level, tick

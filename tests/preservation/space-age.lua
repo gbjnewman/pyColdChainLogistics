@@ -266,7 +266,7 @@ return function()
         end)
     end)
 
-    test("Powered freezer retains Space Age heating", function()
+    test("Powered freezer operates on Aquilo without environmental heating", function()
         game.forces.player.unlock_space_location("aquilo")
         local planet = assert(game.planets.aquilo, "Aquilo planet is unavailable")
         local surface = planet.surface or planet.create_surface()
@@ -287,41 +287,17 @@ return function()
         local proxy = fixtures.register_fixture(entry.proxy)
         assert(proxy.type == "electric-energy-interface",
             "Aquilo freezer did not receive the native energy interface")
-        assert(freezer.is_freezable and freezer.prototype.heating_energy > 0,
-            "The powered freezer container did not inherit Space Age heating")
-        -- No electrical network is present; the freezer's native heat state
-        -- is independent of the EII's charge buffer.
+        assert(not freezer.is_freezable and freezer.prototype.heating_energy == nil,
+            "The powered freezer must not require Space Age environmental heating")
         proxy.energy = 0
         after_ticks(1, function()
-            assert(freezer.frozen,
-                "The powered freezer container did not freeze on Aquilo")
             executor.check_warehouse_power(game.tick)
             assert(entry.cold_state.level == 0,
-                "A frozen freezer container did not block thermal preservation")
-
-            local pipe_position = {x = position.x + 4, y = position.y}
-            local pipe = surface.create_entity {
-                name = "heat-pipe", position = pipe_position, force = game.forces.player,
-            }
-            assert(pipe, "Could not place a heat pipe against the freezer")
-            fixtures.register_fixture(pipe)
-            local heater = surface.create_entity {
-                name = "heat-interface",
-                position = {x = position.x + 5, y = position.y},
-                force = game.forces.player,
-            }
-            assert(heater and heater.temperature,
-                "Could not create a Space Age heat source for the freezer test")
-            fixtures.register_fixture(heater)
-            heater.temperature = 1000
-            after_ticks(120, function()
-                assert(not freezer.frozen,
-                    "A heat pipe could not thaw the powered freezer container")
-                proxy.energy = proxy.electric_buffer_size
-                executor.check_warehouse_power(game.tick)
-                assert(entry.cold_state.level > 0,
-                    "The freezer did not resume thermal sampling after external heating")
-            end)
+                "An empty electrical buffer preserved items on Aquilo")
+            proxy.energy = proxy.electric_buffer_size
+            executor.check_warehouse_power(game.tick)
+            assert(entry.cold_state.level > 0,
+                "Electrical charge did not restore preservation on Aquilo")
         end)
     end)
 
