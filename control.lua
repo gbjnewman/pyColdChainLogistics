@@ -1,0 +1,5 @@
+-- Runtime entry point.
+--
+-- Keep this file as the Factorio-loaded entry point. As runtime behaviour grows,
+-- move cohesive systems into modules under runtime/ and load them with require.
+-- Do not create modules or event frameworks before the mod needs them.

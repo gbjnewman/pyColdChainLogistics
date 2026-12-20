@@ -11,3 +11,5 @@ Work on cohesive blocks. Prove API feasibility before committing to essential me
 **Migration is deferred.** Do not implement, prototype, test or accommodate old-save migration while building the new system. Complete and verify new 2.0.0 gameplay first. Afterwards, convert clear equivalents, preserve non-equivalent legacy assets where practical, and obtain approval before destructive migration.
 
 Report actual checks and limitations. Do not claim tests passed unless they ran. Do not merge, publish, alter repository settings or change secrets without explicit approval.
+
+Keep Factorio entry points at repository root and use the explicit `.modfiles` allowlist. Add cohesive modules only when needed. Keep all diagnostic mods, tests and development scripts outside the package. Use Lua 5.2 syntax, `storage` for persistent runtime state, and locale files for player-facing text. Run focused checks and inspect actual CI results. Do not treat a skeleton smoke test as gameplay or compatibility verification.

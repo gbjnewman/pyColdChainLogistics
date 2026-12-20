@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate and package mod
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Factorio-compatible Lua compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends lua5.2
+
+      - name: Check Lua 5.2 syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -d '' lua_files < <(find . -type f -name '*.lua' -not -path './.git/*' -print0)
+          if [[ "${#lua_files[@]}" -eq 0 ]]; then
+            echo "::error::No Lua files found."
+            exit 1
+          fi
+          for file in "${lua_files[@]}"; do
+            luac5.2 -p "$file"
+          done
+
+      - name: Run packaging tests
+        run: python -m unittest discover -s tests -p 'test_*.py' -v
+
+      - name: Build and validate Factorio package
+        run: python tools/package_mod.py
+
+      - name: Download pinned Factorio headless
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 https://factorio.com/get-download/2.1.25/headless/linux64 -o "$RUNNER_TEMP/factorio.tar.xz"
+          tar -xJf "$RUNNER_TEMP/factorio.tar.xz" -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/factorio/bin/x64/factorio" --version | tee "$RUNNER_TEMP/factorio-version.txt"
+          grep -F 'Version: 2.1.25' "$RUNNER_TEMP/factorio-version.txt"
+
+      - name: Load development package in a fresh Space Age map
+        shell: bash
+        run: |
+          set -euo pipefail
+          mods="$RUNNER_TEMP/cold-chain-mods"
+          mkdir -p "$mods"
+          cp dist/pyColdChainLogistics_2.0.0.zip "$mods/"
+          printf '%s\n' '{"mods":[{"name":"base","enabled":true},{"name":"elevated-rails","enabled":true},{"name":"recycler","enabled":true},{"name":"quality","enabled":true},{"name":"space-age","enabled":true},{"name":"pyColdChainLogistics","enabled":true}]}' > "$mods/mod-list.json"
+          "$RUNNER_TEMP/factorio/bin/x64/factorio" --mod-directory "$mods" --create "$RUNNER_TEMP/cold-chain-smoke.zip" 2>&1 | tee "$RUNNER_TEMP/cold-chain-smoke.log"
+          grep -F 'Loading mod pyColdChainLogistics 2.0.0' "$RUNNER_TEMP/cold-chain-smoke.log"
+          test -s "$RUNNER_TEMP/cold-chain-smoke.zip"
+
+      - name: Upload smoke log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: factorio-smoke-log
+          path: ${{ runner.temp }}/cold-chain-smoke.log
+          if-no-files-found: ignore
+
+      - name: Upload validated mod package
+        uses: actions/upload-artifact@v4
+        with:
+          name: factorio-mod-package
+          path: dist/*.zip
+          if-no-files-found: error
+          retention-days: 14
