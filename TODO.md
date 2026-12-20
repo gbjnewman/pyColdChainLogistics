@@ -29,7 +29,7 @@ Use minimal disposable headless experiments. Do not build the full pod system un
 - [ ] Verify nested tags through inventory transfer, belts/inserters, cargo wagons, rocket cargo, platform hubs and save/load.
 - [ ] Verify exact cargo quality/freshness reconstruction and native spoil transformation.
 - [ ] Observe `RecipeCraftedEvent` timing, pre-craft input snapshot availability and output-tag mutation; select a script-controlled packer if the native machine path cannot guarantee an exact snapshot.
-- [ ] Verify explicit filled-pod weights against both rocket cargo and platform hub limits.
+- [ ] Verify explicit filled-pod weights against rocket cargo limits; verify tagged pod transfer through the platform hub. Platform hub inventory has no exposed cargo max-weight limit.
 - [ ] Count generated filled prototypes and recipes per eligible cargo and pod quality; measure data-stage load and recipe UI impact before choosing the final representation.
 - [ ] Prove tags retain pod serial, cargo manifest, quality/freshness batches and energy through belts, inserters, chests, trains, rockets, platform logistics and save/load.
 - [ ] Prove a full-load recipe creates the filled variant and a reverse recipe restores cargo and the empty pod.

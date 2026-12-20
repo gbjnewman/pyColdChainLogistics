@@ -104,7 +104,7 @@ jobs:
           for check in tagged-inventory-transfer-export-import script-controlled-pack-unpack-roundtrip explicit-prototype-weight-accounting quality-freshness-and-native-spoil-roundtrip pre-craft-input-snapshot recipe-crafted-event recipe-output-tags-writable belt-inserter-chest-tag-transfer save-load-tags; do
             grep -F "[POD-FEASIBILITY] PASS $check " "$RUNNER_TEMP/pod-lab-results.log"
           done
-          for check in space-platform-weight-enforcement rocket-cargo-weight-enforcement; do
+          for check in space-platform-hub-tag-transfer rocket-cargo-weight-enforcement; do
             grep -E "\\[POD-FEASIBILITY\\] (PASS|SKIP) $check " "$RUNNER_TEMP/pod-lab-results.log"
           done
           if grep -F '[POD-FEASIBILITY] SKIP' "$RUNNER_TEMP/pod-lab-results.log"; then

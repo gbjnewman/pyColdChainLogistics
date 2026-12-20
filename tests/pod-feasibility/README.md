@@ -24,7 +24,7 @@ The lab automatically tests:
 4. Explicit per-prototype item weights and how those weights contribute to `LuaInventory.weight`.
 5. A normal assembling-machine recipe with `raise_on_crafted`: whether the input inventory can be snapshotted before crafting starts, when the output becomes visible to `RecipeCraftedEvent`, and whether the output's tags can be written in the event or on the following tick.
 6. A real belt → burner inserter → chest transfer of a tagged filled pod.
-7. Platform hub cargo weight, total platform-weight propagation, and (where the silo exposes the cargo inventory) rocket cargo weight limits.
+7. Tagged pod insertion into the platform hub, platform structural mass reporting, and rocket cargo weight limits.
 8. Save/load persistence of a tagged filled pod.
 
 The recipe experiment is intentionally observational. The event callback does not receive consumed ingredient stacks; the lab checks whether a pre-craft `on_tick` snapshot is available and whether the crafted output can be tagged.
@@ -53,9 +53,9 @@ The automated belt/inserter test covers ordinary belt and chest movement. For th
 1. Run `/cc-pod-proof-give`.
 2. Put the pod in a cargo wagon, move the train, remove the pod and run `/cc-pod-proof-inspect` with the cargo wagon selected.
 3. Put a tagged pod in a rocket silo, launch it to a platform, retrieve it from the platform hub and inspect it.
-4. Run `/cc-pod-proof-give-heavy` and verify the overweight item is rejected by rocket/platform cargo weight limits.
+4. Run `/cc-pod-proof-give-heavy` and verify the overweight item is rejected by rocket cargo weight limits. The platform hub inventory does not expose `max_weight`; platform mass is structural mass, not cargo mass.
 
-The lab attempts automatic checks against the rocket silo cargo inventory and the platform hub inventory. A SKIP means the required cargo inventory was not available through the test fixture; it is not a pass.
+The lab attempts automatic checks against the rocket silo cargo inventory and the platform hub inventory. A SKIP means the required fixture was not available; it is not a pass.
 
 ## Interpretation
 
