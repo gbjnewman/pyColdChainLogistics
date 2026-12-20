@@ -59,6 +59,8 @@ local function check_matrix(force)
         assert(efficiency.prerequisites[previous],
             "Thermal Efficiency level " .. level .. " has the wrong prerequisite")
     end
+    assert(force.technologies[thermal.efficiency_technology .. "-11"] == nil,
+        "Thermal Efficiency must not offer a level beyond its hard cap")
     local freezer = force.recipes["freezing-py-warehouse-basic"] or force.recipes["preservation-warehouse"]
     local refrigerated = force.recipes["refrigerated-py-warehouse-basic"] or force.recipes["refrigerated-steel-chest"]
     assert(freezer and not freezer.hidden)

@@ -4,6 +4,7 @@ local scheduler = require("script.scheduler")
 local executor = require("script.executor")
 local cold = require("script.thermal-state")
 local research = require("script.thermal-research")
+local unlocks = require("script.thermal-unlocks")
 local thermal = require("shared.thermal")
 local WAREHOUSE_POWER_CAPACITY = fixtures.WAREHOUSE_POWER_CAPACITY
 local add_spoilable = fixtures.add_spoilable
@@ -184,7 +185,7 @@ return function()
             end
             assert(research.efficiency_level(force) == completed,
                 "Thermal Efficiency did not resolve the completed research level")
-            research.sync_efficiency(force)
+            unlocks.sync(force)
             local scale = percent / 100
             assert(math.abs(proxy.power_usage - base_usage * scale) < 1,
                 "Thermal Efficiency level " .. (level - 1) .. " set the wrong maintenance draw")

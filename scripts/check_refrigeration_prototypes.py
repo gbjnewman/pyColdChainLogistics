@@ -601,6 +601,7 @@ def check(data, full_py, industry, space_age, transport_drones=False):
         assert efficiency.get("upgrade") and efficiency.get("max_level") == level
         assert efficiency.get("prerequisites") == [previous]
         assert efficiency.get("unit", {}).get("count_formula") == "50 * L"
+    assert "cold-chain-thermal-efficiency-11" not in tech
     print(f"PASS {len(expected)} generated equipment variants, recipes, mechanical fields and upgrade paths.")
 
 
