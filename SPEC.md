@@ -168,7 +168,7 @@ Each pod is packed by recipe, contains one cargo item type, and must be complete
     -> 1 empty reusable pod + the same fish quantity
 ```
 
-Generate a packing/unpacking recipe pair for each eligible perishable item prototype at each supported pod quality. Each recipe still contains exactly one cargo item type. There are no mixed-cargo pods and no partial-load recipes. A packer waits for the exact recipe ingredients; it never dispatches an underfilled pod.
+Generate one packing/unpacking recipe pair for each eligible perishable item prototype and each supported pod quality. Each pod contains exactly one cargo item type and one cargo quality. The pod quality is fixed by the recipe variant; the machine's recipe-quality selection independently selects the cargo quality. Each recipe prototype permits recipe-quality selection, so five recipe variants per cargo type cover the five pod-quality levels while the selected recipe quality determines cargo quality. No mixed-cargo or mixed-quality pods and no partial-load recipes are permitted. When compatible stacks of the same item and quality merge, Factorio's native inventory behaviour averages their freshness. The pod stores that resulting single `spoil_percent` value; it does not preserve separate freshness batches. A packer waits for the exact recipe ingredients and never dispatches an underfilled pod.
 
 Each filled cargo-and-pod-quality-specific item is unstackable. Unpacking returns the empty reusable pod and its cargo. The logical pod identity and remaining energy survive the filled/empty conversion.
 
@@ -215,12 +215,12 @@ Its tags contain a bounded manifest:
 - logical pod serial;
 - pod quality/capacity level;
 - cargo prototype and exact quantity;
-- cargo quality batches;
-- each batch's remaining spoilage state;
+- the single cargo quality;
+- one `spoil_percent` freshness value, including Factorio's native average when compatible stacks merge;
 - stored energy in joules;
 - last accounted tick and parameters needed for energy accounting.
 
-This preserves different cargo-quality/freshness batches of the same cargo prototype while enforcing one cargo type per pod. It exposes no nested inventory for manual insertion or extraction. Empty pods are unstackable and retain their pod quality, serial and residual energy. The pack/unpack conversion must return the same logical pod at the same pod quality.
+This preserves one cargo quality and its resulting freshness state while enforcing one cargo type per pod. It exposes no nested inventory for manual insertion or extraction. Empty pods are unstackable and retain their pod quality, serial and residual energy. The pack/unpack conversion must return the same logical pod at the same pod quality.
 
 The cargo is represented by the filled pod's self-contained item data while in transit. On unpacking, reconstruct the original cargo stacks, quality and freshness. This is a deliberate recipe-container representation, not a mixed-cargo inventory.
 
@@ -228,9 +228,9 @@ The cargo is represented by the filled pod's self-contained item data while in t
 
 Factorio 2.1 provides `RecipePrototype::raise_on_crafted` and `RecipeCraftedEvent`. The event identifies the crafting entity and recipe, but does not provide the consumed ingredient stacks. An ordinary assembler recipe therefore cannot be assumed to transfer input spoilage/quality into its output.
 
-The packer must capture exact input batches before recipe consumption, then attach them to the filled pod. The unpacker reads the manifest and restores output stacks. Test event ordering, input snapshot, output availability and quality/spoilage restoration on the minimum supported version.
+The packer must capture the exact input cargo prototype, quantity, quality and native averaged `spoil_percent` before recipe consumption, then attach them to the filled pod. The unpacker reads the manifest and restores the cargo stack. Test event ordering, input snapshot, output availability and quality/spoilage restoration on the minimum supported version.
 
-If a normal crafting-machine path cannot guarantee this, use a small script-controlled packer implementing the same generated full-load recipes and visible workflow. Do not reset freshness, average away meaningful quality/freshness differences, or silently substitute a nested inventory. If neither approach preserves cargo correctly, stop and report the limitation.
+If a normal crafting-machine path cannot guarantee this, use a small script-controlled packer implementing the same generated full-load recipes and visible workflow. Do not alter freshness beyond Factorio's native stack-merging average; preserve the resulting single value through packing, transit and unpacking. Do not silently substitute a nested inventory. If neither approach preserves cargo correctly, stop and report the limitation.
 
 ### Charging and preservation
 
@@ -246,7 +246,7 @@ If a normal crafting-machine path cannot guarantee this, use a small script-cont
 
 ### Quality and capacity
 
-Cargo quality must survive packing, transit and unpacking. Pod quality is a separate, approved progression: higher pod quality increases both cargo slots and permitted payload mass proportionally. The exact full-load quantity therefore depends on both cargo prototype and pod quality. This is not an MK equipment ladder; it is the agreed native-quality capacity progression. Each filled cargo/quality variant must have an explicit weight matching its exact payload. Preserve the empty pod's quality through packing and unpacking.
+Cargo quality must survive packing, transit and unpacking. Each pod contains exactly one cargo quality; the recipe-quality selector determines that cargo quality independently of pod quality. Pod quality is a separate, approved progression: higher pod quality increases both cargo slots and permitted payload mass proportionally. The exact full-load quantity therefore depends on both cargo prototype and pod quality. This is not an MK equipment ladder; it is the agreed native-quality capacity progression. Each filled cargo/pod-quality variant must have an explicit weight matching its exact payload. Preserve the empty pod's quality through packing and unpacking.
 
 ## 7. Equipment and recipes
 

@@ -4,7 +4,7 @@ This repository retains the existing `pyColdChainLogistics` mod identity and Mod
 
 The new specification, not the 1.4.1 implementation, defines the product. The old perishable eligibility policy is explicitly reused; other old code, prototypes, research, settings, tests and architecture are not requirements. Do not restore old features to satisfy historical tests.
 
-Non-negotiable: no heat pipes/heat networks; no MK-equivalent preservation ladder; no refrigerated cargo wagons; no Transport Drones integration; no platform-specific freezer facilities. Portable pods are full-load, one-cargo-type recipes with explicit native rocket weights. Preserve cargo quality and freshness.
+Non-negotiable: no heat pipes/heat networks; no MK-equivalent preservation ladder; no refrigerated cargo wagons; no Transport Drones integration; no platform-specific freezer facilities. Portable pods are full-load, one-cargo-type, one-cargo-quality recipes with explicit native rocket weights. Use Factorio's native freshness averaging when compatible stacks merge, and preserve the resulting freshness through transit and unpacking.
 
 Work on cohesive blocks. Prove API feasibility before committing to essential mechanics. Prefer native Factorio APIs, deletion and simple designs. Report real engine limitations and ask the maintainer where a requirement cannot be met.
 
