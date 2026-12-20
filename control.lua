@@ -175,6 +175,7 @@ local function track(entity)
         }
         if not proxy then return end
         if spec.cold then
+            proxy.electric_interface_mode = defines.electric_interface_mode.secondary_input
             proxy.energy = 0
             cold_state = cold.new(proxy.electric_buffer_size, 0, game.tick)
             base_power_usage = proxy.power_usage
@@ -482,6 +483,7 @@ local function reset_preservation_timing(tick)
                     force = entity.force,
                 }
                 assert(proxy, "Could not rebuild the cold-chain power interface")
+                proxy.electric_interface_mode = defines.electric_interface_mode.secondary_input
                 proxy.energy = math.min(energy, proxy.electric_buffer_size)
                 local base_power_usage = proxy.power_usage
                 local base_input_flow_limit = proxy.get_electric_input_flow_limit()

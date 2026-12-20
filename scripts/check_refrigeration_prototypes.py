@@ -595,10 +595,12 @@ def check(data, full_py, industry, space_age, transport_drones=False):
     if space_age:
         assert proxy["heating_energy"] == legacy_proxy["heating_energy"]
 
-    efficiency = tech["cold-chain-thermal-efficiency"]
-    assert efficiency.get("upgrade") and efficiency.get("max_level") == 10
-    assert efficiency.get("prerequisites") == ["cold-chain-freezing"]
-    assert efficiency.get("unit", {}).get("count_formula") == "50 * L"
+    for level in range(1, 11):
+        efficiency = tech[f"cold-chain-thermal-efficiency-{level}"]
+        previous = "cold-chain-freezing" if level == 1 else f"cold-chain-thermal-efficiency-{level - 1}"
+        assert efficiency.get("upgrade") and efficiency.get("max_level") == level
+        assert efficiency.get("prerequisites") == [previous]
+        assert efficiency.get("unit", {}).get("count_formula") == "50 * L"
     print(f"PASS {len(expected)} generated equipment variants, recipes, mechanical fields and upgrade paths.")
 
 

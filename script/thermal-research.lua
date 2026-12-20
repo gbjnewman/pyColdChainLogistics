@@ -5,9 +5,14 @@ local thermal = require("shared.thermal")
 local research = {}
 
 local function efficiency_level(force)
-    local technology = force.technologies[thermal.efficiency_technology]
-    local level = technology and technology.level or 0
-    return math.max(0, math.min(thermal.efficiency_max_level, level))
+    local level = 0
+    for next_level = 1, thermal.efficiency_max_level do
+        local technology = force.technologies[
+            thermal.efficiency_technology .. "-" .. next_level]
+        if not (technology and technology.researched) then break end
+        level = next_level
+    end
+    return level
 end
 
 local function efficiency_scale(level)

@@ -162,30 +162,34 @@ local efficiency_ingredients = {}
 for _, pack in ipairs(science[4]) do
     efficiency_ingredients[#efficiency_ingredients + 1] = {pack, 1}
 end
-data:extend({{
-    type = "technology",
-    name = thermal.efficiency_technology,
-    icons = graphics.icons(fridge_icon, 4),
-    enabled = true,
-    hidden = false,
-    hidden_in_factoriopedia = false,
-    upgrade = true,
-    show_levels_info = true,
-    max_level = thermal.efficiency_max_level,
-    prerequisites = {thermal.tiers[4].id},
-    unit = {
-        count_formula = "50 * L",
-        ingredients = efficiency_ingredients,
-        time = 60,
-    },
-    effects = {{
-        type = "nothing",
-        effect_description = {"cold-chain.thermal-efficiency-effect"},
-    }},
-    localised_name = {"cold-chain.thermal-efficiency"},
-    localised_description = {"cold-chain.thermal-efficiency-description"},
-    order = "z[cold-chain]-thermal-efficiency",
-}})
+for level = 1, thermal.efficiency_max_level do
+    local previous = level == 1 and thermal.tiers[4].id
+        or (thermal.efficiency_technology .. "-" .. (level - 1))
+    data:extend({{
+        type = "technology",
+        name = thermal.efficiency_technology .. "-" .. level,
+        icons = graphics.icons(fridge_icon, 4),
+        enabled = true,
+        hidden = false,
+        hidden_in_factoriopedia = false,
+        upgrade = true,
+        show_levels_info = true,
+        max_level = level,
+        prerequisites = {previous},
+        unit = {
+            count_formula = "50 * L",
+            ingredients = table.deepcopy(efficiency_ingredients),
+            time = 60,
+        },
+        effects = {{
+            type = "nothing",
+            effect_description = {"cold-chain.thermal-efficiency-effect"},
+        }},
+        localised_name = {"cold-chain.thermal-efficiency"},
+        localised_description = {"cold-chain.thermal-efficiency-description"},
+        order = "z[cold-chain]-thermal-efficiency",
+    }})
+end
 
 -- AAI's API builds new speed tiers; we need identical mechanical variants of
 -- already-generated loaders instead. Copy the final entity, item and its

@@ -117,7 +117,7 @@ Frozen cargo benefits from both performance branches: Thermal Efficiency reduces
 - Thermal Efficiency leaves buffer capacity unchanged and scales maintenance demand and maximum charging input together, preserving the 3:1 input/maintenance ratio. This deliberately extends both cooldown and warm-up times as consumption falls. The level-10 25% floor is implemented; in-game balance and science-cost progression still require validation.
 - The provisional Thermal Efficiency research cost is `50 * L` at the Cryogenic Engineering science stage. Validate its total lab time against the actual Py progression before release. The Energy Storage cap remains a journey-measurement decision; pod research effects remain P3i work.
 
-P3g separates physical pod energy from preservation duration without changing baseline packer behavior. The research technologies, force-level parameters, warehouse power interface and final pod reserve caps remain outstanding.
+P3g's physical pod energy accounting is merged in PR #142. P3h's native freezer power interface and finite Thermal Efficiency research are implemented in this work branch and awaiting exact-head CI. P3i still needs the journey-derived Energy Storage cap and pod dispatch-time research integration.
 
 Thermal Engineering is the force-level progression that establishes and improves preservation capability across ordinary cold-chain equipment. Thermal Efficiency is a separate finite repeatable branch for powered preservation systems; it reduces the energy consumed for a fixed amount of active preservation, but does not turn ordinary refrigeration into deep freezing. Exact prerequisites, science costs and stage placement must adapt to Base, partial Py, Full Py and PyHardMode progression.
 

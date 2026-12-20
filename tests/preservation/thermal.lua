@@ -168,13 +168,21 @@ return function()
         local base_flow = proxy.get_electric_input_flow_limit()
         local capacity = proxy.electric_buffer_size
         local other_usage = other_proxy.power_usage
-        local technology = assert(force.technologies[thermal.efficiency_technology],
-            "Thermal Efficiency technology is missing")
-        assert(technology.prototype.max_level == thermal.efficiency_max_level,
+        local final_technology = assert(force.technologies[
+            thermal.efficiency_technology .. "-" .. thermal.efficiency_max_level],
+            "Final Thermal Efficiency technology is missing")
+        assert(final_technology.prototype.max_level == thermal.efficiency_max_level,
             "Thermal Efficiency does not have its finite level cap")
+        assert(proxy.electric_interface_mode == defines.electric_interface_mode.secondary_input,
+            "Freezer interface is not configured as a secondary power consumer")
 
         for level, percent in ipairs(thermal.efficiency_energy_percent) do
-            technology.level = level - 1
+            local completed = level - 1
+            if completed > 0 then
+                force.technologies[thermal.efficiency_technology .. "-" .. completed].researched = true
+            end
+            assert(research.efficiency_level(force) == completed,
+                "Thermal Efficiency did not resolve the completed research level")
             research.sync_efficiency(force)
             local scale = percent / 100
             assert(math.abs(proxy.power_usage - base_usage * scale) < 1,
