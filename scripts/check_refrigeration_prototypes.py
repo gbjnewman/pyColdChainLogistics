@@ -596,8 +596,9 @@ def check(data, full_py, industry, space_age, transport_drones=False):
     assert float(proxy["energy_source"]["input_flow_limit"].removesuffix("MW")) == \
         3 * float(proxy["energy_usage"].removesuffix("MW"))
     if space_age:
-        assert proxy["heating_energy"] == legacy_proxy["heating_energy"]
-        assert proxy["heating_energy"] > 0
+        freezer = data["container"][name]
+        assert freezer.get("heating_energy") == legacy_proxy["heating_energy"]
+        assert freezer["heating_energy"] > 0
 
     for level in range(1, 11):
         efficiency = tech[f"cold-chain-thermal-efficiency-{level}"]

@@ -368,10 +368,10 @@ proxy.energy_source = {
 }
 proxy.energy_usage = watts .. "MW"
 proxy.energy_production = "0W"
--- Reuse the existing roboport's native Space Age heating requirement. The
--- EII is a FreezableEntity, so no second sensor entity is needed.
+-- The freezer container owns the native Space Age thermal state. The EII
+-- supplies electrical power only.
 if mods["space-age"] then
-    proxy.heating_energy = data.raw.roboport["warehouse-power-proxy"].heating_energy
+    freezer.heating_energy = data.raw.roboport["warehouse-power-proxy"].heating_energy
 end
 proxy.localised_name = table.deepcopy(freezer.localised_name or {"cold-chain.freezing-warehouse"})
 proxy.gui_mode = "none"

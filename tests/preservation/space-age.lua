@@ -287,14 +287,14 @@ return function()
         local proxy = fixtures.register_fixture(entry.proxy)
         assert(proxy.type == "electric-energy-interface",
             "Aquilo freezer did not receive the native energy interface")
-        assert(proxy.is_freezable and proxy.prototype.heating_energy > 0,
-            "The native freezer interface did not inherit Space Age heating")
-        -- Isolate the thermal-state test from electrical charging.
-        proxy.input_flow_limit = 0
+        assert(freezer.is_freezable and freezer.prototype.heating_energy > 0,
+            "The powered freezer container did not inherit Space Age heating")
+        -- No electrical network is present; the freezer's native heat state
+        -- is independent of the EII's charge buffer.
         proxy.energy = 0
         after_ticks(1, function()
-            assert(proxy.frozen,
-                "The native freezer interface did not freeze on Aquilo")
+            assert(freezer.frozen,
+                "The powered freezer container did not freeze on Aquilo")
             executor.check_warehouse_power(game.tick)
             assert(entry.cold_state.level == 0,
                 "A frozen freezer interface did not block thermal preservation")
@@ -315,8 +315,8 @@ return function()
             fixtures.register_fixture(heater)
             heater.temperature = 1000
             after_ticks(120, function()
-                assert(not proxy.frozen,
-                    "A heat pipe could not thaw the native freezer interface")
+                assert(not freezer.frozen,
+                    "A heat pipe could not thaw the powered freezer container")
                 proxy.energy = proxy.electric_buffer_size
                 executor.check_warehouse_power(game.tick)
                 assert(entry.cold_state.level > 0,

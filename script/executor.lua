@@ -973,8 +973,8 @@ function executor.check_warehouse_power(tick)
             index[uid] = nil
         elseif entry.cold_state then
             local state = entry.cold_state
-            -- The native frozen flag is false for entities that are not freezable.
-            local frozen = proxy.frozen
+            -- The freezer container owns Space Age's native frozen state.
+            local frozen = entity.frozen
             cold.sample(state, proxy.energy, tick, frozen)
             local degrees = floor(state.level * 100)
             if (degrees ~= state.displayed or frozen ~= state.frozen) and entry.entity.valid then
