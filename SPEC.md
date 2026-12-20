@@ -168,9 +168,9 @@ Each pod is packed by recipe, contains one cargo item type, and must be complete
     -> 1 empty reusable pod + the same fish quantity
 ```
 
-Generate one packing recipe and one unpacking recipe for each eligible perishable item prototype. There are no mixed-cargo pods and no partial-load recipes. A packer waits for the exact recipe ingredients; it never dispatches an underfilled pod.
+Generate a packing/unpacking recipe pair for each eligible perishable item prototype at each supported pod quality. Each recipe still contains exactly one cargo item type. There are no mixed-cargo pods and no partial-load recipes. A packer waits for the exact recipe ingredients; it never dispatches an underfilled pod.
 
-The filled cargo-specific item is unstackable. Unpacking returns the empty reusable pod and its cargo. The logical pod identity and remaining energy survive the filled/empty conversion.
+Each filled cargo-and-pod-quality-specific item is unstackable. Unpacking returns the empty reusable pod and its cargo. The logical pod identity and remaining energy survive the filled/empty conversion.
 
 ### Full-load quantity and native rocket weight
 
@@ -182,39 +182,51 @@ Let:
 - (w_i) = final native item weight of cargo item (i).
 - (b_i) = native stack size of cargo item (i).
 
-For each eligible cargo item:
+Pod quality is an approved capacity progression: higher-quality pods gain both cargo slots and permitted payload mass. These two limits scale together, not independently.
+
+Let:
+- `S_0` = normal-quality cargo stack slots.
+- `M_0` = normal-quality maximum cargo payload mass.
+- `S_q` = actual slot capacity at pod quality `q`.
+- `M_q` = maximum payload mass at pod quality `q`.
+- `w_i` = final native item weight of cargo item `i`.
+- `b_i` = native stack size of cargo item `i`.
+
+Maintain proportional scaling:
 
 ```
-N_i = min(S * b_i, floor(M / w_i))
+M_q = M_0 * S_q / S_0
+N_i,q = min(S_q * b_i, floor(M_q / w_i))
 ```
 
-The recipe consumes exactly (N_i) items. If the result is zero or cannot be represented safely, do not generate a recipe; report the item for review.
+Each recipe consumes exactly `N_i,q` items of one cargo prototype for one pod quality. Generate the matching filled cargo variant for that cargo type and pod quality. If the result is zero or cannot be represented safely, do not generate a recipe; report the item for review.
 
-Set the filled variant's native item weight explicitly:
+Set each filled variant's native item weight explicitly:
 
 ```
-filled_pod_weight_i = pod_tare_weight + (N_i * w_i)
+filled_pod_weight_i,q = pod_tare_weight + (N_i,q * w_i)
 ```
 
-The empty pod weighs its tare. Tare includes the reusable shell and energy-storage hardware. Energy Storage research improves capacity/density; it does not silently add cargo mass.
+The empty pod weighs its tare. Tare includes the reusable shell and energy-storage hardware. Energy Storage research improves energy capacity/density; it does not silently add cargo mass.
 
-**Do not rely on automatic recipe-derived item weight.** Factorio applies `ingredient_to_weight_coefficient` and recipe-ordering rules to automatic weight. Set explicit weight on every filled variant and verify actual Space Age rocket loading. The full cargo payload must never disappear because it is represented by a pod item.
+**Do not rely on automatic recipe-derived item weight.** Factorio applies `ingredient_to_weight_coefficient` and recipe-ordering rules to automatic weight. A single item prototype has one static weight; it cannot represent different payload weights for different stack quality values. Use a distinct filled prototype per cargo type and pod-quality level (or prove an equally exact native representation), with explicit weight on each. Verify actual Space Age rocket loading at every supported pod quality. The full cargo payload must never disappear because it is represented by a pod item.
 
-Determine (S), (M) and tare from real Py cargo and journey examples. Use engine-native weight units; do not guess kilogram conversions.
+Determine `S_0`, `M_0`, quality scaling and tare from real Py cargo and journey examples. Use engine-native weight units; do not guess kilogram conversions.
 
 ### Sealed cargo-specific filled pod items
 
-Candidate representation: one `item-with-tags` prototype variant per eligible cargo item. It is sealed and is not an `item-with-inventory`.
+Candidate representation: one sealed `item-with-tags` filled prototype for each eligible cargo prototype **and each supported pod-quality level**. It is not an `item-with-inventory`.
 
 Its tags contain a bounded manifest:
 - logical pod serial;
+- pod quality/capacity level;
 - cargo prototype and exact quantity;
 - cargo quality batches;
 - each batch's remaining spoilage state;
 - stored energy in joules;
 - last accounted tick and parameters needed for energy accounting.
 
-This supports different quality/freshness batches of the same item prototype while enforcing one cargo type per pod. It exposes no nested inventory for manual insertion or extraction. Empty pods are also unstackable and carry their serial and residual energy.
+This preserves different cargo-quality/freshness batches of the same cargo prototype while enforcing one cargo type per pod. It exposes no nested inventory for manual insertion or extraction. Empty pods are unstackable and retain their pod quality, serial and residual energy. The pack/unpack conversion must return the same logical pod at the same pod quality.
 
 The cargo is represented by the filled pod's self-contained item data while in transit. On unpacking, reconstruct the original cargo stacks, quality and freshness. This is a deliberate recipe-container representation, not a mixed-cargo inventory.
 
@@ -240,7 +252,7 @@ If a normal crafting-machine path cannot guarantee this, use a small script-cont
 
 ### Quality and capacity
 
-Cargo quality must survive packing, transit and unpacking. The previous draft's assumption that native pod quality automatically scales slots and payload was not a confirmed maintainer decision. Do not copy it by default. The baseline recipe model uses a fixed full-load quantity per cargo type, derived from pod slot and mass limits. If pod quality is to change payload, prove a weight-safe representation and obtain an explicit design decision first.
+Cargo quality must survive packing, transit and unpacking. Pod quality is a separate, approved progression: higher pod quality increases both cargo slots and permitted payload mass proportionally. The exact full-load quantity therefore depends on both cargo prototype and pod quality. This is not an MK equipment ladder; it is the agreed native-quality capacity progression. Each filled cargo/quality variant must have an explicit weight matching its exact payload. Preserve the empty pod's quality through packing and unpacking.
 
 ## 7. Equipment and recipes
 
@@ -260,7 +272,7 @@ Recipe design must fit the actual Py economy:
 - Stationary freezer: suitable Py warehouse role plus cryogenic/electrical machinery and insulation.
 - Pod shell: insulated enclosure plus compact energy-storage and cryogenic components.
 - Packer/unpacker: appropriate Py industrial machinery, handling, control and power components.
-- Filled pod recipes: generated from the eligible perishable list and full-load formula.
+- Filled pod recipes: generated from the eligible perishable list, pod-quality capacity and full-load formula.
 - Unpacking recipes: exact reverse quantity, returning the empty pod.
 
 Audit current Full Py/PyHardMode recipes, technology availability and science stages before choosing ingredients. No MK cooling components or tiered pod products. Base pods must be available at a useful early-to-mid stage.

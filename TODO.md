@@ -33,6 +33,7 @@ Use minimal disposable headless experiments. Do not build the full pod system un
 - [ ] Prove native spoil results and quality changes when cargo expires inside a pod.
 - [ ] Set explicit native `ItemPrototype.weight` on every filled variant. Verify Space Age rocket capacity includes pod tare plus exact payload. Never rely on automatic recipe-derived weight.
 - [ ] Prove one cargo type, exact full load, no partial output and no mixed cargo.
+- [ ] Prove pod-quality progression changes both slot allowance and payload mass proportionally, and that every cargo/quality filled variant has the correct explicit rocket weight.
 - [ ] Prove sealed pods have no manual inventory access or alternate payload bypass.
 - [ ] Prove logical pod serial and remaining energy survive empty/filled conversion.
 - [ ] If any essential requirement cannot be enforced, stop and report the engine limitation.
@@ -90,19 +91,20 @@ Use minimal disposable headless experiments. Do not build the full pod system un
 
 ## G. Full-load pod recipes and machinery
 
-- [ ] Set provisional cargo slot count, maximum payload mass and pod tare using representative Py cargo and rocket journeys.
-- [ ] Calculate each cargo's exact full-load quantity from native item weight, stack size, slot limit and payload mass.
-- [ ] Generate one unstackable cargo-specific filled variant per eligible item with explicit tare-plus-payload weight.
-- [ ] Generate packing recipe: one empty pod plus exactly the full-load quantity of one cargo type.
-- [ ] Generate reverse unpacking recipe: one filled pod into one empty pod plus exact cargo quantity.
+- [ ] Set normal-quality cargo slot count, maximum payload mass and pod tare using representative Py cargo and rocket journeys.
+- [ ] Audit native pod quality levels and define proportional slot and payload-mass scaling; higher quality must increase both.
+- [ ] Calculate exact full-load quantity for every cargo prototype at every pod quality from native item weight, stack size, slot allowance and payload mass.
+- [ ] Generate an unstackable filled variant for each cargo-type/pod-quality combination, with explicit tare-plus-payload weight.
+- [ ] Generate packing recipe: one empty pod of a given quality plus exactly the full-load quantity of one cargo type.
+- [ ] Generate reverse unpacking recipe: one matching filled variant into one empty pod of the same quality plus exact cargo quantity.
 - [ ] Ensure packer never mixes cargo types or emits partial pods.
 - [ ] Ensure mixed input inventories cannot make it consume the wrong cargo or deadlock indefinitely.
 - [ ] Capture cargo quality/freshness batches before packing and store them in filled-item tags.
-- [ ] Preserve logical pod serial and energy through conversion.
+- [ ] Preserve pod quality, logical pod serial and energy through conversion.
 - [ ] Ensure blocked outputs retain cargo, metadata and energy.
 - [ ] Restore cargo and return the same logical empty pod on unpack.
 
-**Acceptance:** One recipe is one complete load of one item prototype. No underfilled, mixed, manually opened or overweight pod.
+**Acceptance:** Each recipe is one complete load of one item prototype at one pod quality. Higher pod quality increases both slots and payload mass. No underfilled, mixed, manually opened or overweight pod.
 
 ## H. Pod energy and research
 
