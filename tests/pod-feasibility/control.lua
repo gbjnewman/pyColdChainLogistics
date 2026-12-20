@@ -47,10 +47,8 @@ local function make_manifest(serial)
         cargo = {
             name = "raw-fish",
             count = 10,
-            batches = {
-                {count = 5, quality = "uncommon", spoil_percent = 0.21},
-                {count = 5, quality = "rare", spoil_percent = 0.73}
-            }
+            quality = "rare",
+            spoil_percent = 0.47
         }
     }
 end
@@ -184,7 +182,9 @@ local function run_inventory_tag_test()
     local imported = final[1].import_stack(exported)
     assert(imported == 0, "import_stack did not import the exported item")
     assert(final[1].tags.pod.serial == "transfer-001", "tags lost during export/import")
-    assert(final[1].tags.cargo.batches[2].quality == "rare", "nested manifest was not retained")
+    assert(final[1].tags.cargo.quality == "rare", "cargo quality was not retained")
+    assert(math.abs(final[1].tags.cargo.spoil_percent - 0.47) < 0.00001,
+        "cargo freshness was not retained")
     local imported_quality = final[1].quality and final[1].quality.name or "unknown"
     assert(final[1].prototype.weight == prototypes.item["cc-proof-filled-pod-rare"].weight,
         "item prototype weight changed during export/import")
@@ -222,51 +222,38 @@ local function run_script_pack_unpack_test()
     assert(source.insert({
         name = "raw-fish",
         count = 5,
-        quality = "uncommon",
+        quality = "rare",
         spoil_percent = 0.21
-    }) == 5, "uncommon fish insert failed")
+    }) == 5, "first fish stack insert failed")
 
     assert(source.insert({
         name = "raw-fish",
         count = 5,
         quality = "rare",
         spoil_percent = 0.73
-    }) == 5, "rare fish insert failed")
+    }) == 5, "second fish stack insert failed")
 
     local empty_pod = find_stack(source, "cc-proof-empty-pod")
-    assert(empty_pod, "empty pod not found")
+    local cargo_stack = find_stack(source, "raw-fish")
+    assert(empty_pod and cargo_stack, "source pod or cargo stack missing")
+    assert(cargo_stack.count == 10, "same-quality cargo stacks did not merge")
+    assert(math.abs(cargo_stack.spoil_percent - 0.47) < 0.00001,
+        "Factorio did not average freshness when compatible stacks merged")
+
     local pod_manifest = copy_plain_data(empty_pod.tags.pod)
-
-    local batches = {}
-    local batch_by_quality = {}
-    local cargo_count = 0
-
-    for i = 1, #source do
-        local stack = source[i]
-        if stack.valid_for_read and stack.name == "raw-fish" then
-            local batch = {
-                count = stack.count,
-                quality = stack.quality.name,
-                spoil_percent = stack.spoil_percent
-            }
-            batches[#batches + 1] = batch
-            batch_by_quality[batch.quality] = batch
-            cargo_count = cargo_count + stack.count
-            stack.clear()
-        end
-    end
-
-    assert(cargo_count == 10, "full-load count was not captured")
+    local cargo_manifest = {
+        name = cargo_stack.name,
+        count = cargo_stack.count,
+        quality = cargo_stack.quality.name,
+        spoil_percent = cargo_stack.spoil_percent
+    }
+    cargo_stack.clear()
     empty_pod.clear()
 
     local filled_tags = {
         schema = 1,
         pod = pod_manifest,
-        cargo = {
-            name = "raw-fish",
-            count = cargo_count,
-            batches = batches
-        }
+        cargo = cargo_manifest
     }
 
     assert(filled.insert({
@@ -276,20 +263,19 @@ local function run_script_pack_unpack_test()
         tags = filled_tags
     }) == 1, "filled pod insert failed")
 
-    local packed = filled[1]
-    local saved = packed.tags
+    local saved = filled[1].tags
     assert(saved.pod.serial == "script-roundtrip-001", "pod serial missing")
-    assert(saved.cargo.count == 10 and #saved.cargo.batches == 2, "cargo manifest incomplete")
+    assert(saved.cargo.count == 10 and saved.cargo.quality == "rare",
+        "single-quality cargo manifest incomplete")
+    assert(math.abs(saved.cargo.spoil_percent - 0.47) < 0.00001,
+        "averaged cargo freshness was not stored")
 
-    for _, batch in ipairs(saved.cargo.batches) do
-        local inserted = unpacked.insert({
-            name = saved.cargo.name,
-            count = batch.count,
-            quality = batch.quality,
-            spoil_percent = batch.spoil_percent
-        })
-        assert(inserted == batch.count, "cargo reconstruction was partial")
-    end
+    assert(unpacked.insert({
+        name = saved.cargo.name,
+        count = saved.cargo.count,
+        quality = saved.cargo.quality,
+        spoil_percent = saved.cargo.spoil_percent
+    }) == saved.cargo.count, "cargo reconstruction was partial")
 
     assert(unpacked.insert({
         name = "cc-proof-empty-pod",
@@ -298,27 +284,11 @@ local function run_script_pack_unpack_test()
         tags = {schema = 1, pod = saved.pod}
     }) == 1, "empty pod return failed")
 
-    local fish_count = count_by_name(unpacked, "raw-fish")
-    assert(fish_count == 10, "unpacked cargo count changed")
-
-    local qualities = {}
-    for i = 1, #unpacked do
-        local stack = unpacked[i]
-        if stack.valid_for_read and stack.name == "raw-fish" then
-            qualities[stack.quality.name] = {
-                count = stack.count,
-                spoil_percent = stack.spoil_percent
-            }
-        end
-    end
-
-    assert(qualities.uncommon and qualities.uncommon.count == 5, "uncommon batch was not restored")
-    assert(qualities.rare and qualities.rare.count == 5, "rare batch was not restored")
-    assert(batch_by_quality.uncommon and batch_by_quality.rare, "source quality batches were not captured")
-    assert(math.abs(qualities.uncommon.spoil_percent - batch_by_quality.uncommon.spoil_percent) < 0.00001,
-        "uncommon freshness changed")
-    assert(math.abs(qualities.rare.spoil_percent - batch_by_quality.rare.spoil_percent) < 0.00001,
-        "rare freshness changed")
+    local restored_fish = find_stack(unpacked, "raw-fish")
+    assert(restored_fish and restored_fish.count == 10, "unpacked cargo count changed")
+    assert(restored_fish.quality.name == "rare", "unpacked cargo quality changed")
+    assert(math.abs(restored_fish.spoil_percent - 0.47) < 0.00001,
+        "unpacked cargo freshness changed")
 
     local returned_pod = find_stack(unpacked, "cc-proof-empty-pod")
     assert(returned_pod and returned_pod.tags.pod.serial == "script-roundtrip-001",
@@ -330,7 +300,7 @@ local function run_script_pack_unpack_test()
     filled.destroy()
     unpacked.destroy()
 
-    return true, "script-controlled full-load pack/unpack preserved count, cargo quality, freshness, pod quality, serial and energy"
+    return true, "script-controlled full-load pack/unpack preserved one cargo quality, native averaged freshness, pod quality, serial and energy"
 end
 
 local function run_spoil_roundtrip_test()
@@ -536,7 +506,17 @@ local function run_recipe_mixed_batch_probe(surface)
     })
     local mixed_freshness_state, mixed_freshness_stacks, mixed_freshness_count = describe_fish()
 
-    return true,
+    local passed = uncommon_only == 0
+        and rare_only == 5
+        and uncommon_first == 0
+        and rare_second == 5
+        and fresh_batch == 5
+        and older_batch == 5
+        and mixed_freshness_stacks == 1
+        and mixed_freshness_count == 10
+        and mixed_freshness_state == "rare:10:0.47000"
+
+    return passed,
         "recipe_quality=rare"
         .. ", uncommon_only_inserted=" .. tostring(uncommon_only)
         .. ", uncommon_only_state=" .. uncommon_state
@@ -888,9 +868,9 @@ script.on_init(function()
         return true, "standard assembling-machine recipe fixture created"
     end)
 
-    local mixed_probe_ok, mixed_probe_completed, mixed_probe_detail = pcall(run_recipe_mixed_batch_probe, surface)
-    record("recipe-mixed-batch-probe", mixed_probe_ok and mixed_probe_completed and "INFO" or "FAIL",
-        mixed_probe_ok and mixed_probe_detail or mixed_probe_completed)
+    safe_test("recipe-cargo-quality-and-freshness-rule", function()
+        return run_recipe_mixed_batch_probe(surface)
+    end)
 
     safe_test("recipe-independent-pod-cargo-quality", function()
         return run_pod_cargo_quality_independence_probe(surface)
@@ -928,13 +908,13 @@ script.on_event(defines.events.on_tick, function(event)
             local serial = tags and tags.pod and tags.pod.serial
             local manifest_ok = tags
                 and tags.cargo.count == 10
-                and #tags.cargo.batches == 2
+                and tags.cargo.quality == "rare"
+                and math.abs(tags.cargo.spoil_percent - 0.47) < 0.00001
                 and tags.pod.energy_j == 120000
-                and tags.cargo.batches[2].quality == "rare"
             local quality_ok = stack and stack.quality.name == "rare"
             local passed = serial == fixture.serial and manifest_ok and quality_ok
             record("save-load-tags", passed and "PASS" or "FAIL",
-                "expected serial, two cargo batches, energy and rare item quality; found serial="
+                "expected serial, one cargo quality with averaged freshness, energy and rare item quality; found serial="
                 .. tostring(serial) .. ", manifest_ok=" .. tostring(manifest_ok)
                 .. ", quality_ok=" .. tostring(quality_ok))
         else

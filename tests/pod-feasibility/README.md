@@ -19,7 +19,7 @@ Enable **Py Cold Chain Pod Feasibility Lab** and start a new test save. Do not l
 The lab automatically tests:
 
 1. Nested `item-with-tags` manifests through inventory insert, inventory transfer, export and import.
-2. A script-controlled full-load pack/unpack round trip with two cargo quality/freshness batches, a reusable pod serial and stored energy.
+2. A script-controlled full-load pack/unpack round trip with one cargo quality and Factorio-native averaged freshness, plus reusable pod identity and stored energy.
 3. Exact restoration of cargo quality and `spoil_percent`, including the native spoil result.
 4. Explicit per-prototype item weights and how those weights contribute to `LuaInventory.weight`.
 5. A normal assembling-machine recipe with `raise_on_crafted`: whether the input inventory can be snapshotted before crafting starts, when the output becomes visible to `RecipeCraftedEvent`, and whether the output's tags can be written in the event or on the following tick.
@@ -27,7 +27,7 @@ The lab automatically tests:
 7. Tagged pod insertion into the platform hub, platform structural mass reporting, and rocket cargo weight limits.
 8. Save/load persistence of a tagged filled pod.
 
-The recipe experiment is intentionally observational. A second recipe checks that a rare pod can be packed with normal-quality cargo and that the resulting filled prototype retains its rare weight. The event callback does not receive consumed ingredient stacks; the lab checks whether a pre-craft `on_tick` snapshot is available and whether the crafted output can be tagged.
+The recipe experiment checks that incompatible cargo quality is rejected, same-quality freshness values merge using Factorio's native average, and a rare pod can be packed with normal-quality cargo while retaining its rare item quality and weight. The event callback does not receive consumed ingredient stacks; the lab checks whether a pre-craft `on_tick` snapshot is available and whether the crafted output can be tagged.
 
 ## Commands
 
