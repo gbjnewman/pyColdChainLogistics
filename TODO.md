@@ -83,11 +83,11 @@ Use minimal disposable headless experiments. Do not build the full pod system un
 - [ ] Design packer/unpacker using appropriate Py industrial machinery, handling, control and power components.
 - [ ] Make base pods and packer/unpacker available at a useful early-to-mid Py stage, not behind late-game or Space Age-only research.
 - [ ] Select exact Cryogenic Engineering prerequisites/science packs from the current Py/PyHM tree.
-- [ ] Generate one full-load packing and one unpacking recipe for every eligible perishable prototype.
+- [ ] Generate a full-load packing/unpacking recipe pair for every eligible perishable prototype at each supported pod quality.
 - [ ] Ensure recipes are machine-only and cannot be hand-crafted to bypass the packer.
 - [ ] No MK cooling components or tiered pod products.
 
-**Acceptance:** Recipes fit real Py progression; base pods are available at a useful stage; each eligible item has a valid recipe pair.
+**Acceptance:** Recipes fit real Py progression; base pods are available at a useful stage; each eligible item has a valid recipe pair at each supported pod quality.
 
 ## G. Full-load pod recipes and machinery
 
