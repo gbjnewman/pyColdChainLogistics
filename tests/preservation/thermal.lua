@@ -166,7 +166,8 @@ return function()
         assert(proxy.type == "electric-energy-interface",
             "The powered freezer is not using the runtime-adjustable interface")
         local base_usage = proxy.power_usage
-        local base_flow = proxy.get_electric_input_flow_limit()
+        local base_flow = proxy.input_flow_limit
+        assert(base_flow > 0, "Freezer interface has no native input-flow limit")
         local capacity = proxy.electric_buffer_size
         local other_usage = other_proxy.power_usage
         force.technologies[thermal.tiers[4].id].researched = true
@@ -189,8 +190,9 @@ return function()
             local scale = percent / 100
             assert(math.abs(proxy.power_usage - base_usage * scale) < 1,
                 "Thermal Efficiency level " .. (level - 1) .. " set the wrong maintenance draw")
-            assert(math.abs(proxy.get_electric_input_flow_limit() - base_flow * scale) < 1,
-                "Thermal Efficiency level " .. (level - 1) .. " set the wrong charging limit")
+            assert(math.abs(proxy.input_flow_limit - base_flow * scale) < 1,
+                "Thermal Efficiency level " .. (level - 1) .. " set the wrong charging limit: expected "
+                .. (base_flow * scale) .. ", got " .. tostring(proxy.input_flow_limit))
             assert(other_proxy.power_usage == other_usage,
                 "Thermal Efficiency leaked between forces")
             assert(proxy.electric_buffer_size == capacity,

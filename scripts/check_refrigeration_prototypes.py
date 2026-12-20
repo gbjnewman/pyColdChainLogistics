@@ -593,7 +593,11 @@ def check(data, full_py, industry, space_age, transport_drones=False):
     assert proxy["energy_source"].get("input_flow_limit")
     assert proxy.get("energy_usage")
     if space_age:
-        assert proxy["heating_energy"] == legacy_proxy["heating_energy"]
+        heat_proxy = data["roboport"]["cold-chain-heat-proxy"]
+        assert heat_proxy["collision_box"] == data["container"][name]["collision_box"]
+        assert heat_proxy["heating_energy"] == legacy_proxy["heating_energy"]
+        assert heat_proxy["energy_usage"] == "0W"
+        assert heat_proxy["energy_source"]["input_flow_limit"] == "0W"
 
     for level in range(1, 11):
         efficiency = tech[f"cold-chain-thermal-efficiency-{level}"]
