@@ -188,12 +188,10 @@ local function track(entity)
             end
             cold_state = cold.new(proxy.electric_buffer_size, 0, game.tick)
             base_power_usage = proxy.power_usage
-            -- The EII runtime limit is the sole input cap. The energy-source
-            -- prototype intentionally has no second buffer-recharge limit.
-            base_input_flow_limit = base_power_usage * 3 / 60
-            proxy.input_flow_limit = base_input_flow_limit
-            thermal_research.apply_freezer(proxy, entity.force,
-                base_power_usage, base_input_flow_limit)
+            -- The prototype energy source owns buffer charging. Disable the
+            -- EII's separate direct-input path so it cannot charge the buffer twice.
+            proxy.input_flow_limit = 0
+            thermal_research.apply_freezer(proxy, entity.force, base_power_usage)
         end
     end
 
@@ -219,7 +217,6 @@ local function track(entity)
             cold_state = cold_state,
             cold_seen = cold_state and 0 or nil,
             base_power_usage = base_power_usage,
-            base_input_flow_limit = base_input_flow_limit,
             inventory = spec.inventory,
             from = from,
             to = to < slots and to or slots,
@@ -500,10 +497,8 @@ local function reset_preservation_timing(tick)
                 proxy.electric_interface_mode = defines.electric_interface_mode.secondary_input
                 proxy.energy = math.min(energy, proxy.electric_buffer_size)
                 local base_power_usage = proxy.power_usage
-                local base_input_flow_limit = base_power_usage * 3 / 60
-                proxy.input_flow_limit = base_input_flow_limit
-                thermal_research.apply_freezer(proxy, entity.force,
-                    base_power_usage, base_input_flow_limit)
+                proxy.input_flow_limit = 0
+                thermal_research.apply_freezer(proxy, entity.force, base_power_usage)
                 local previous_heat_proxy = entry.heat_proxy
                 if previous_heat_proxy and previous_heat_proxy.valid then previous_heat_proxy.destroy() end
                 local heat_proxy

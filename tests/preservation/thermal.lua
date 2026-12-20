@@ -153,7 +153,7 @@ return function()
         end)
     end)
 
-    test("Thermal Efficiency scales freezer power and network draw", function()
+    test("Thermal Efficiency scales maintenance power and preserves charge throughput", function()
         local force = game.create_force("pccl-efficiency-power-a")
         local other = game.create_force("pccl-efficiency-power-b")
         local freezer_name = prototypes.entity["freezing-py-warehouse-basic"]
@@ -166,8 +166,10 @@ return function()
         assert(proxy.type == "electric-energy-interface",
             "The powered freezer is not using the runtime-adjustable interface")
         local base_usage = proxy.power_usage
-        local base_flow = proxy.input_flow_limit
-        assert(base_flow > 0, "Freezer interface has no native input-flow limit")
+        local base_flow = proxy.get_electric_input_flow_limit()
+        assert(base_flow and base_flow > 0, "Freezer source has no buffer-recharge limit")
+        assert(proxy.input_flow_limit == 0,
+            "Freezer EII direct-input path should be disabled")
         local capacity = proxy.electric_buffer_size
         local other_usage = other_proxy.power_usage
         force.technologies[thermal.tiers[4].id].researched = true
@@ -190,9 +192,9 @@ return function()
             local scale = percent / 100
             assert(math.abs(proxy.power_usage - base_usage * scale) < 1,
                 "Thermal Efficiency level " .. (level - 1) .. " set the wrong maintenance draw")
-            assert(math.abs(proxy.input_flow_limit - base_flow * scale) < 1,
-                "Thermal Efficiency level " .. (level - 1) .. " set the wrong charging limit: expected "
-                .. (base_flow * scale) .. ", got " .. tostring(proxy.input_flow_limit))
+            assert(proxy.input_flow_limit == 0
+                and math.abs(proxy.get_electric_input_flow_limit() - base_flow) < 1,
+                "Thermal Efficiency changed the fixed buffer-recharge throughput or enabled direct input")
             assert(other_proxy.power_usage == other_usage,
                 "Thermal Efficiency leaked between forces")
             assert(proxy.electric_buffer_size == capacity,
@@ -214,13 +216,14 @@ return function()
         register_fixture(generator)
         generator.power_production = watts_to_joules_per_tick(100000000)
         generator.power_usage = 0
+        generator.output_flow_limit = watts_to_joules_per_tick(10000000)
         generator.energy = generator.electric_buffer_size
         assert(pole.electric_network_id == proxy.electric_network_id
             and pole.electric_network_id == generator.electric_network_id,
             "The efficiency test power network is not connected")
 
         local expected_usage = base_usage * 0.25 * 60
-        local expected_input = base_flow * 0.25 * 60
+        local expected_input = 10000000
         proxy.energy = 0
         after_ticks(360, function()
             local seconds = 6
@@ -241,8 +244,9 @@ return function()
             local late_freezer = create_entity(freezer_name, force)
             local late_proxy = assert(scheduler.entry_for(late_freezer.unit_number)).proxy
             assert(math.abs(late_proxy.power_usage - base_usage * 0.25) < 1
-                and math.abs(late_proxy.input_flow_limit - base_flow * 0.25) < 1,
-                "A freezer built after research did not inherit both efficiency limits")
+                and late_proxy.input_flow_limit == 0
+                and math.abs(late_proxy.get_electric_input_flow_limit() - base_flow) < 1,
+                "A freezer built after research did not inherit efficiency and buffer-charge settings")
             game.merge_forces(force, game.forces.neutral)
             game.merge_forces(other, game.forces.neutral)
         end)
@@ -328,7 +332,7 @@ return function()
 
         local idle = settings.startup["fridge-power-consumption"].value * 1000000
         local capacity = settings.startup["fridge-power-capacity"].value * 1000000
-        local input_limit = proxy.input_flow_limit * 60
+        local input_limit = proxy.get_electric_input_flow_limit() * 60
         assert(math.abs(input_limit - idle * 3) < 1,
             "Freezer input-flow limit does not match its configured 3x charging limit")
         assert(math.abs(proxy.electric_buffer_size - capacity) < 1,
@@ -470,7 +474,7 @@ return function()
             and pole.electric_network_id == generator.electric_network_id,
             "Underpowered source and freezer are not on the same network")
         local idle = settings.startup["fridge-power-consumption"].value * 1000000
-        local input_limit = proxy.input_flow_limit * 60
+        local input_limit = proxy.get_electric_input_flow_limit() * 60
         assert(math.abs(input_limit - idle * 3) < 1,
             "Freezer input-flow limit does not match its configured 3x charging limit")
         assert(supply_watts < idle,

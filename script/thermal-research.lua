@@ -25,10 +25,10 @@ end
 
 -- EII power fields are joules per tick. Preserve prototype baselines so
 -- research changes never compound a previously scaled value.
-function research.apply_freezer(proxy, force, base_power_usage, base_input_flow_limit)
+function research.apply_freezer(proxy, force, base_power_usage)
     local scale = efficiency_scale(efficiency_level(force))
     proxy.power_usage = base_power_usage * scale
-    proxy.input_flow_limit = base_input_flow_limit * scale
+    proxy.input_flow_limit = 0
 end
 
 -- Called only on force research/lifecycle events, never from the tick loop.
@@ -44,10 +44,10 @@ function research.sync_efficiency(force)
             and entry.entity.force.index == index then
             local proxy = entry.proxy
             if proxy and proxy.valid then
-                assert(entry.base_power_usage and entry.base_input_flow_limit,
+                assert(entry.base_power_usage,
                     "Cold freezer is missing its prototype power baseline")
                 proxy.power_usage = entry.base_power_usage * scale
-                proxy.input_flow_limit = entry.base_input_flow_limit * scale
+                proxy.input_flow_limit = 0
             end
         end
     end
