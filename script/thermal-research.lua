@@ -24,8 +24,8 @@ function research.efficiency_level(force)
 end
 
 -- EII power fields are joules per tick. Preserve the prototype baseline so
--- research changes never compound a previously scaled value. The source
--- refill limit remains prototype-defined; the separate direct-input path is disabled.
+-- research changes never compound a previously scaled value. The prototype
+-- energy-source limit controls buffer refill; a zero EII input cap blocks intake.
 function research.apply_freezer(proxy, force, base_power_usage)
     local scale = efficiency_scale(efficiency_level(force))
     proxy.power_usage = base_power_usage * scale
