@@ -33,7 +33,7 @@ data:extend({
                 name = "cc-proof-empty-pod",
                 amount = 1,
                 quality_min = "normal",
-                quality_max = "legendary"
+                quality_max = "normal"
             },
             {
                 type = "item",
@@ -70,8 +70,8 @@ data:extend({
                 type = "item",
                 name = "cc-proof-empty-pod",
                 amount = 1,
-                quality_min = "normal",
-                quality_max = "legendary"
+                quality_min = "rare",
+                quality_max = "rare"
             },
             {
                 type = "item",
