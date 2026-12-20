@@ -339,8 +339,8 @@ local function run_spoil_roundtrip_test()
     assert(copy.quality.name == definition.quality, "quality was not restored")
     assert(freshness_delta < 0.00001, "spoil_percent was not restored")
 
-    original.spoil()
-    copy.spoil()
+    original.spoil_tick = game.tick - 1
+    copy.spoil_tick = game.tick - 1
 
     local same_spoil_result = original.name == copy.name
         and original.quality.name == copy.quality.name
@@ -557,14 +557,17 @@ local function run_rocket_weight_test(surface)
         return "SKIP", "rocket silo is not available"
     end
 
-    local candidates = {
-        silo.get_inventory(defines.inventory.rocket_silo_rocket),
-        silo.get_inventory(defines.inventory.rocket_silo_attached_cargo_unit)
+    local inventory
+    local inventory_indexes = {
+        defines.inventory.rocket_silo_rocket,
+        defines.inventory.rocket_silo_attached_cargo_unit
     }
 
-    local inventory
-    for _, candidate in ipairs(candidates) do
-        if candidate and candidate.max_weight then
+    for _, inventory_index in ipairs(inventory_indexes) do
+        local ok, candidate = pcall(function()
+            return silo.get_inventory(inventory_index)
+        end)
+        if ok and candidate and candidate.max_weight then
             inventory = candidate
             break
         end
