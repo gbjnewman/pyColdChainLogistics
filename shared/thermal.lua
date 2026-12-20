@@ -7,8 +7,8 @@ local thermal = {}
 -- has one passive variant, regardless of the research level.
 thermal.active_tiers = 3
 
--- Powered-freezer maintenance and charging demand, as a percentage of the
--- prototype baseline. Index 1 is the unresearched level 0.
+-- Powered-freezer maintenance energy consumption, as a percentage of the
+-- prototype baseline. The prototype buffer-recharge limit remains unchanged.
 thermal.efficiency_technology = "cold-chain-thermal-efficiency"
 thermal.efficiency_max_level = 10
 thermal.efficiency_energy_percent = {100, 89, 79, 69, 60, 52, 44, 37, 32, 27, 25}
