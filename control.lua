@@ -1,6 +1,11 @@
 local Perishables = require("shared.perishables")
 
 local function log_runtime_perishable_audit()
+    if not prototypes.quality or not prototypes.quality.normal then
+        log("[Py Cold Chain] Runtime perishable prototype audit skipped: normal quality prototype unavailable")
+        return
+    end
+
     local qualities = {}
     for name, quality in pairs(prototypes.quality) do
         qualities[#qualities + 1] = {name = name, prototype = quality}
@@ -16,8 +21,10 @@ local function log_runtime_perishable_audit()
         local quality_results = {}
         for _, quality in ipairs(qualities) do
             local ok, accepted = pcall(Perishables.is_eligible, prototype, active_mods, quality.prototype)
-            if ok and accepted then
-                local ticks = prototype.get_spoil_ticks(quality.prototype)
+            if not ok then
+                log("[Py Cold Chain] Runtime perishable eligibility error for " .. name .. ": " .. tostring(accepted))
+            elseif accepted then
+                local ticks = Perishables.get_spoil_ticks(prototype, quality.prototype)
                 quality_results[#quality_results + 1] = quality.name .. ":" .. tostring(ticks)
             end
         end

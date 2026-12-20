@@ -39,6 +39,10 @@ local function exclusion_reason(prototype, active_mods)
     return nil
 end
 
+function M.get_spoil_ticks(prototype, quality)
+    return get_spoil_ticks(prototype, quality)
+end
+
 function M.is_eligible(prototype, active_mods, quality)
     if not prototype or type(prototype.stack_size) ~= "number" or prototype.stack_size <= 0 then
         return false
