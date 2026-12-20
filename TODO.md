@@ -13,7 +13,7 @@ Work in cohesive blocks. The new specification is authoritative. Do not use the 
 - [x] Set redesigned release target to 2.0.0. Do not create a second mod ID, listing or repository.
 - [ ] Establish Factorio 2.1.25 as the initial minimum and verify API contracts against it.
 - [ ] Establish supported configurations: Full Py, PyHardMode, Pyanodons-supported Space Age and optional AAI Loaders.
-- [ ] Audit current Py dependencies and data-stage ordering; do not assume arbitrary Py + vanilla Space Age combinations are supported.
+- [x] Add optional load-order dependencies for current Py gameplay modules, PyHardMode, Pyanodons post-processing, AAI Loaders and Space Age. Actual Full Py/PyHM runtime compatibility audit remains pending.
 - [x] Create minimal Factorio skeleton, packaging validation, local dev installation instructions and focused headless CI configuration from the repository template.
 - [x] Observe passing packaging and pinned headless fresh-map smoke checks (PR #147); this is not a Py compatibility or pod feasibility test.
 - [x] Keep AGENTS.md aligned with the new specification and deferred-migration rule.
@@ -49,11 +49,15 @@ Use minimal disposable headless experiments. Do not build the full pod system un
 
 ## C. Perishable eligibility and Py audit
 
-- [ ] Reuse the previous policy: all spoilable item prototypes by default, excluding `py-nuclear`.
-- [ ] When Py Alternative Energy is active, also exclude `redhot-coke`, `time-crystal`, `charged-auog` and `charged-dingrit`.
-- [ ] Run a fresh read-only spoilage audit against current Full Py and PyHardMode.
+- [x] Implement the shared eligibility predicate: positive spoil timer by default, excluding the `py-nuclear` subgroup.
+- [x] Apply the conditional Py Alternative Energy exclusions: `redhot-coke`, `time-crystal`, `charged-auog` and `charged-dingrit`.
+- [x] Add a data-stage audit that enumerates eligible and excluded prototypes after optional Py modules load, including stack size, declared native weight and spoil result.
+- [x] Add a runtime audit of resolved item weights and quality-specific spoil timers, so prototype defaults are measured rather than guessed.
+- [x] Restrict pod progression to the five player-facing qualities; exclude Factorio's internal `quality-unknown` prototype.
+- [x] Compare data-stage and runtime weight values; base + Space Age demonstrates that `captive-biter-spawner` has no explicit data-stage weight but resolves to 1,000,000 at runtime. Do not infer or silently substitute missing weights.
+- [ ] Run the read-only audit against the actual supported Full Py and PyHardMode playset and review every result.
 - [ ] Change exclusions only for a documented prototype-level reason.
-- [ ] Use one authoritative eligibility predicate for runtime preservation and recipe generation.
+- [ ] Reuse this same predicate in recipe generation and runtime preservation.
 
 **Acceptance:** Intentional timed transformations remain unaffected and every generated recipe references a valid eligible prototype.
 

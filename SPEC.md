@@ -174,7 +174,7 @@ Each filled cargo-and-pod-quality-specific item is unstackable. Unpacking return
 
 ### Full-load quantity and native rocket weight
 
-Use final Factorio item prototype weights and stack sizes after all Py prototypes are loaded.
+Use final Factorio item prototype weights and stack sizes after all Py prototypes are loaded. Supported pod qualities are exactly `normal`, `uncommon`, `rare`, `epic` and `legendary`; Factorio's internal `quality-unknown` prototype is not a player-facing tier. A data-stage `weight` may be omitted while Factorio still resolves a runtime default. Compare both audits; if a safe data-stage recipe weight cannot be established, report and skip that cargo rather than guessing.
 
 Pod quality is an approved capacity progression: higher-quality pods gain both cargo slots and permitted payload mass. These two limits scale together, not independently.
 

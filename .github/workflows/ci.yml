@@ -42,6 +42,9 @@ jobs:
             luac5.2 -p "$file"
           done
 
+      - name: Test shared perishable eligibility policy
+        run: lua5.2 tests/test_perishables.lua
+
       - name: Run packaging tests
         run: python -m unittest discover -s tests -p 'test_*.py' -v
 
@@ -67,6 +70,9 @@ jobs:
           printf '%s\n' '{"mods":[{"name":"base","enabled":true},{"name":"elevated-rails","enabled":true},{"name":"recycler","enabled":true},{"name":"quality","enabled":true},{"name":"space-age","enabled":true},{"name":"pyColdChainLogistics","enabled":true}]}' > "$mods/mod-list.json"
           "$RUNNER_TEMP/factorio/bin/x64/factorio" --mod-directory "$mods" --create "$RUNNER_TEMP/cold-chain-smoke.zip" 2>&1 | tee "$RUNNER_TEMP/cold-chain-smoke.log"
           grep -F 'Loading mod pyColdChainLogistics 2.0.0' "$RUNNER_TEMP/cold-chain-smoke.log"
+          grep -E 'Perishable prototype audit: [1-9][0-9]* eligible' "$RUNNER_TEMP/cold-chain-smoke.log"
+          grep -E 'Runtime perishable prototype audit: [1-9][0-9]* eligible across 5 qualities' "$RUNNER_TEMP/cold-chain-smoke.log"
+          grep -E 'Runtime perishable prototype audit: [1-9][0-9]* eligible' "$RUNNER_TEMP/cold-chain-smoke.log"
           test -s "$RUNNER_TEMP/cold-chain-smoke.zip"
 
       - name: Upload smoke log
