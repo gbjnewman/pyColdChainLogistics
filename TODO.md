@@ -24,6 +24,12 @@ Work in cohesive blocks. The new specification is authoritative. Do not use the 
 Use minimal disposable headless experiments. Do not build the full pod system until these contracts are proven.
 
 - [ ] Prototype an empty unstackable `item-with-tags` pod and a cargo-specific filled `item-with-tags` variant.
+- [ ] Run the standalone `tests/pod-feasibility` lab on the minimum supported Factorio version and record the exact version plus `[POD-FEASIBILITY]` log.
+- [ ] Verify nested tags through inventory transfer, belts/inserters, cargo wagons, rocket cargo, platform hubs and save/load.
+- [ ] Verify exact cargo quality/freshness reconstruction and native spoil transformation.
+- [ ] Observe `RecipeCraftedEvent` timing, pre-craft input snapshot availability and output-tag mutation; select a script-controlled packer if the native machine path cannot guarantee an exact snapshot.
+- [ ] Verify explicit filled-pod weights against both rocket cargo and platform hub limits.
+- [ ] Count generated filled prototypes and recipes per eligible cargo and pod quality; measure data-stage load and recipe UI impact before choosing the final representation.
 - [ ] Prove tags retain pod serial, cargo manifest, quality/freshness batches and energy through belts, inserters, chests, trains, rockets, platform logistics and save/load.
 - [ ] Prove a full-load recipe creates the filled variant and a reverse recipe restores cargo and the empty pod.
 - [ ] Test `RecipePrototype::raise_on_crafted` and `RecipeCraftedEvent` on Factorio 2.1.25. Establish event timing and output mutation.

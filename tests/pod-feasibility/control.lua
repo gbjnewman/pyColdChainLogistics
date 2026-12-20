@@ -1,0 +1,924 @@
+local BASE_X = 500
+local BASE_Y = 500
+local reload_check_pending = false
+
+local function position(x, y)
+    return {x = BASE_X + x + 0.5, y = BASE_Y + y + 0.5}
+end
+
+local function record(name, status, detail)
+    storage.results = storage.results or {}
+    storage.results[name] = {
+        status = status,
+        detail = tostring(detail or ""),
+        tick = game.tick
+    }
+
+    local line = "[POD-FEASIBILITY] " .. status .. " " .. name .. " - " .. tostring(detail or "")
+    log(line)
+    if #game.players > 0 then
+        game.print(line)
+    end
+end
+
+local function safe_test(name, fn)
+    local ok, passed, detail = pcall(fn)
+    if not ok then
+        record(name, "FAIL", passed)
+    elseif passed == "SKIP" then
+        record(name, "SKIP", detail)
+    elseif passed then
+        record(name, "PASS", detail)
+    else
+        record(name, "FAIL", detail or "condition returned false")
+    end
+end
+
+local function make_manifest(serial)
+    return {
+        schema = 1,
+        pod = {
+            serial = serial,
+            quality = "rare",
+            energy_j = 120000,
+            active_power_w = 200,
+            last_accounted_tick = game.tick
+        },
+        cargo = {
+            name = "raw-fish",
+            count = 10,
+            batches = {
+                {count = 5, quality = "uncommon", spoil_percent = 0.21},
+                {count = 5, quality = "rare", spoil_percent = 0.73}
+            }
+        }
+    }
+end
+
+local function find_stack(inventory, name)
+    if not inventory then
+        return nil
+    end
+
+    for i = 1, #inventory do
+        local stack = inventory[i]
+        if stack.valid_for_read and stack.name == name then
+            return stack
+        end
+    end
+
+    return nil
+end
+
+local function count_by_name(inventory, name)
+    local count = 0
+    if not inventory then
+        return count
+    end
+
+    for i = 1, #inventory do
+        local stack = inventory[i]
+        if stack.valid_for_read and stack.name == name then
+            count = count + stack.count
+        end
+    end
+
+    return count
+end
+
+local function find_entity(surface, name, pos)
+    local area = {
+        {x = pos.x - 0.2, y = pos.y - 0.2},
+        {x = pos.x + 0.2, y = pos.y + 0.2}
+    }
+    local found = surface.find_entities_filtered({name = name, area = area, limit = 1})
+    return found[1]
+end
+
+local function create_entity(surface, name, x, y, direction)
+    local spec = {
+        name = name,
+        position = position(x, y),
+        force = game.forces.player,
+        raise_built = false
+    }
+    if direction then
+        spec.direction = direction
+    end
+
+    local entity = surface.create_entity(spec)
+    if not entity then
+        error("could not create " .. name .. " at " .. x .. "," .. y)
+    end
+    return entity
+end
+
+local function snapshot_inventory(inventory)
+    local snapshot = {tick = game.tick, stacks = {}}
+
+    for i = 1, #inventory do
+        local stack = inventory[i]
+        if stack.valid_for_read then
+            local quality_name = "normal"
+            if stack.quality then
+                quality_name = stack.quality.name
+            end
+
+            local tags
+            local tags_ok, tags_value = pcall(function()
+                return table.deepcopy(stack.tags)
+            end)
+            if tags_ok then
+                tags = tags_value
+            end
+
+            snapshot.stacks[#snapshot.stacks + 1] = {
+                name = stack.name,
+                count = stack.count,
+                quality = quality_name,
+                spoil_percent = stack.spoil_percent or 0,
+                tags = tags
+            }
+        end
+    end
+
+    return snapshot
+end
+
+local function run_inventory_tag_test()
+    local source = game.create_inventory(4)
+    local middle = game.create_inventory(4)
+    local final = game.create_inventory(4)
+
+    local inserted = source.insert({
+        name = "cc-proof-filled-pod-rare",
+        count = 1,
+        quality = "rare",
+        tags = make_manifest("transfer-001")
+    })
+    assert(inserted == 1, "could not insert tagged item")
+
+    local source_stack = source[1]
+    assert(source_stack.tags.pod.serial == "transfer-001", "tags missing after insert")
+
+    local moved = middle.transfer_from_stack(source_stack)
+    assert(moved == 1, "transfer_from_stack did not move one item")
+    assert(middle[1].tags.pod.serial == "transfer-001", "tags lost during inventory transfer")
+
+    local exported = middle[1].export_stack()
+    assert(type(exported) == "string" and #exported > 0, "export_stack returned no data")
+
+    local imported = final[1].import_stack(exported)
+    assert(imported == 0, "import_stack did not import the exported item")
+    assert(final[1].tags.pod.serial == "transfer-001", "tags lost during export/import")
+    assert(final[1].tags.cargo.batches[2].quality == "rare", "nested manifest was not retained")
+
+    source.destroy()
+    middle.destroy()
+    final.destroy()
+
+    return true, "nested tags survived insert, inventory transfer, export and import"
+end
+
+local function run_script_pack_unpack_test()
+    local source = game.create_inventory(8)
+    local filled = game.create_inventory(2)
+    local unpacked = game.create_inventory(8)
+
+    local empty_tags = {
+        schema = 1,
+        pod = {
+            serial = "script-roundtrip-001",
+            quality = "rare",
+            energy_j = 120000,
+            active_power_w = 200,
+            last_accounted_tick = game.tick
+        }
+    }
+
+    assert(source.insert({
+        name = "cc-proof-empty-pod",
+        count = 1,
+        quality = "rare",
+        tags = empty_tags
+    }) == 1, "empty pod insert failed")
+
+    assert(source.insert({
+        name = "raw-fish",
+        count = 5,
+        quality = "uncommon",
+        spoil_percent = 0.21
+    }) == 5, "uncommon fish insert failed")
+
+    assert(source.insert({
+        name = "raw-fish",
+        count = 5,
+        quality = "rare",
+        spoil_percent = 0.73
+    }) == 5, "rare fish insert failed")
+
+    local empty_pod = find_stack(source, "cc-proof-empty-pod")
+    assert(empty_pod, "empty pod not found")
+    local pod_manifest = table.deepcopy(empty_pod.tags.pod)
+
+    local batches = {}
+    local cargo_count = 0
+
+    for i = 1, #source do
+        local stack = source[i]
+        if stack.valid_for_read and stack.name == "raw-fish" then
+            batches[#batches + 1] = {
+                count = stack.count,
+                quality = stack.quality.name,
+                spoil_percent = stack.spoil_percent
+            }
+            cargo_count = cargo_count + stack.count
+            stack.clear()
+        end
+    end
+
+    assert(cargo_count == 10, "full-load count was not captured")
+    empty_pod.clear()
+
+    local filled_tags = {
+        schema = 1,
+        pod = pod_manifest,
+        cargo = {
+            name = "raw-fish",
+            count = cargo_count,
+            batches = batches
+        }
+    }
+
+    assert(filled.insert({
+        name = "cc-proof-filled-pod-rare",
+        count = 1,
+        quality = "rare",
+        tags = filled_tags
+    }) == 1, "filled pod insert failed")
+
+    local packed = filled[1]
+    local saved = packed.tags
+    assert(saved.pod.serial == "script-roundtrip-001", "pod serial missing")
+    assert(saved.cargo.count == 10 and #saved.cargo.batches == 2, "cargo manifest incomplete")
+
+    for _, batch in ipairs(saved.cargo.batches) do
+        local inserted = unpacked.insert({
+            name = saved.cargo.name,
+            count = batch.count,
+            quality = batch.quality,
+            spoil_percent = batch.spoil_percent
+        })
+        assert(inserted == batch.count, "cargo reconstruction was partial")
+    end
+
+    assert(unpacked.insert({
+        name = "cc-proof-empty-pod",
+        count = 1,
+        quality = saved.pod.quality,
+        tags = {schema = 1, pod = saved.pod}
+    }) == 1, "empty pod return failed")
+
+    local fish_count = count_by_name(unpacked, "raw-fish")
+    assert(fish_count == 10, "unpacked cargo count changed")
+
+    local qualities = {}
+    for i = 1, #unpacked do
+        local stack = unpacked[i]
+        if stack.valid_for_read and stack.name == "raw-fish" then
+            qualities[stack.quality.name] = {
+                count = stack.count,
+                spoil_percent = stack.spoil_percent
+            }
+        end
+    end
+
+    assert(qualities.uncommon and qualities.uncommon.count == 5, "uncommon batch was not restored")
+    assert(qualities.rare and qualities.rare.count == 5, "rare batch was not restored")
+    assert(math.abs(qualities.uncommon.spoil_percent - batches[1].spoil_percent) < 0.00001,
+        "uncommon freshness changed")
+    assert(math.abs(qualities.rare.spoil_percent - batches[2].spoil_percent) < 0.00001,
+        "rare freshness changed")
+
+    local returned_pod = find_stack(unpacked, "cc-proof-empty-pod")
+    assert(returned_pod and returned_pod.tags.pod.serial == "script-roundtrip-001",
+        "returned pod identity changed")
+    assert(returned_pod.tags.pod.energy_j == 120000, "returned pod energy changed")
+    assert(returned_pod.quality.name == "rare", "returned pod quality changed")
+
+    source.destroy()
+    filled.destroy()
+    unpacked.destroy()
+
+    return true, "script-controlled full-load pack/unpack preserved count, cargo quality, freshness, pod quality, serial and energy"
+end
+
+local function run_spoil_roundtrip_test()
+    local source = game.create_inventory(2)
+    local restored = game.create_inventory(2)
+
+    assert(source.insert({
+        name = "raw-fish",
+        count = 1,
+        quality = "rare",
+        spoil_percent = 0.37
+    }) == 1, "source fish insert failed")
+
+    local original = source[1]
+    local definition = {
+        name = original.name,
+        count = original.count,
+        quality = original.quality.name,
+        spoil_percent = original.spoil_percent
+    }
+
+    assert(restored.insert(definition) == 1, "restored fish insert failed")
+    local copy = restored[1]
+
+    local freshness_delta = math.abs(copy.spoil_percent - definition.spoil_percent)
+    assert(copy.quality.name == definition.quality, "quality was not restored")
+    assert(freshness_delta < 0.00001, "spoil_percent was not restored")
+
+    original.spoil()
+    copy.spoil()
+
+    local same_spoil_result = original.name == copy.name
+        and original.quality.name == copy.quality.name
+    assert(same_spoil_result,
+        "native spoil result differs: original=" .. original.name .. "/" .. original.quality.name
+        .. " restored=" .. copy.name .. "/" .. copy.quality.name)
+
+    source.destroy()
+    restored.destroy()
+
+    return true, "ItemStackDefinition quality/spoil_percent round-trip produced the same native spoil result"
+end
+
+local function run_weight_test()
+    local inventory = game.create_inventory(4)
+    local normal_prototype_weight = prototypes.item["cc-proof-filled-pod-normal"].weight
+    local rare_prototype_weight = prototypes.item["cc-proof-filled-pod-rare"].weight
+
+    assert(inventory.insert({name = "cc-proof-filled-pod-normal", count = 1}) == 1,
+        "normal pod insert failed")
+    local normal_inventory_weight = inventory.weight
+    inventory.clear()
+
+    assert(inventory.insert({
+        name = "cc-proof-filled-pod-rare",
+        count = 1,
+        quality = "rare"
+    }) == 1, "rare pod insert failed")
+    local rare_inventory_weight = inventory.weight
+
+    assert(math.abs(normal_inventory_weight - normal_prototype_weight) < 0.001,
+        "normal item weight not reflected in inventory weight")
+    assert(math.abs(rare_inventory_weight - rare_prototype_weight) < 0.001,
+        "rare item weight not reflected in inventory weight")
+    assert(rare_inventory_weight > normal_inventory_weight,
+        "quality-specific prototype weights were not distinct")
+
+    inventory.destroy()
+
+    return true, "distinct filled prototypes contribute their explicit static weights to LuaInventory.weight"
+end
+
+local function create_recipe_fixture(surface)
+    local pole = create_entity(surface, "medium-electric-pole", 3, 0)
+    create_entity(surface, "solar-panel", 5, 0)
+    create_entity(surface, "solar-panel", 8, 0)
+    create_entity(surface, "solar-panel", 5, 3)
+    create_entity(surface, "solar-panel", 8, 3)
+
+    local machine = create_entity(surface, "assembling-machine-1", 0, 0)
+    assert(machine.set_recipe("cc-proof-pack"), "could not set proof recipe")
+
+    local input = machine.get_inventory(defines.inventory.crafter_input)
+    assert(input, "crafter input inventory unavailable")
+
+    local pod_inserted = input.insert({
+        name = "cc-proof-empty-pod",
+        count = 1,
+        quality = "rare",
+        tags = {
+            schema = 1,
+            pod = {
+                serial = "recipe-input-001",
+                quality = "rare",
+                energy_j = 120000
+            }
+        }
+    })
+    local fish_inserted = input.insert({
+        name = "raw-fish",
+        count = 10,
+        quality = "rare",
+        spoil_percent = 0.63
+    })
+
+    assert(pod_inserted == 1 and fish_inserted == 10,
+        "could not seed recipe input inventory")
+
+    storage.recipe_position = position(0, 0)
+    storage.recipe_timeout_tick = game.tick + 3600
+    storage.recipe_snapshot = nil
+    storage.recipe_snapshot_tick = nil
+    storage.recipe_started = false
+    storage.recipe_event_seen = false
+    storage.recipe_output_pending = false
+    storage.recipe_output_tagged = false
+
+    record("recipe-fixture-created", "PASS",
+        "assembler has one tagged empty pod and ten rare fish; a medium pole and four solar panels provide test power")
+end
+
+local function create_belt_fixture(surface)
+    for i = 0, 5 do
+        create_entity(surface, "transport-belt", 10 + i, 10, defines.direction.east)
+    end
+
+    local inserter = create_entity(surface, "burner-inserter", 16, 10, defines.direction.east)
+    local chest = create_entity(surface, "steel-chest", 17, 10)
+    local fuel = inserter.get_fuel_inventory()
+    assert(fuel and fuel.insert({name = "coal", count = 5}) == 5,
+        "could not fuel burner inserter")
+
+    local first_belt = find_entity(surface, "transport-belt", position(10, 10))
+    assert(first_belt, "first belt missing")
+    local line = first_belt.get_transport_line(1)
+    assert(line, "belt transport line unavailable")
+
+    local inserted = line.insert_at_back({
+        name = "cc-proof-filled-pod-rare",
+        count = 1,
+        quality = "rare",
+        tags = make_manifest("belt-001")
+    })
+    assert(inserted, "could not insert tagged pod onto belt")
+
+    storage.belt_chest_position = position(17, 10)
+    storage.belt_check_tick = game.tick + 1200
+    record("belt-fixture-created", "PASS",
+        "tagged pod placed on six eastbound belts feeding a fueled burner inserter and steel chest")
+end
+
+local function create_reload_fixture(surface)
+    local chest = create_entity(surface, "steel-chest", 25, 10)
+    local inventory = chest.get_inventory(defines.inventory.chest)
+    local serial = "reload-001"
+
+    assert(inventory.insert({
+        name = "cc-proof-filled-pod-rare",
+        count = 1,
+        quality = "rare",
+        tags = make_manifest(serial)
+    }) == 1, "could not create save/load tagged stack")
+
+    storage.reload_fixture = {
+        position = position(25, 10),
+        serial = serial
+    }
+    record("save-load-tags", "PENDING",
+        "fixture created; save this test game, quit, reload it, then run /cc-pod-proof-status")
+end
+
+local function create_rocket_silo_fixture(surface)
+    local ok, silo_or_error = pcall(function()
+        local silo = create_entity(surface, "rocket-silo", 40, 40)
+        silo.rocket_parts = 100
+        return silo
+    end)
+
+    if not ok then
+        record("rocket-cargo-weight-limit", "SKIP", silo_or_error)
+        return
+    end
+
+    storage.rocket_silo_position = position(40, 40)
+    storage.rocket_check_tick = game.tick + 1200
+    record("rocket-silo-fixture-created", "PENDING",
+        "rocket silo was created and set to 100 rocket parts; checking its cargo inventories after 1200 ticks")
+end
+
+local function run_platform_weight_test()
+    local force = game.forces.player
+    force.unlock_space_platforms()
+    force.unlock_space_location("nauvis")
+
+    local platform = force.create_space_platform({
+        name = "Pod Proof Weight Test",
+        planet = "nauvis",
+        starter_pack = {name = "space-platform-starter-pack", quality = "normal"}
+    })
+
+    if not platform then
+        return "SKIP", "create_space_platform returned nil"
+    end
+
+    platform.hidden = true
+    local hub = platform.apply_starter_pack(true)
+    if not hub then
+        return "SKIP", "starter pack did not create a platform hub"
+    end
+
+    local inventory = hub.get_inventory(defines.inventory.hub_main)
+    if not inventory then
+        return "SKIP", "platform hub main inventory is unavailable"
+    end
+
+    local max_weight = inventory.max_weight
+    if not max_weight then
+        return "SKIP", "platform hub inventory exposes no max_weight"
+    end
+
+    local normal_inserted = inventory.insert({
+        name = "cc-proof-filled-pod-normal",
+        count = 1,
+        quality = "normal",
+        tags = make_manifest("platform-fit-001")
+    })
+    inventory.remove({name = "cc-proof-filled-pod-normal", count = 1})
+
+    local heavy_inserted = inventory.insert({
+        name = "cc-proof-overweight-pod",
+        count = 1,
+        tags = {schema = 1, pod = {serial = "platform-too-heavy"}}
+    })
+
+    return normal_inserted == 1 and heavy_inserted == 0,
+        "hub max_weight=" .. tostring(max_weight)
+        .. ", normal pod inserted=" .. tostring(normal_inserted)
+        .. ", overweight pod inserted=" .. tostring(heavy_inserted)
+end
+
+local function run_rocket_weight_test(surface)
+    local silo = find_entity(surface, "rocket-silo", storage.rocket_silo_position)
+    if not silo then
+        return "SKIP", "rocket silo is not available"
+    end
+
+    local candidates = {
+        silo.get_inventory(defines.inventory.rocket_silo_rocket),
+        silo.get_inventory(defines.inventory.rocket_silo_attached_cargo_unit)
+    }
+
+    local inventory
+    for _, candidate in ipairs(candidates) do
+        if candidate and candidate.max_weight then
+            inventory = candidate
+            break
+        end
+    end
+
+    if not inventory then
+        return "SKIP", "rocket cargo inventory/max_weight not available; rocket may not have built"
+    end
+
+    local normal_inserted = inventory.insert({
+        name = "cc-proof-filled-pod-normal",
+        count = 1,
+        quality = "normal",
+        tags = make_manifest("rocket-fit-001")
+    })
+    inventory.remove({name = "cc-proof-filled-pod-normal", count = 1})
+
+    local heavy_inserted = inventory.insert({
+        name = "cc-proof-overweight-pod",
+        count = 1,
+        tags = {schema = 1, pod = {serial = "rocket-too-heavy"}}
+    })
+
+    return normal_inserted == 1 and heavy_inserted == 0,
+        "rocket cargo max_weight=" .. tostring(inventory.max_weight)
+        .. ", normal pod inserted=" .. tostring(normal_inserted)
+        .. ", overweight pod inserted=" .. tostring(heavy_inserted)
+end
+
+local function try_tag_recipe_output(entity, source)
+    if not entity or not entity.valid then
+        return false
+    end
+
+    local output = entity.get_inventory(defines.inventory.crafter_output)
+    local stack = find_stack(output, "cc-proof-filled-pod-normal")
+    if not stack then
+        return false
+    end
+
+    stack.tags = {
+        schema = 1,
+        source = source,
+        pod_serial = "recipe-output-001",
+        captured_input = storage.recipe_snapshot or {tick = -1, stacks = {}},
+        tagged_tick = game.tick
+    }
+
+    local readback = stack.tags
+    if readback.source ~= source or readback.pod_serial ~= "recipe-output-001" then
+        return false
+    end
+
+    storage.recipe_output_tagged = true
+    record("recipe-output-tags-writable", "PASS",
+        "filled item output was writable from " .. source)
+    return true
+end
+
+local recipe_prototype = prototypes.recipe["cc-proof-pack"]
+if recipe_prototype and recipe_prototype.on_crafted_event then
+    script.on_event(recipe_prototype.on_crafted_event, function(event)
+        storage.recipe_event_seen = true
+        storage.recipe_output_pending = true
+
+        local entity = event.entity
+        local input = entity.get_inventory(defines.inventory.crafter_input)
+        local output = entity.get_inventory(defines.inventory.crafter_output)
+
+        record("recipe-crafted-event", "PASS",
+            "event fired at tick " .. tostring(event.tick)
+            .. "; input item count after craft=" .. tostring(input and input.get_item_count() or "n/a")
+            .. "; output item count at callback="
+            .. tostring(output and count_by_name(output, "cc-proof-filled-pod-normal") or "n/a"))
+
+        try_tag_recipe_output(entity, "event-callback")
+    end)
+end
+
+script.on_init(function()
+    storage.results = {}
+
+    local force = game.forces.player
+    for _, quality in ipairs({"normal", "uncommon", "rare", "epic", "legendary"}) do
+        pcall(function()
+            force.unlock_quality(quality)
+        end)
+    end
+    force.unlock_space_platforms()
+    force.unlock_space_location("nauvis")
+    force.unlock_travel_to_space_platforms = true
+
+    local surface = game.surfaces.nauvis
+    surface.request_to_generate_chunks({x = BASE_X, y = BASE_Y}, 2)
+    surface.force_generate_chunk_requests()
+
+    local tiles = {}
+    for x = BASE_X - 10, BASE_X + 60 do
+        for y = BASE_Y - 10, BASE_Y + 60 do
+            tiles[#tiles + 1] = {
+                name = "grass-1",
+                position = {x = x, y = y}
+            }
+        end
+    end
+    surface.set_tiles(tiles, true, true, true)
+    pcall(function()
+        surface.always_day = true
+    end)
+
+    safe_test("tagged-inventory-transfer-export-import", run_inventory_tag_test)
+    safe_test("script-controlled-pack-unpack-roundtrip", run_script_pack_unpack_test)
+    safe_test("explicit-prototype-weight-accounting", run_weight_test)
+
+    if recipe_prototype and recipe_prototype.on_crafted_event then
+        record("recipe-event-registration", "PASS",
+            "recipe has a registered on_crafted_event")
+    else
+        record("recipe-event-registration", "FAIL",
+            "recipe on_crafted_event is unavailable despite raise_on_crafted=true")
+    end
+
+    safe_test("recipe-fixture", function()
+        create_recipe_fixture(surface)
+        return true, "standard assembling-machine recipe fixture created"
+    end)
+
+    safe_test("belt-inserter-fixture", function()
+        create_belt_fixture(surface)
+        return true, "belt/inserter/chest transfer fixture created"
+    end)
+
+    safe_test("save-load-fixture", function()
+        create_reload_fixture(surface)
+        return true, "tagged chest fixture created for save/load test"
+    end)
+
+    create_rocket_silo_fixture(surface)
+    storage.run_delayed_tests_tick = game.tick + 2
+end)
+
+script.on_load(function()
+    reload_check_pending = true
+end)
+
+script.on_event(defines.events.on_tick, function(event)
+    local surface = game.surfaces.nauvis
+
+    if reload_check_pending then
+        reload_check_pending = false
+        local fixture = storage.reload_fixture
+        if fixture then
+            local chest = find_entity(surface, "steel-chest", fixture.position)
+            local inventory = chest and chest.get_inventory(defines.inventory.chest)
+            local stack = find_stack(inventory, "cc-proof-filled-pod-rare")
+            local serial = stack and stack.tags and stack.tags.pod and stack.tags.pod.serial
+            record("save-load-tags", serial == fixture.serial and "PASS" or "FAIL",
+                "expected serial=" .. tostring(fixture.serial) .. ", found=" .. tostring(serial))
+        else
+            record("save-load-tags", "FAIL", "save/load fixture metadata missing")
+        end
+    end
+
+    if storage.run_delayed_tests_tick and event.tick >= storage.run_delayed_tests_tick then
+        storage.run_delayed_tests_tick = nil
+        safe_test("quality-freshness-and-native-spoil-roundtrip", run_spoil_roundtrip_test)
+        safe_test("space-platform-weight-enforcement", run_platform_weight_test)
+    end
+
+    if storage.recipe_position and not storage.recipe_started then
+        local machine = find_entity(surface, "assembling-machine-1", storage.recipe_position)
+        if machine and machine.valid then
+            if machine.crafting_progress > 0 then
+                storage.recipe_started = true
+                record("pre-craft-input-snapshot",
+                    storage.recipe_snapshot and "PASS" or "FAIL",
+                    storage.recipe_snapshot
+                        and ("captured at tick " .. tostring(storage.recipe_snapshot_tick)
+                            .. " with " .. tostring(#storage.recipe_snapshot.stacks) .. " input stacks")
+                        or "machine started crafting before the on_tick handler could snapshot ingredients")
+            else
+                local input = machine.get_inventory(defines.inventory.crafter_input)
+                local fish_count = count_by_name(input, "raw-fish")
+                local pod_count = count_by_name(input, "cc-proof-empty-pod")
+                if fish_count >= 10 and pod_count >= 1 then
+                    storage.recipe_snapshot = snapshot_inventory(input)
+                    storage.recipe_snapshot_tick = event.tick
+                end
+            end
+        end
+    end
+
+    if storage.recipe_output_pending and not storage.recipe_output_tagged then
+        local machine = storage.recipe_position
+            and find_entity(surface, "assembling-machine-1", storage.recipe_position)
+        if machine then
+            try_tag_recipe_output(machine, "next-on_tick-after-event")
+        end
+    end
+
+    if storage.belt_check_tick and not storage.belt_checked and event.tick >= storage.belt_check_tick then
+        storage.belt_checked = true
+        local chest = find_entity(surface, "steel-chest", storage.belt_chest_position)
+        local inventory = chest and chest.get_inventory(defines.inventory.chest)
+        local stack = find_stack(inventory, "cc-proof-filled-pod-rare")
+        local serial = stack and stack.tags and stack.tags.pod and stack.tags.pod.serial
+        record("belt-inserter-chest-tag-transfer",
+            serial == "belt-001" and "PASS" or "FAIL",
+            "expected serial=belt-001, found=" .. tostring(serial))
+    end
+
+    if storage.rocket_check_tick and not storage.rocket_checked and event.tick >= storage.rocket_check_tick then
+        storage.rocket_checked = true
+        safe_test("rocket-cargo-weight-enforcement", function()
+            return run_rocket_weight_test(surface)
+        end)
+    end
+
+    if storage.recipe_timeout_tick and event.tick >= storage.recipe_timeout_tick then
+        storage.recipe_timeout_tick = nil
+        if not storage.recipe_started then
+            record("recipe-machine-started", "FAIL", "assembler did not start the proof recipe")
+        end
+        if not storage.recipe_event_seen then
+            record("recipe-crafted-event", "FAIL", "no RecipeCraftedEvent observed before timeout")
+        end
+        if storage.recipe_event_seen and not storage.recipe_output_tagged then
+            record("recipe-output-tags-writable", "FAIL",
+                "output item was not found or could not be tagged after the crafting event")
+        end
+    end
+end)
+
+local function inspect_stack(player, stack)
+    local tags = stack.tags or {}
+    local pod = tags.pod or {}
+    player.print(
+        "item=" .. stack.name
+        .. " quality=" .. tostring(stack.quality and stack.quality.name)
+        .. " weight=" .. tostring(stack.prototype.weight)
+        .. " serial=" .. tostring(pod.serial or tags.pod_serial)
+        .. " energy_j=" .. tostring(pod.energy_j)
+    )
+end
+
+local function scan_inventory(player, inventory)
+    if not inventory then
+        return false
+    end
+
+    local found = false
+    for i = 1, #inventory do
+        local stack = inventory[i]
+        if stack.valid_for_read and string.find(stack.name, "cc-proof-", 1, true) == 1 then
+            inspect_stack(player, stack)
+            found = true
+        end
+    end
+    return found
+end
+
+commands.add_command("cc-pod-proof-status", "Show pod feasibility lab results", function(command)
+    local player = command.player_index and game.get_player(command.player_index)
+    local results = storage.results or {}
+
+    if player then
+        player.print("Pod feasibility results (search factorio-current.log for [POD-FEASIBILITY]):")
+    end
+
+    for name, result in pairs(results) do
+        local line = result.status .. " " .. name .. " - " .. result.detail
+        if player then
+            player.print(line)
+        else
+            log("[POD-FEASIBILITY] " .. line)
+        end
+    end
+end)
+
+commands.add_command("cc-pod-proof-give", "Give one tagged rare test pod", function(command)
+    local player = command.player_index and game.get_player(command.player_index)
+    if not player then
+        return
+    end
+
+    local serial = "manual-" .. tostring(game.tick)
+    local inserted = player.insert({
+        name = "cc-proof-filled-pod-rare",
+        count = 1,
+        quality = "rare",
+        tags = make_manifest(serial)
+    })
+    player.print("Inserted " .. tostring(inserted) .. " tagged test pod. Serial: " .. serial)
+end)
+
+commands.add_command("cc-pod-proof-give-heavy", "Give one deliberately overweight test pod", function(command)
+    local player = command.player_index and game.get_player(command.player_index)
+    if not player then
+        return
+    end
+
+    local serial = "heavy-" .. tostring(game.tick)
+    local inserted = player.insert({
+        name = "cc-proof-overweight-pod",
+        count = 1,
+        tags = {schema = 1, pod = {serial = serial, quality = "rare", energy_j = 0}}
+    })
+    player.print("Inserted " .. tostring(inserted) .. " overweight test pod. Serial: " .. serial)
+end)
+
+commands.add_command("cc-pod-proof-inspect", "Inspect test pod tags on cursor, in inventory, or in selected entity", function(command)
+    local player = command.player_index and game.get_player(command.player_index)
+    if not player then
+        return
+    end
+
+    local found = false
+    if player.cursor_stack and player.cursor_stack.valid_for_read
+        and string.find(player.cursor_stack.name, "cc-proof-", 1, true) == 1 then
+        inspect_stack(player, player.cursor_stack)
+        found = true
+    end
+
+    found = scan_inventory(player, player.get_main_inventory()) or found
+
+    local entity = player.selected
+    if entity and entity.valid then
+        local indexes = {
+            defines.inventory.chest,
+            defines.inventory.cargo_wagon,
+            defines.inventory.hub_main,
+            defines.inventory.rocket_silo_rocket,
+            defines.inventory.rocket_silo_attached_cargo_unit,
+            defines.inventory.cargo_unit,
+            defines.inventory.crafter_output
+        }
+
+        for _, index in ipairs(indexes) do
+            local ok, inventory = pcall(function()
+                return entity.get_inventory(index)
+            end)
+            if ok and inventory then
+                found = scan_inventory(player, inventory) or found
+            end
+        end
+    end
+
+    if not found then
+        player.print("No cc-proof item found on cursor, in player inventory, or in the selected entity.")
+    end
+end)
+
+script.on_event(defines.events.on_player_created, function(event)
+    local player = game.get_player(event.player_index)
+    player.print("Py Cold Chain Pod Feasibility Lab loaded. Run /cc-pod-proof-status for results.")
+    player.print("Use /cc-pod-proof-give and /cc-pod-proof-inspect for manual train/rocket/platform transport checks.")
+end)
