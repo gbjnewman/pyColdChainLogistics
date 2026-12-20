@@ -1,0 +1,5 @@
+-- Prototype-stage entry point.
+--
+-- Add a small number of prototypes here while the mod is simple. As content
+-- grows, move cohesive definitions into modules under prototypes/ and require
+-- those modules from this file.

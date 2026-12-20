@@ -9,13 +9,14 @@ Work in cohesive blocks. The new specification is authoritative. Do not use the 
 
 ## A. Project identity and minimal skeleton
 
-- [ ] Preserve internal mod name, Mod Portal listing, display identity and author credits.
-- [ ] Set redesigned release target to 2.0.0. Do not create a second mod ID, listing or repository.
+- [x] Preserve internal mod name, Mod Portal listing, display identity and author credits.
+- [x] Set redesigned release target to 2.0.0. Do not create a second mod ID, listing or repository.
 - [ ] Establish Factorio 2.1.25 as the initial minimum and verify API contracts against it.
 - [ ] Establish supported configurations: Full Py, PyHardMode, Pyanodons-supported Space Age and optional AAI Loaders.
 - [ ] Audit current Py dependencies and data-stage ordering; do not assume arbitrary Py + vanilla Space Age combinations are supported.
-- [ ] Create minimal Factorio skeleton, packaging validation, local dev installation and focused headless CI. Do not import old workflows or tests wholesale.
-- [ ] Keep AGENTS.md aligned with the new specification and deferred-migration rule.
+- [x] Create minimal Factorio skeleton, packaging validation, local dev installation instructions and focused headless CI configuration from the repository template.
+- [x] Observe passing packaging and pinned headless fresh-map smoke checks (PR #147); this is not a Py compatibility or pod feasibility test.
+- [x] Keep AGENTS.md aligned with the new specification and deferred-migration rule.
 
 **Acceptance:** Same mod identity loads as a minimal 2.0.0 development package. No obsolete gameplay or migration scaffolding copied.
 

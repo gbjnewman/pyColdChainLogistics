@@ -65,3 +65,7 @@ The lab attempts automatic checks against the rocket silo cargo inventory and th
 - **PENDING** means the test needs a save/reload or its scheduled tick has not arrived.
 
 Do not treat documentation or static inspection as a runtime pass. The actual Factorio version and log must be recorded before accepting the feasibility gate.
+
+## Headless CI
+
+The repository CI creates a disposable save with only this lab and Space Age enabled, then reloads and runs 3700 ticks on the pinned Factorio 2.1.25 executable. It uploads the creation, runtime and extracted diagnostic logs. A failed assertion or missing required result fails the check; a recorded SKIP still leaves the corresponding logistics requirement unproven. The native recipe observation is not proof of correctness under all input timings. Manual logistics and final feasibility acceptance remain separate.
