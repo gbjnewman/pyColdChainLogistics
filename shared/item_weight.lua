@@ -135,6 +135,8 @@ local function build_recipe_index(recipe_prototypes, items, data_raw)
                         exact = recipe_name == item_name,
                         catalyst = uses_as_catalyst(recipe, item_name, products),
                         intermediate = recipe.allow_as_intermediate ~= false,
+                        category_name = category_name,
+                        subgroup_name = subgroup_name,
                         category_order = category_prototype and category_prototype.order or "",
                         subgroup_order = subgroup_prototype and subgroup_prototype.order or "",
                         order = order
@@ -161,10 +163,35 @@ local function build_context(data_raw)
     if not constants then return nil, "utility constants unavailable" end
 
     local default_weight = constants.default_item_weight
-    local rocket_weight = constants.default_rocket_lift_weight or constants.rocket_lift_weight
+    local default_rocket_weight = constants.default_rocket_lift_weight or constants.rocket_lift_weight
+    local rocket_weight = nil
+    local rocket_silos = data_raw["rocket-silo"] or {}
+    for name, silo in pairs(rocket_silos) do
+        if name == "rocket-silo" and type(silo.lift_weight) == "number" then
+            rocket_weight = silo.lift_weight
+            break
+        end
+    end
+    if not rocket_weight then
+        for _, silo in pairs(rocket_silos) do
+            if silo.launch_to_space_platforms == true and type(silo.lift_weight) == "number" then
+                rocket_weight = silo.lift_weight
+                break
+            end
+        end
+    end
+    rocket_weight = rocket_weight or default_rocket_weight
     if type(default_weight) ~= "number" or type(rocket_weight) ~= "number"
         or default_weight < 0 or rocket_weight <= 0 then
         return nil, "native default or rocket lift weight unavailable"
+    end
+    log(string.format(
+        "[Py Cold Chain] Weight resolver constants: default_item=%s default_rocket=%s selected_rocket=%s",
+        tostring(default_weight), tostring(default_rocket_weight), tostring(rocket_weight)
+    ))
+    for name, silo in pairs(rocket_silos) do
+        log(string.format("[Py Cold Chain] Weight resolver rocket silo: %s lift_weight=%s launch_to_space_platforms=%s",
+            name, tostring(silo.lift_weight), tostring(silo.launch_to_space_platforms)))
     end
 
     local items = {}
@@ -179,6 +206,18 @@ local function build_context(data_raw)
     end
 
     local recipe_index = build_recipe_index(data_raw.recipe, items, data_raw)
+    for _, target in ipairs({"meat", "fish-egg", "adaptable-automucosa"}) do
+        local candidates = recipe_index[target] or {}
+        for i = 1, math.min(#candidates, 5) do
+            local candidate = candidates[i]
+            log(string.format(
+                "[Py Cold Chain] Weight resolver candidate: item=%s rank=%d recipe=%s category=%s/%s subgroup=%s/%s order=%s productivity=%s intermediate=%s",
+                target, i, candidate.name, candidate.category_name, candidate.category_order,
+                candidate.subgroup_name, candidate.subgroup_order, candidate.order,
+                tostring(candidate.recipe.allow_productivity), tostring(candidate.intermediate)
+            ))
+        end
+    end
 
     return {
         items = items,
