@@ -68,8 +68,10 @@ jobs:
           directory, profile = sys.argv[1:]
           d = Path(directory)
           lock = json.loads(Path(f"tests/py-weight-audit/{profile}/factorio-test.lock.json").read_text())["mods"]
-          enabled = ["base", "pyColdChainLogistics", "cc-py-weight-audit", *[m for m in lock if m != "factorio-test"]]
-          disabled = ["space-age", "quality", "elevated-rails", "recycler", "factorio-test"]
+          enabled = ["base", "space-age", "quality", "elevated-rails", "recycler",
+                      "pyColdChainLogistics", "cc-py-weight-audit",
+                      *[m for m in lock if m not in ("factorio-test", "space-age", "quality", "elevated-rails", "recycler")]]
+          disabled = ["factorio-test"]
           (d / "mods" / "mod-list.json").write_text(json.dumps({"mods":
               [{"name": m, "enabled": True} for m in enabled] +
               [{"name": m, "enabled": False} for m in disabled]}))
