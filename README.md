@@ -14,7 +14,7 @@ The new implementation is not yet playable. Historical-save migration is deliber
 
 ## Development foundation
 
-Factorio 2.1.25 is the initial minimum. The root is the mod root; `data.lua` and `control.lua` are empty entry points. Add `prototypes/`, `runtime/`, `compat/` and assets only when needed. Exact Py dependencies and ordering remain pending the Py audit; the temporary base/optional Space Age declarations permit an isolated engine smoke test, not a supported standalone gameplay configuration.
+Factorio 2.1.25 is the initial minimum. The root is the mod root. The first script-controlled pod prototypes and recipe machinery are under development. Only explicitly weighted eligible cargo currently has generated recipes. The Py compatibility audit and equipment recipes/research progression are pending; the dev-only round-trip fixture enables its own recipes. This is not a playable release.
 
 Run locally with Python 3.10+ and Lua 5.2:
 

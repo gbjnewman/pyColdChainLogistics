@@ -1,0 +1,12 @@
+{
+  "name": "cc-py-weight-audit",
+  "version": "0.0.1",
+  "title": "Py weight audit",
+  "author": "pybren",
+  "factorio_version": "2.1",
+  "dependencies": [
+    "base >= 2.1.25",
+    "pyalternativeenergy",
+    "? pyhardmode"
+  ]
+}
