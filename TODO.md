@@ -111,11 +111,13 @@ The equipment recipe design is complete and recorded in SPEC.md §7. This block 
 
 ## G. Pod capacity and recipe machinery
 
-- [ ] Define the exact full-load recipe quantity for each cargo type and pod quality; physical width, height and icon dimensions are irrelevant.
-- [ ] Define how higher pod quality improves both available cargo space and permitted load; the exact progression remains undecided.
-- [ ] Assign each filled-pod prototype a fixed native `weight` property in its prototype definition. Do not calculate weight at runtime, store it in tags or reproduce Factorio's weight calculations.
+- [x] Set the absolute pod capacity ceiling to half of the effective Steel Chest inventory size in the final loaded configuration: 24 stack slots in standard Full Py (48-slot Steel Chest), 10 stack slots in PyHardMode (20-slot Steel Chest).
+- [x] Define capacity in inventory stack slots, not dimensions or weight. Resolve the final Steel Chest `inventory_size` after loaded mods/settings rather than duplicating configuration-specific guesses.
+- [ ] Define the exact full-load recipe quantity for each cargo type and pod quality, filling the allocated slot capacity using each cargo prototype's native stack size.
+- [ ] Define how higher pod quality improves both available cargo space and permitted load within the half-Steel-Chest ceiling; the progression below the maximum remains undecided.
+- [ ] Assign each filled-pod prototype a separate fixed native `weight` property in its prototype definition. Do not derive it from slot capacity, calculate it at runtime, store it in tags or reproduce Factorio's weight calculations.
 - [ ] Verify that rocket cargo `max_weight` enforces each production filled-pod prototype's assigned `weight`.
-- [ ] Only after the capacity design is agreed, generate a packing/unpacking recipe pair for each eligible cargo type and supported pod quality.
+- [ ] Once the quality progression and cargo quantities are agreed, generate a packing/unpacking recipe pair for each eligible cargo type and supported pod quality.
 - [ ] Ensure each recipe contains one cargo type and one cargo quality.
 - [ ] Ensure packer never mixes cargo types or emits partial pods.
 - [ ] Ensure mixed input inventories cannot make it consume the wrong cargo or deadlock indefinitely.
@@ -124,7 +126,7 @@ The equipment recipe design is complete and recorded in SPEC.md §7. This block 
 - [ ] Ensure blocked outputs retain cargo, metadata and energy.
 - [ ] Restore cargo and return the same logical empty pod on unpack.
 
-**Acceptance:** Each recipe is one complete load of one item type at one pod quality. Higher pod quality improves both capacity dimensions. Each filled-pod prototype has a fixed native weight enforced by rocket cargo. No underfilled, mixed or manually opened pod.
+**Acceptance:** No filled pod exceeds half the final Steel Chest slot capacity. Each recipe is one complete load of one item type at one pod quality. Higher pod quality improves both capacity dimensions within that ceiling. Each filled-pod prototype has a separate fixed native weight enforced by rocket cargo. No underfilled, mixed or manually opened pod.
 
 ## H. Pod energy and research
 
