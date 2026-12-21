@@ -264,7 +264,7 @@ If a normal crafting-machine path cannot guarantee this, use a small script-cont
 - Outside these machine inventories, loaded pods preserve eligible cargo while energy remains. At depletion, cargo resumes native ageing; the pod is not destroyed.
 - Do not consume cargo or release a filled pod without a safe output path and required charge.
 - Empty pods retain energy and do not consume it.
-- On unpack, account for elapsed time and energy before reconstructing cargo, including time spent inside the Unpacker under its freezer's cold state.
+- On unpack, account for elapsed time under the Unpacker's cold state before reconstructing cargo. Pod reserve remains unchanged while the pod is inside the Unpacker.
 - Reproduce native spoil results and quality effects if cargo expires in transit.
 - The returned empty pod retains its serial and residual energy. Either machine tops up only missing reserve when the pod is held inside it.
 - Recipe conversion, save/load and repacking must never create or lose energy.
