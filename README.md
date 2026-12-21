@@ -10,7 +10,7 @@ The gameplay and implementation are being redesigned around local refrigeration,
 - [TODO.md](TODO.md) — implementation worklist and acceptance criteria.
 - [AGENTS.md](AGENTS.md) — repository development instructions.
 
-The new implementation is not yet playable. Pod recipe generation is paused while capacity and rocket transport behaviour are redesigned. Historical-save migration is deliberately deferred until the new 2.0.0 system is complete and verified; it must not constrain the new design.
+The new implementation is not yet playable. Pod recipe generation is paused while full-load quantities and capacity progression are designed. Rocket weight will be enforced by the fixed native `weight` property on each filled-pod prototype, not by a custom calculation. Historical-save migration is deliberately deferred until the new 2.0.0 system is complete and verified; it must not constrain the new design.
 
 ## Development foundation
 

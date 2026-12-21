@@ -13,18 +13,18 @@ local M = {
     reserve_seconds = 600
 }
 
-function M.filled_name(cargo, quality)
-    return "cc-filled-" .. quality .. "-" .. cargo
+function M.filled_name(cargo, pod_quality)
+    return "cc-filled-" .. pod_quality .. "-" .. cargo
 end
 
-function M.recipe_name(mode, cargo, quality)
-    return "cc-" .. mode .. "-" .. quality .. "-" .. cargo
+function M.recipe_name(mode, cargo, pod_quality)
+    return "cc-" .. mode .. "-" .. pod_quality .. "-" .. cargo
 end
 
 function M.parse_recipe(name)
-    local mode, quality, cargo = name:match("^cc%-(%a+)%-(%a+)%-(.+)$")
-    if (mode ~= "pack" and mode ~= "unpack") or not M.supported_qualities[quality] then return nil end
-    return mode, quality, cargo
+    local mode, pod_quality, cargo = name:match("^cc%-(%a+)%-(%a+)%-(.+)$")
+    if (mode ~= "pack" and mode ~= "unpack") or not M.supported_qualities[pod_quality] then return nil end
+    return mode, pod_quality, cargo
 end
 
 function M.reserve()
