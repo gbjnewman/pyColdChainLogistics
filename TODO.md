@@ -14,7 +14,7 @@ Work in cohesive blocks. The new specification is authoritative. Do not use the 
 - [x] Establish Factorio 2.1.25 as the initial minimum; feasibility lab verified core API contracts.
 - [x] Define required support: vanilla Factorio with spoilage, vanilla Space Age, Full Py, PyHardMode and Pyanodons-supported Space Age configurations; AAI Loaders are optional. Quality is optional, with normal-quality-only operation when absent. Vanilla support is required for later migration.
 - [x] Retain the existing `info.json` requirements: `base >= 2.1.25`, `spoiling_required`, and optional dependencies for Quality, Space Age, other expansion mods, Py gameplay modules, PyHardMode, Py post-processing and AAI Loaders. No additional mandatory feature flags or mod dependencies are needed.
-- [ ] Establish basic loading compatibility for the required configurations, including without Quality, when validation is authorised. Full gameplay compatibility remains part of Block K.
+- [x] Establish basic loading compatibility for vanilla with spoilage and without Quality, vanilla Space Age, Full Py and PyHardMode (both with and without Quality). All six configurations passed on Factorio 2.1.25 in PR #162 ([CI run #50849524010](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/50849524010)). Pyanodons-supported Space Age bridge compatibility and full gameplay compatibility are deferred to Block K.
 - [x] Create minimal Factorio skeleton, packaging validation, local dev installation instructions and focused headless CI configuration from the repository template.
 - [x] Observe passing packaging and pinned headless fresh-map smoke checks (PR #147); this is not a Py compatibility or pod feasibility test.
 - [x] Maintain repository-wide working instructions in AGENTS.md, with product design and migration scope governed by SPEC.md.
@@ -182,6 +182,7 @@ The equipment recipe design is recorded in SPEC.md §7. This block now adds the 
 - [ ] Verify Packer/Unpacker deep-freeze partial inputs and waiting outputs, including filled-pod cargo freshness.
 - [ ] Verify both machines recharge undercharged pods, keep full pods full, never drain pod reserve while stored, and handle power loss without double-counting.
 - [ ] Verify representative required configurations in SPEC.md §1, including vanilla and configurations without Quality, and optional AAI Loader integration if implemented.
+- [ ] Establish loading and gameplay compatibility with Pyanodons-supported Space Age bridge configurations (deferred from Block A; not covered by PR #162).
 - [ ] Benchmark representative small/large factories, high-churn storage, stationary freezers and active/depleted/empty pods.
 - [ ] Review save/load, multiplayer determinism, lifecycle and data-stage generation.
 - [ ] Audit implementation against SPEC.md; delete unnecessary code before adding abstractions.
