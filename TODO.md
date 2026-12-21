@@ -3,7 +3,7 @@
 **Authority:** [SPEC.md](SPEC.md)  
 **Identity:** Existing `pyColdChainLogistics` Mod Portal listing and internal ID.  
 **Version target:** 2.0.0 (current released line: 1.4.1).  
-**Status:** Pod API feasibility established; science progression agreed; capacity and recipe implementation pending design.
+**Status:** Pod API feasibility and science progression established; equipment recipe design recorded in SPEC.md §7; equipment implementation and pod-capacity design remain pending.
 
 Work in cohesive blocks. The new specification is authoritative. Do not use the old implementation as a template. The old perishable eligibility policy is the approved data reuse. Do not implement old-save migration until the new 2.0.0 system is complete and verified.
 
@@ -65,11 +65,11 @@ Use minimal disposable headless experiments. Do not build the full pod system un
 - [ ] Implement the simplest shared continuous preservation law.
 - [ ] Implement elapsed-time freshness accounting without rejuvenation or retroactive credit.
 - [ ] Implement one bounded scheduler; no per-tick world/inventory scans.
-- [ ] Build the first refrigerated storage counterpart using native/Py storage semantics.
+- [ ] Implement the Refrigerated Shed and Refrigerated Storehouse counterparts from SPEC.md §7 using native/Py storage semantics.
 - [ ] Implement electricity-only gradual cooling/warming with a cold ceiling below deep freezing.
 - [ ] Measure production buffers and shelf life; choose refrigeration curve from gameplay, not inherited multipliers.
-- [ ] Extend to supported logistic storage and PyIndustry roles using final loaded prototypes.
-- [ ] Implement Thermal Engineering as one capability unlock using Automation Science only; see the agreed gate in SPEC.md §5.
+- [ ] Keep this recipe block limited to basic PyIndustry shed/storehouse; no deposit or logistic-role variants unless separately approved.
+- [ ] Implement Thermal Engineering with the Automation-only science gate and ingredient prerequisites specified in SPEC.md §7.
 
 **Acceptance:** Useful local preservation, no complete freezing, correct power behaviour and no changes to ordinary equipment.
 
@@ -77,29 +77,37 @@ Use minimal disposable headless experiments. Do not build the full pod system un
 
 - [ ] Add one dedicated powered freezer warehouse role using an appropriate Py warehouse.
 - [ ] Implement 0 to −100 cold, gradual cooling, maintenance and warming during power loss.
-- [ ] Verify network draw and energy accounting; no double-counting.
+- [ ] Implement the same powered deep-freezing behaviour for the Packer and Unpacker.
+- [ ] Freeze eligible perishable items in both machines' input and output inventories, including partial Packer loads and unpacked Unpacker output waiting for collection.
+- [ ] Apply freshness accounting to filled-pod cargo manifests while pods are inside either machine; do not consume pod reserve there.
+- [ ] Verify network draw and energy accounting; machine freezing and pod charging must not be double-counted.
 - [ ] Stop eligible ageing at maximum cold; use the common law below maximum.
 - [ ] No heat pipes, heat networks, environmental dependencies or platform freezer.
 - [ ] Add Cryogenic Engineering as the distinct capability unlock using Automation Science + Py Science Pack 1; this makes the first pod available at early Py1 (SPEC.md §5).
 
-**Acceptance:** Stationary freezer provides complete preservation using electricity alone.
+**Acceptance:** Stationary freezer, Packer and Unpacker provide complete preservation using electricity alone while powered.
 
 ## F. Py recipes, equipment and progression
 
-- [ ] Audit actual Full Py/PyHardMode recipes, machines, science packs and technologies before choosing ingredients.
-- [ ] Design refrigerated storage recipes from matching ordinary storage roles plus suitable insulation, cooling and control components.
-- [ ] Design freezer recipe from a suitable Py warehouse plus cryogenic/electrical machinery and insulation.
-- [ ] Design reusable pod shell from insulated enclosure plus compact energy-storage and cryogenic components.
-- [ ] Design packer/unpacker using appropriate Py industrial machinery, handling, control and power components.
-- [x] Audit the Full Py science-pack progression and agree the exact science gates for Thermal Engineering, Cryogenic Engineering, Thermal Efficiency and Energy Storage; see SPEC.md §5.
-- [ ] Make the first pod available through Cryogenic Engineering at early Py1; keep packer/unpacker progression consistent with the agreed gates.
-- [ ] Implement Thermal Efficiency as five linked two-level research stages and Energy Storage as five linked single-level stages, using the exact science-pack sets in SPEC.md §5. Each stage must have a fixed science-pack list; do not vary packs between levels of one technology.
+The equipment recipe design is complete and recorded in SPEC.md §7. This block is documentation/design only; no gameplay prototypes or recipes have been implemented. Cargo-specific full-load pod packing/unpacking recipes remain deferred to Block G.
+
+- [x] Audit the Full Py source for Cooling Unit ingredients, electronics unlocks, basic PyIndustry building recipes and their research gates.
+- [x] Check PyHardMode's relevant container changes; its inventory-size setting does not change these basic building recipes.
+- [x] Specify one non-tiered Cooling Unit: small parts 01 ×2, inductor 1 ×1, ceramic ×2, copper plate ×4; one output, five seconds.
+- [x] Specify the Refrigerated Shed and Refrigerated Storehouse using their basic PyIndustry buildings plus the original steel/electronics/capacitor/cable recipe materials and fixed Cooling Unit counts.
+- [x] Specify cold-chain inserter counterparts with one Cooling Unit each, preserving each source inserter's own availability.
+- [x] Specify the Freezer Warehouse from Py Warehouse Basic plus the original structural/electrical/mechanical materials and four Cooling Units.
+- [x] Specify the Empty Pod, Packer and Unpacker equipment recipes. The pod contains one Cooling Unit; the Packer and Unpacker each contain one Cooling Unit for their own deep-freezing capability.
+- [x] Verify that the Thermal Engineering prerequisite chain remains Automation-science-only and that Cryogenic Engineering is Automation + Py1, keeping the first pod and its machines available at early Py1.
+- [x] Specify both Packer and Unpacker as powered deep-freezing machines and pod charging stations; each freezes its input/output inventories and recharges or maintains pods held inside.
+- [ ] Implement the equipment prototypes and recipes from SPEC.md §7 in a later implementation block.
+- [ ] Verify the final loaded Full Py/PyHardMode prototypes and recipe unlocks before implementation is considered complete.
+- [ ] Implement Thermal Efficiency as five linked two-level research stages and Energy Storage as five linked single-level stages, using the exact science-pack sets in SPEC.md §5.
 - [ ] Do not require Space Science or Space Age-only research for these systems.
-- [ ] Generate a full-load packing/unpacking recipe pair for every eligible perishable prototype at each supported pod quality.
-- [ ] Ensure recipes are machine-only and cannot be hand-crafted to bypass the packer.
+- [ ] Generate cargo-specific full-load packing/unpacking recipe pairs only in Block G, after capacity is agreed.
 - [ ] No MK cooling components or tiered pod products.
 
-**Acceptance:** Recipes fit real Py progression; base pods are available at a useful stage; each eligible item has a valid recipe pair at each supported pod quality.
+**Acceptance:** The equipment recipes in SPEC.md §7 match the intended Py progression; implementation remains a separate task; no cargo packing recipes are included in this block.
 
 ## G. Pod capacity and recipe machinery
 
@@ -126,20 +134,24 @@ Use minimal disposable headless experiments. Do not build the full pod system un
 - [ ] Implement finite Energy Storage: five levels, +20% base reserve each, ending at 2×, with the exact staged science gates in SPEC.md §5.
 - [ ] Verify target durations: 10 min base, 40 min maximum efficiency, 20 min maximum storage, 80 min both capped.
 - [ ] Account for load-dependent power demand if measurements show it matters.
-- [ ] Charge from the packer's electrical supply; top up only missing joules.
-- [ ] Preserve cargo while energy remains; resume native ageing at depletion.
+- [ ] Both Packer and Unpacker charge pods from their own electrical supply; top up only missing joules.
+- [ ] A pod below maximum charge recharges inside either machine; a fully charged pod remains full.
+- [ ] Never consume a pod's onboard reserve while it is inside the Packer or Unpacker. Machine power loss stops charging but does not drain the pod.
+- [ ] While a pod is inside either machine, machine freezing preserves its cargo; do not also run pod-energy preservation or double-count energy.
+- [ ] Outside these machines, preserve cargo while pod energy remains; resume native ageing at depletion.
 - [ ] Preserve residual energy on unpack/return; empty pods do not consume reserve.
 - [ ] Verify save/load, movement, recipe conversion, depletion and reuse.
 - [ ] No hidden research clamps or levels with no real effect.
 
-**Acceptance:** Efficiency and storage have distinct measurable effects; base pods are useful; no energy created or lost in the lifecycle.
+**Acceptance:** Efficiency and storage have distinct measurable effects; both machines recharge/hold pods correctly; base pods are useful; no energy created or lost in the lifecycle.
 
 ## I. Local handling and integrations
 
-- [ ] Implement cold-chain inserters for supported ordinary classes, preserving native reach/speed/stack behaviour.
-- [ ] Implement optional AAI Loader counterparts for actual available families and modes.
+- [ ] Implement cold-chain counterparts for the supported powered inserters listed in SPEC.md §7, preserving native reach/speed/stack behaviour and using one Cooling Unit per counterpart.
+- [ ] Do not create a burner-inserter preservation counterpart.
+- [ ] Implement optional AAI Loader counterparts only as a separate compatibility decision for actual available families and modes.
 - [ ] Measure normal transfer preservation, not just blocked inserters/loaders.
-- [ ] Implement PyIndustry storage variants from final loaded prototypes.
+- [ ] Implement only the basic PyIndustry Refrigerated Shed and Refrigerated Storehouse recipes specified in SPEC.md §7 in this equipment block; no deposit or logistic-role variants.
 - [ ] Verify Full Py, PyHardMode and supported Pyanodons Space Age.
 - [ ] No refrigerated cargo wagons.
 - [ ] No Transport Drones integration.
@@ -163,6 +175,8 @@ Use minimal disposable headless experiments. Do not build the full pod system un
 - [ ] Verify production → refrigeration → full-load pack → charge → belt/train/rocket/platform transit → save/load → unpack → return/recharge.
 - [ ] Verify cargo type/count, quality/freshness, native spoil result, pod serial, residual energy and rocket weight.
 - [ ] Test blocked outputs, insufficient power, depletion, mixed inputs and item destruction.
+- [ ] Verify Packer/Unpacker deep-freeze partial inputs and waiting outputs, including filled-pod cargo freshness.
+- [ ] Verify both machines recharge undercharged pods, keep full pods full, never drain pod reserve while stored, and handle power loss without double-counting.
 - [ ] Test representative Full Py, PyHardMode, supported Space Age and optional AAI configurations.
 - [ ] Benchmark representative small/large factories, high-churn storage, stationary freezers and active/depleted/empty pods.
 - [ ] Review save/load, multiplayer determinism, lifecycle and data-stage generation.

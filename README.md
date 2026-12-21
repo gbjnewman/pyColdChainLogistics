@@ -14,7 +14,7 @@ The new implementation is not yet playable. Pod recipe generation is paused whil
 
 ## Development foundation
 
-Factorio 2.1.25 is the initial minimum. The root is the mod root. Pod capacity and recipe generation are not currently implemented. The Py compatibility audit and equipment recipes/research progression are pending. This is not a playable release.
+Factorio 2.1.25 is the initial minimum. The root is the mod root. Pod capacity and recipe generation are not currently implemented. Equipment recipe design is recorded in SPEC.md §7; equipment implementation and final loaded Full Py/PyHardMode verification remain pending. This is not a playable release.
 
 Run locally with Python 3.10+ and Lua 5.2:
 

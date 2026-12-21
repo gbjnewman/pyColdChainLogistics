@@ -100,6 +100,18 @@ Use electricity only.
 
 Thermal Efficiency reduces preservation energy demand; it does not turn ordinary refrigeration into deep freezing.
 
+### Packer and Unpacker — powered deep-freezing machines
+
+The Packer and Unpacker are powered deep-freezing facilities as well as recipe-processing machines.
+
+- Apply the machine's deep-freezing cold state to all eligible perishable items in both its input and output inventories.
+- The Packer freezes partial cargo loads while waiting for the exact full-load recipe ingredients. The Unpacker freezes unpacked perishable cargo while it waits in the output inventory for collection.
+- A filled pod held in either machine is preserved by the machine's cold state. Account for the cargo manifest's freshness while it is inside; do not also consume the pod's onboard reserve.
+- Both machines cool gradually when powered, maintain maximum cold, and warm gradually on power loss. Restored power causes gradual recooling.
+- The machine's electrical supply powers both its own freezing and pod charging. Any empty or filled pod held in either machine is recharged if below maximum; a fully charged pod remains fully charged.
+- Never discharge a pod's onboard energy while it is inside either machine. If machine power is lost, charging stops and the pod's stored charge remains unchanged; the machine's cold state warms and its contents age according to the actual cold state.
+- Do not double-account preservation or energy: while a pod is inside either machine, the machine's cold state preserves its cargo and the pod reserve is not consumed.
+
 ### Handling equipment
 
 Inserters and loaders are local handling equipment, not long-haul freezers. Their preservation must help normal transfers without high-frequency polling of every inserter. Evaluate the least expensive native-compatible method. If useful preservation is not possible at viable runtime cost, report the limitation instead of silently increasing polling or adding a second portable-energy system.
@@ -243,14 +255,18 @@ If a normal crafting-machine path cannot guarantee this, use a small script-cont
 
 ### Charging and preservation
 
-- The packer charges the full-load pod from factory electricity.
-- Base reserve is 10 minutes at baseline draw; research changes capacity and efficiency as specified above.
+- Both the Packer and Unpacker charge any empty or filled pod held in their inventories, using the machine's electrical supply.
+- If a pod is below its maximum reserve, top up only the missing joules. If it is fully charged, maintain full charge.
+- A pod must not discharge its onboard energy while inside either machine. The machine's own freezer preserves the pod's cargo while it is held there; do not run a second pod-energy preservation draw.
+- The Packer and Unpacker also freeze eligible perishable items in their input and output inventories. Partial pack loads and unpacked cargo waiting for collection remain preserved while the machine is at maximum cold.
+- If machine power is lost, charging stops but the pod's stored charge remains unchanged. The machine warms gradually, and its contents age according to the actual cold state. Do not use the pod's onboard reserve to mask machine power loss.
+- Base pod reserve is 10 minutes at baseline draw; research changes capacity and efficiency as specified above.
+- During transit, loaded pods preserve eligible cargo while energy remains. At depletion, cargo resumes native ageing; the pod is not destroyed.
 - Do not consume cargo or release a filled pod without a safe output path and required charge.
 - Empty pods retain energy and do not consume it.
-- Loaded pods preserve eligible cargo while energy remains. At depletion, cargo resumes native ageing; the pod is not destroyed.
-- On unpack, account for elapsed time and energy before reconstructing cargo.
+- On unpack, account for elapsed time under the Unpacker's cold state before reconstructing cargo. Pod reserve remains unchanged while the pod is inside the Unpacker.
 - Reproduce native spoil results and quality effects if cargo expires in transit.
-- The returned empty pod retains its serial and residual energy. The packer tops up only missing reserve.
+- The returned empty pod retains its serial and residual energy. Either machine tops up only missing reserve when the pod is held inside it.
 - Recipe conversion, save/load and repacking must never create or lose energy.
 
 ### Quality and capacity
@@ -259,26 +275,168 @@ Cargo quality must survive packing, transit and unpacking. Each pod contains exa
 
 ## 7. Equipment and recipes
 
-| Equipment | Purpose |
-|---|---|
-| Refrigerated storage and supported PyIndustry roles | Local partial preservation |
-| Cold-chain inserters | Local handling preservation |
-| Optional AAI Loader counterparts | Local handling preservation |
-| Stationary freezer warehouse | Local complete preservation at maximum cold |
-| Empty reusable pod | Insulated reusable shell and energy storage |
-| Filled cargo-specific pod variants | Full-load long-haul cargo |
-| Packer | Full-load recipe, metadata capture and charging |
-| Unpacker | Reverse recipe, cargo restoration and empty-pod return |
+This section defines the equipment recipes only. Full-load cargo-specific pod packing and unpacking recipes are deliberately excluded and remain in the separate pod-capacity design block.
 
-Recipe design must fit the actual Py economy:
-- Refrigerated storage: corresponding ordinary storage role plus appropriate insulation, cooling and control components.
-- Stationary freezer: suitable Py warehouse role plus cryogenic/electrical machinery and insulation.
-- Pod shell: insulated enclosure plus compact energy-storage and cryogenic components.
-- Packer/unpacker: appropriate Py industrial machinery, handling, control and power components.
-- Filled pod recipes: generated from the eligible perishable list once recipe quantities and capacity behaviour are defined.
-- Unpacking recipes: exact reverse quantity, returning the empty pod.
+There is exactly one shared **Cooling Unit**. It is a component used by equipment that actually performs refrigeration. There are no Cooling Unit tiers or MK variants.
 
-Audit current Full Py/PyHardMode recipes, technology availability and science stages before choosing ingredients. No MK cooling components or tiered pod products. Base pods must be available at a useful early-to-mid stage.
+### 7.1 Cooling Unit
+
+Prototype name: `cc-cooling-unit`. Player-facing name: **Cooling Unit**.
+
+| Ingredient | Quantity |
+|---|---:|
+| `small-parts-01` | 2 |
+| `inductor1` | 1 |
+| `ceramic` | 2 |
+| `copper-plate` | 4 |
+
+One recipe produces one Cooling Unit in 5 seconds. Thermal Engineering unlocks the recipe.
+
+### 7.2 Refrigerated PyIndustry storage
+
+These recipes produce new refrigerated counterparts by consuming the corresponding basic PyIndustry building and adding the refrigeration hardware. They retain the source building's storage role and mechanical properties. They are crafted conversions, not in-place upgrades.
+
+**Refrigerated Shed**
+
+| Ingredient | Quantity |
+|---|---:|
+| `py-shed-basic` | 1 |
+| Steel plate | 5 |
+| Electronic circuit | 2 |
+| Capacitor 1 | 2 |
+| Copper cable | 10 |
+| Cooling Unit | 1 |
+
+**Refrigerated Storehouse**
+
+| Ingredient | Quantity |
+|---|---:|
+| `py-storehouse-basic` | 1 |
+| Steel plate | 10 |
+| Electronic circuit | 4 |
+| Capacitor 1 | 4 |
+| Copper cable | 20 |
+| Cooling Unit | 2 |
+
+Both recipes are unlocked by Thermal Engineering. The one-unit/two-unit distinction is a fixed equipment-size choice: a shed is the smaller facility; a storehouse is the larger one. These counts are not calculated from inventory slots and do not change with PyHardMode's inventory-size setting.
+
+This recipe set covers the basic shed and basic storehouse only. It does not add vanilla storage-chest, PyIndustry deposit or PyIndustry logistic-role variants. The latter are a separate design decision; PyIndustry's logistic-container research itself requires Automation, Logistic and Chemical science, so including those variants here would pull the local refrigeration equipment into a substantially later progression stage.
+
+### 7.3 Cold-chain inserters
+
+Each supported powered inserter counterpart consumes its corresponding ordinary inserter plus:
+
+| Ingredient | Quantity |
+|---|---:|
+| Corresponding ordinary inserter | 1 |
+| Steel plate | 2 |
+| Electronic circuit | 1 |
+| Capacitor 1 | 1 |
+| Copper cable | 5 |
+| Cooling Unit | 1 |
+
+Apply this recipe to the supported source prototypes: `inserter`, `long-handed-inserter`, `fast-inserter`, `bulk-inserter`, and `py-stack-inserter` where that Py prototype is present. Each gets one Cooling Unit; do not scale the component count by inserter throughput. The source inserter remains an ingredient, so its existing recipe and technology progression are preserved.
+
+Thermal Engineering unlocks the cold-chain recipes. A recipe cannot be crafted until its corresponding ordinary inserter is also available. Do not create a burner-inserter counterpart; burner inserters have no electrical supply for active refrigeration.
+
+### 7.4 Stationary freezer warehouse
+
+**Freezer Warehouse**
+
+| Ingredient | Quantity |
+|---|---:|
+| `py-warehouse-basic` | 1 |
+| Steel plate | 20 |
+| Electronic circuit | 10 |
+| Capacitor 1 | 10 |
+| Copper cable | 40 |
+| Iron gear wheel | 10 |
+| Cooling Unit | 4 |
+
+Unlock: Cryogenic Engineering.
+
+The basic Py warehouse is the structural base. The additional steel reinforces the large building; the circuits, capacitors and cable provide its electrical control and distribution; the gear wheels represent the larger mechanical assembly. Four of the same Cooling Unit modules suit the warehouse's larger scale. Deep-freezing capability comes from Cryogenic Engineering and the powered operating behaviour, not a stronger Cooling Unit or a second component type.
+
+### 7.5 Empty reusable pod
+
+**Empty Pod**
+
+| Ingredient | Quantity |
+|---|---:|
+| Steel chest | 1 |
+| Steel plate | 10 |
+| Electronic circuit | 5 |
+| Capacitor 1 | 5 |
+| Copper cable | 10 |
+| Cooling Unit | 1 |
+
+Unlock: Cryogenic Engineering.
+
+The steel chest and extra steel form the reusable shell; the electronic circuit and copper cable provide control and connections; the five Capacitor 1 components form the pod's onboard electrical reserve; the Cooling Unit provides refrigeration. Do not add a separate Battery MK00 to this recipe. The packer recharges the pod, and Energy Storage research affects its reserve. The filled-pod cargo recipes and their fixed native prototype weights are not part of this equipment recipe.
+
+### 7.6 Packer and unpacker
+
+Both machines are powered deep-freezing facilities and pod charging stations, not merely recipe converters. Each machine freezes eligible perishable items in its input and output inventories, including partial cargo loads waiting in the Packer and unpacked cargo waiting in the Unpacker. Each machine also charges empty or filled pods held in it. A pod below maximum charge is topped up from the machine's electrical supply; a fully charged pod remains full. The pod's onboard energy must never discharge while it is inside either machine. The machine's electricity supplies both its own freezing and pod charging.
+
+**Packer**
+
+| Ingredient | Quantity |
+|---|---:|
+| Assembling machine 1 | 1 |
+| Burner inserter | 2 |
+| Steel plate | 10 |
+| Electronic circuit | 10 |
+| Capacitor 1 | 5 |
+| Copper cable | 20 |
+| Iron gear wheel | 10 |
+| Cooling Unit | 1 |
+
+**Unpacker**
+
+| Ingredient | Quantity |
+|---|---:|
+| Assembling machine 1 | 1 |
+| Burner inserter | 2 |
+| Steel plate | 10 |
+| Electronic circuit | 8 |
+| Capacitor 1 | 3 |
+| Copper cable | 15 |
+| Iron gear wheel | 10 |
+| Cooling Unit | 1 |
+
+Both unlock through Cryogenic Engineering. One Cooling Unit per machine provides its own deep-freezing capability; the pod's Cooling Unit remains a separate onboard component. The Packer's larger electrical/control component allowance is retained from the original recipe; both machines support pod charging, so this recipe difference does not imply different charging eligibility.
+
+The earlier draft used Fast Inserters in these machine recipes. Use Burner Inserters instead: Py moves the ordinary inserter recipe to Logistics, so Fast Inserters would risk making the packer/unpacker unavailable at the agreed early-Py1 pod introduction. The burner inserters are consumed as mechanical handling components; the packer and unpacker themselves remain electrically powered.
+
+### 7.7 Research and ingredient progression
+
+The science-pack gates remain exactly as agreed in §5.
+
+**Thermal Engineering**
+- Science packs: Automation Science only.
+- Prerequisites: `ceramic`, `electronics`, and `py-warehouse-research`.
+- Unlocks: Cooling Unit, Refrigerated Shed, Refrigerated Storehouse and cold-chain inserter recipes.
+
+These prerequisites keep every ingredient available without introducing a later science pack:
+- Full Py moves the `inductor1` recipe to Ceramic; Ceramic uses Automation Science.
+- Electronic circuit and Capacitor 1 recipes unlock through Electronics. Full Py makes Electronics depend on Sap Stage 1; that technology also uses Automation Science.
+- Basic PyIndustry shed, storehouse and warehouse recipes unlock through Py Warehouse Research, which depends on Steel Processing and uses Automation Science.
+
+**Cryogenic Engineering**
+- Science packs: Automation Science + Py Science Pack 1.
+- Prerequisites: Thermal Engineering and `py-science-pack-1`.
+- Unlocks: Freezer Warehouse, Empty Pod, Packer and Unpacker.
+
+This makes the first usable pod and both machines available at early Py1. Their ingredients are already available through the Thermal Engineering prerequisite chain; no Logistic, Chemical, Production, Utility or Space Science ingredient gate is introduced.
+
+PyHardMode changes PyIndustry container inventory sizes through its setting, but does not change these basic building recipes. Keep the Cooling Unit counts fixed by equipment type; do not derive them from configured inventory capacity.
+
+### 7.8 Explicit scope
+
+- One Cooling Unit item and one recipe; no tiers or upgrades.
+- Equipment recipes in this section only. Do not generate cargo-specific full-load pod packing/unpacking recipes here.
+- No refrigerated cargo wagons, Transport Drones integration, platform-specific freezer facilities, heat systems or migration work.
+- Optional AAI Loader compatibility remains a separate later decision.
 
 ## 8. Compatibility
 
