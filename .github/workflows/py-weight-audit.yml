@@ -71,7 +71,8 @@ jobs:
           enabled = ["base", "space-age", "quality", "elevated-rails", "recycler",
                       "pyColdChainLogistics", "cc-py-weight-audit",
                       *[m for m in lock if m not in ("factorio-test", "space-age", "quality", "elevated-rails", "recycler")]]
-          disabled = ["factorio-test"]
+          # This optional Py recommendation conflicts with Space Age; use native Space Age bays instead.
+          disabled = ["factorio-test", "cargo-bays-and-unloaders"]
           (d / "mods" / "mod-list.json").write_text(json.dumps({"mods":
               [{"name": m, "enabled": True} for m in enabled] +
               [{"name": m, "enabled": False} for m in disabled]}))
