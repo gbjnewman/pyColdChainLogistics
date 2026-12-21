@@ -27,11 +27,11 @@ The new implementation is greenfield in design. Reuse proven game data or API fa
 
 Refrigeration extends the useful life of eligible goods in factory buffers and local handling chains. It applies to appropriate stationary storage roles, PyIndustry storage and cold-chain inserters. Optional AAI Loader counterparts may be added where the native loader type supports the behaviour.
 
-Refrigeration is not deep freezing. Its maximum cold level remains below complete preservation. It is for production buffers and local handling, not indefinite storage or long-haul transport.
+Refrigeration is not deep freezing. Its target temperature remains above 0°C at every research level, with fully cooled shelf life increasing from 5× to 20×. It is for production buffers and local handling, not indefinite storage or long-haul transport.
 
 ### Deep freezing — long-haul logistics
 
-Deep freezing is a separate capability for specialised stationary storage and long-distance transport.
+Deep freezing is a separate capability for specialised stationary storage and long-distance transport. Initial fully cooled freezing gives 100× shelf life; cryogenic stasis is the final Thermal Efficiency achievement, not an immediate unlock.
 
 - One powered stationary freezer role provides local deep storage.
 - Portable freezer pods are the long-haul solution.
@@ -66,40 +66,70 @@ Run a fresh read-only spoilage audit against current Full Py and PyHardMode data
 
 - Time is Factorio ticks; 60 ticks = one nominal game second at 60 UPS.
 - Power is watts; stored energy is joules.
-- Internal cold state (C\in[0,1]). Display it as (0) to (-100), using (-100C). This is a gameplay scale, not Celsius.
-- (C=0): no preservation. (C=1): maximum cold and zero eligible ageing.
-- Cold state belongs to a stationary facility or filled pod, not every ordinary item.
+- Use a simplified gameplay temperature in degrees Celsius, not the former abstract 0 to −100 scale. Fahrenheit equivalents may be displayed using the ordinary conversion; the underlying mechanic is unchanged. Do not imply real-world thermodynamic or biological accuracy.
+- Stationary equipment starts at 28°C and warms towards that fixed temperature without sufficient electricity. No ambient-temperature simulation.
+- Thermal state belongs to a facility or filled pod, not every ordinary item.
+- Refrigerators always have a target above 0°C. Freezers have a target below 0°C; complete cryogenic stasis occurs only at −150°C (−238°F), reached at maximum Thermal Efficiency research.
+
+### Temperature and research progression
+
+Thermal Efficiency determines the achievable operating temperature and the fraction of baseline electrical demand. The shelf-life multipliers in this table are consequences of the shared temperature-dependent ageing curve at those targets, not separate research multipliers. Level 0 means no Thermal Efficiency research after the relevant equipment unlock.
+
+| Thermal Efficiency level | Refrigerator (°C) | Shelf life | Freezer (°C) | Shelf life | Power demand (% of baseline) |
+|---:|---:|---:|---:|---:|---:|
+| 0 | 5.0 | 5× | −18 | 100× | 100 |
+| 1 | 4.6 | 6× | −25 | 150× | 89 |
+| 2 | 4.2 | 7× | −35 | 200× | 79 |
+| 3 | 3.8 | 8× | −45 | 300× | 69 |
+| 4 | 3.4 | 9× | −60 | 500× | 60 |
+| 5 | 3.0 | 10× | −75 | 750× | 52 |
+| 6 | 2.6 | 12× | −90 | 1,000× | 44 |
+| 7 | 2.2 | 14× | −105 | 1,500× | 37 |
+| 8 | 1.8 | 16× | −120 | 2,500× | 32 |
+| 9 | 1.4 | 18× | −135 | 5,000× | 27 |
+| 10 | 1.0 | 20× | −150 | Stasis | 25 |
+
+Use the same freezer temperature progression for the Freezer Warehouse, Packer, Unpacker and powered filled pods. Detailed portable thermal/energy accounting remains in Block H. These are agreed initial balance parameters, to be evaluated during gameplay balancing rather than assumed to be measured results.
 
 ### Preservation law
 
-Use a continuous cold-dependent ageing model, not research-defined spoilage multipliers. Initial candidate:
+Use one continuous temperature-dependent relative ageing rate. At 28°C the rate is 1 (ordinary ageing); at each temperature in the progression table it is the reciprocal of the stated shelf-life multiplier; at −150°C the rate is 0. Sort these temperature/rate anchor pairs and linearly interpolate **the ageing rate**, not the multiplier, between adjacent anchors. Clamp to the endpoint rates outside the defined range. Shelf-life multiplier is the reciprocal of the rate where positive; zero rate means stasis.
 
 ```
-relative_ageing(C) = 1 - C
-effective_age_ticks = integral(relative_ageing(C(t)), elapsed_ticks)
+effective_age_ticks = integral(relative_ageing(T(t)), elapsed_ticks)
 ```
 
-Validate the exact curve in gameplay. It must be monotonic, bounded, continuous and nonnegative.
-
-- Refrigeration has a cold ceiling strictly below 1.
-- Deep freezing can reach 1.
+- Rate is monotonic with temperature, continuous, bounded between 0 and 1, and independent of the research level once the actual temperature is known.
+- Use the shared eligibility predicate in §3. Excluded items age normally.
 - Only award preservation for time the item was actually under the relevant cold capability.
 - Preserve existing freshness; never rejuvenate an item or reverse a native spoil transformation.
-- A newly arrived item receives no preservation for time before it entered the equipment.
-- Below maximum cold, eligible goods continue ageing more slowly. At maximum cold, eligible goods stop ageing while the state is maintained.
+- Newly arrived items receive no preservation for time before entry.
+- Refrigeration and early freezing slow ageing; only −150°C stops eligible ageing. Warming increases the rate continuously.
 
 ### Stationary electrical behaviour
 
-Use electricity only.
+Use electricity only. The agreed baseline thermal demand, independent of cargo quantity and configured inventory capacity, is:
 
-- Warm equipment starts at 0 and cools gradually when powered.
-- Cooling draws more power than maintaining an already cold facility.
-- Power loss causes gradual warming; restored power causes gradual recooling.
-- Do not double-account energy between electrical buffers, cold state and preservation.
+| Equipment | Cooling Units | Active cooling | Maintenance |
+|---|---:|---:|---:|
+| Refrigerated Shed | 1 | 200 kW | 50 kW |
+| Refrigerated Storehouse | 2 | 400 kW | 100 kW |
+| Freezer Warehouse | 4 | 2 MW | 500 kW |
+| Packer | 1 | 500 kW | 125 kW |
+| Unpacker | 1 | 500 kW | 125 kW |
+
+Packer and Unpacker charging demand is additional to cooling demand. Thermal Efficiency scales both active cooling and maintenance demand by the fraction in the progression table; it does not change the cooling or warming rates.
+
+- Full-power cooling rate: 0.5°C per nominal game second (30°C/min).
+- Unpowered warming rate: 1/6°C per nominal game second (10°C/min).
+- Clamp cooling to the current research target and warming to 28°C.
+- Maintenance demand is one quarter of active cooling demand. At the target, request maintenance power rather than full cooling power.
+- Use actual thermal power received relative to the researched full cooling demand. At 100% the equipment cools at full speed, at 75% at two-thirds speed, at 50% at one-third speed, at 25% it holds temperature, and at 0% it warms at full speed. Interpolate proportionally between these points. At the target, adequate maintenance power holds temperature; a shortfall causes warming. Restoring power resumes cooling from the current temperature.
+- Do not double-account energy between electrical buffers, thermal state and preservation.
 - Prefer native electrical behaviour. Use an ElectricEnergyInterface only where the visible storage entity cannot provide the required electrical interface.
 - No heat entities, heat pipes, environmental sensors or duplicate electrical simulations.
 
-Thermal Efficiency reduces preservation energy demand; it does not turn ordinary refrigeration into deep freezing.
+At full power, cooling from 28°C takes 46 seconds to 5°C, 54 seconds to 1°C, 92 seconds to −18°C, and 356 seconds to −150°C. Unpowered warming back to 28°C takes three times those durations. These are calculated balance targets, not test results.
 
 ### Packer and Unpacker — powered deep-freezing machines
 
@@ -125,7 +155,7 @@ Research changes capabilities and operating economics, not equipment tiers.
 |---|---|---|
 | Thermal Engineering | Unlock local refrigeration | One capability unlock; no multiplier ladder |
 | Cryogenic Engineering | Unlock deep freezing and pod logistics | One capability unlock |
-| Thermal Efficiency | Reduce preservation power draw | 10 finite levels; proposed final draw 25% of baseline |
+| Thermal Efficiency | Lower target temperatures, improve preservation and reduce power draw | 10 finite levels; refrigeration 5°C to 1°C, freezing −18°C to −150°C, final draw 25% of baseline; see §4 |
 | Energy Storage | Increase pod reserve | 5 finite levels; +20% base reserve per level, reaching 2× |
 
 ### Science-pack gates
@@ -172,12 +202,7 @@ At 60 UPS:
 base_reserve_joules = baseline_pod_power_watts * 600
 ```
 
-Proposed Thermal Efficiency power-use curve:
-
-```
-Level:       0   1   2   3   4   5   6   7   8   9   10
-Power (%): 100  89  79  69  60  52  44  37  32  27   25
-```
+Use the Thermal Efficiency temperature and power-demand progression in §4. The nominal reserve durations below assume operation at the researched power draw; detailed portable thermal behaviour and baseline watts remain to be established in Block H.
 
 Energy Storage reserve progression:
 
@@ -279,7 +304,7 @@ If a normal crafting-machine path cannot guarantee this, use a small script-cont
 - The Packer and Unpacker also freeze eligible perishable items in their input and output inventories. Partial pack loads and unpacked cargo waiting for collection remain preserved while the machine is at maximum cold.
 - If machine power is lost, charging stops but the pod's stored charge remains unchanged. The machine warms gradually, and its contents age according to the actual cold state. Do not use the pod's onboard reserve to mask machine power loss.
 - Base pod reserve is 10 minutes at baseline draw; research changes capacity and efficiency as specified above.
-- During transit, loaded pods preserve eligible cargo while energy remains. At depletion, cargo resumes native ageing; the pod is not destroyed.
+- During transit, powered loaded pods use the shared freezer temperature progression and temperature-dependent ageing law (§4). Early pods slow ageing; only the −150°C target enables stasis. At depletion, cargo resumes native ageing; the pod is not destroyed. Detailed portable cooling, warming and energy accounting are to be settled in Block H; the stationary cooling rates and power table do not automatically apply to pods.
 - Do not consume cargo or release a filled pod without a safe output path and required charge.
 - Empty pods retain energy and do not consume it.
 - On unpack, account for elapsed time under the Unpacker's cold state before reconstructing cargo. Pod reserve remains unchanged while the pod is inside the Unpacker.
@@ -488,7 +513,7 @@ No old runtime state, compatibility branch, prototype family or save migration b
 Version 2.0.0 is ready only when:
 - The same mod identity loads as version 2.0.0 on the supported engine.
 - Local refrigeration is useful but cannot reach complete preservation.
-- Stationary freezing cools/warms gradually using electricity only.
+- Stationary freezing cools/warms gradually using electricity only, starts at a 100× fully cooled shelf-life multiplier at research level 0, and achieves stasis only at −150°C after maximum Thermal Efficiency research.
 - Research has measurable effects and finite honest caps.
 - Every eligible perishable has a full-load, one-item-type pod recipe and matching unpacking path.
 - Filled variants preserve cargo quantity, quality and spoilage state.
