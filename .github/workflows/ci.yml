@@ -85,12 +85,13 @@ jobs:
           mods="$dir/mods"
           mkdir -p "$mods"
           cp dist/pyColdChainLogistics_2.0.0.zip "$mods/"
-          printf '%s\n' '{"mods":[{"name":"base","enabled":true},{"name":"quality","enabled":true},{"name":"enable-all-feature-flags","enabled":true},{"name":"pyColdChainLogistics","enabled":true},{"name":"factorio-test","enabled":false},{"name":"space-age","enabled":false},{"name":"elevated-rails","enabled":false},{"name":"recycler","enabled":false}]}' > "$mods/mod-list.json"
+          printf '%s\n' '{"mods":[{"name":"base","enabled":true},{"name":"quality","enabled":true},{"name":"recycler","enabled":true},{"name":"enable-all-feature-flags","enabled":true},{"name":"pyColdChainLogistics","enabled":true},{"name":"factorio-test","enabled":false},{"name":"space-age","enabled":false},{"name":"elevated-rails","enabled":false}]}' > "$mods/mod-list.json"
           printf '[path]\nread-data=%s\nwrite-data=%s\n' "$RUNNER_TEMP/factorio/data" "$dir" > "$dir/config.ini"
           factorio="$RUNNER_TEMP/factorio/bin/x64/factorio"
           "$factorio" --mod-directory "$mods" -c "$dir/config.ini" --create "$RUNNER_TEMP/cold-chain-smoke.zip" 2>&1 | tee "$RUNNER_TEMP/cold-chain-smoke.log"
           grep -F 'Loading mod enable-all-feature-flags' "$RUNNER_TEMP/cold-chain-smoke.log"
           grep -F 'Loading mod quality' "$RUNNER_TEMP/cold-chain-smoke.log"
+          grep -F 'Loading mod recycler' "$RUNNER_TEMP/cold-chain-smoke.log"
           if grep -F 'Loading mod space-age' "$RUNNER_TEMP/cold-chain-smoke.log"; then
             echo "::error::The unsupported Space Age mod must remain disabled."
             exit 1

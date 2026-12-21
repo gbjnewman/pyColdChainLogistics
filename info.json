@@ -10,7 +10,7 @@
     "base >= 2.1.25",
     "enable-all-feature-flags >= 1.1.0",
     "quality >= 2.1.25",
-    "? recycler",
+    "recycler >= 2.1.0",
     "? elevated-rails",
     "? pycoalprocessing",
     "? pyindustry",
