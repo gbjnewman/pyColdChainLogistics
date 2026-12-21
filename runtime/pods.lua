@@ -56,13 +56,6 @@ local function pack(entity, input, output, cargo, pod_quality, cargo_quality, co
     if not shell then return end
     local portions, freshness = collect_cargo(input, cargo, cargo_quality, count)
     if not portions then return end
-    local source = prototypes.item[cargo]
-    local expected_count, expected_weight = Pods.full_load(source.stack_size, source.weight, pod_quality)
-    local native_weight = prototypes.item[filled].weight
-    -- A changed prototype must never let a generated item understate cargo mass.
-    if count ~= expected_count or native_weight + 0.001 < Pods.tare + count * source.weight
-        or math.abs(native_weight - expected_weight) > 1.001 then return end
-
     local old = shell.tags and shell.tags.pod
     local stored = old and old.energy_j or 0
     local reserve = Pods.reserve()

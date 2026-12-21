@@ -30,7 +30,6 @@ local function log_runtime_perishable_audit()
             eligible[#eligible + 1] = {
                 name = name,
                 stack_size = prototype.stack_size,
-                weight = prototype.weight,
                 subgroup = subgroup and subgroup.name or nil,
                 qualities = table.concat(quality_results, ",")
             }
@@ -49,10 +48,9 @@ local function log_runtime_perishable_audit()
 
     for _, item in ipairs(eligible) do
         log(string.format(
-            "[Py Cold Chain] runtime eligible: %s stack=%s weight=%s subgroup=%s spoil_ticks_by_quality=%s",
+            "[Py Cold Chain] runtime eligible: %s stack=%s subgroup=%s spoil_ticks_by_quality=%s",
             item.name,
             tostring(item.stack_size),
-            tostring(item.weight),
             tostring(item.subgroup),
             item.qualities
         ))

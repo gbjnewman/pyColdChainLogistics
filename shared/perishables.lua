@@ -88,7 +88,6 @@ function M.collect(data_raw, active_mods)
                             name = name,
                             prototype_type = prototype_type,
                             stack_size = prototype.stack_size,
-                            weight = prototype.weight,
                             spoil_ticks = spoil_ticks,
                             subgroup = get_subgroup_name(prototype),
                             spoil_result = prototype.spoil_result
@@ -127,11 +126,10 @@ function M.log_audit(eligible, excluded, active_mods)
 
     for _, item in ipairs(eligible) do
         log(string.format(
-            "[Py Cold Chain] eligible: %s type=%s stack=%s weight=%s spoil_ticks=%s subgroup=%s spoil_result=%s",
+            "[Py Cold Chain] eligible: %s type=%s stack=%s spoil_ticks=%s subgroup=%s spoil_result=%s",
             item.name,
             item.prototype_type,
             tostring(item.stack_size),
-            tostring(item.weight),
             tostring(item.spoil_ticks),
             tostring(item.subgroup),
             tostring(item.spoil_result)

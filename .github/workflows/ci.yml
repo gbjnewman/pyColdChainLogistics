@@ -91,29 +91,3 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Exercise generated pod recipes in Factorio
-        shell: bash
-        run: |
-          set -euo pipefail
-          mods="$RUNNER_TEMP/cold-chain-mods"
-          cp -R tests/pod-roundtrip "$mods/cc-pod-roundtrip-test_0.0.1"
-          python - "$mods/mod-list.json" <<'PY'
-          import json, sys
-          from pathlib import Path
-          p = Path(sys.argv[1])
-          data = json.loads(p.read_text())
-          data["mods"].append({"name": "cc-pod-roundtrip-test", "enabled": True})
-          p.write_text(json.dumps(data))
-          PY
-          factorio="$RUNNER_TEMP/factorio/bin/x64/factorio"
-          "$factorio" --mod-directory "$mods" --create "$RUNNER_TEMP/pod-roundtrip.zip" 2>&1 | tee "$RUNNER_TEMP/pod-roundtrip-create.log"
-          "$factorio" --mod-directory "$mods" --benchmark "$RUNNER_TEMP/pod-roundtrip.zip" --benchmark-ticks 1800 --benchmark-runs 1 2>&1 | tee "$RUNNER_TEMP/pod-roundtrip-run.log"
-          grep -F '[CC-POD-ROUNDTRIP] PASS' "$RUNNER_TEMP/pod-roundtrip-run.log"
-
-      - name: Upload round-trip logs
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: pod-roundtrip-logs
-          path: ${{ runner.temp }}/pod-roundtrip-*.log
-          if-no-files-found: ignore

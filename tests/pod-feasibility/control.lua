@@ -853,7 +853,7 @@ script.on_init(function()
 
     safe_test("tagged-inventory-transfer-export-import", run_inventory_tag_test)
     safe_test("script-controlled-pack-unpack-roundtrip", run_script_pack_unpack_test)
-    safe_test("explicit-prototype-weight-accounting", run_weight_test)
+    safe_test("native-item-weight-accounting", run_weight_test)
 
     if recipe_prototype and recipe_prototype.on_crafted_event then
         record("recipe-event-registration", "PASS",

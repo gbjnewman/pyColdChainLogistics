@@ -7,7 +7,6 @@ local function item(name, options)
         stack_size = options.stack_size or 100,
         spoil_ticks = options.spoil_ticks,
         subgroup = options.subgroup or "test-items",
-        weight = options.weight or 1000,
         spoil_result = options.spoil_result
     }
 end

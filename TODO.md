@@ -3,7 +3,7 @@
 **Authority:** [SPEC.md](SPEC.md)  
 **Identity:** Existing `pyColdChainLogistics` Mod Portal listing and internal ID.  
 **Version target:** 2.0.0 (current released line: 1.4.1).  
-**Status:** First recipe-pod implementation in progress; not release-ready.
+**Status:** Pod API feasibility established; capacity and recipe implementation pending design.
 
 Work in cohesive blocks. The new specification is authoritative. Do not use the old implementation as a template. The old perishable eligibility policy is the approved data reuse. Do not implement old-save migration until the new 2.0.0 system is complete and verified.
 
@@ -29,7 +29,7 @@ Use minimal disposable headless experiments. Do not build the full pod system un
 - [ ] Verify nested tags through inventory transfer, belts/inserters, cargo wagons, rocket cargo, platform hubs and save/load.
 - [x] Verify cargo quality/freshness reconstruction and native spoil-result equivalence in the standalone lab.
 - [x] Observe `RecipeCraftedEvent` timing, pre-craft input snapshot availability and output-tag mutation in the Factorio 2.1.25 feasibility lab. The event fires after consumption; a pre-craft `on_tick` snapshot is available and output tags are writable.
-- [ ] Verify explicit filled-pod weights against rocket cargo limits; verify tagged pod transfer through the platform hub. Platform hub inventory has no exposed cargo max-weight limit.
+- [ ] Verify that packed pods remain subject to Factorio's native rocket cargo-weight restriction; verify tagged pod transfer through the platform hub. Platform hub inventory has no exposed cargo max-weight limit.
 - [ ] Count generated filled prototypes and recipes per eligible cargo and pod quality; measure data-stage load and recipe UI impact before choosing the final representation.
 - [ ] Prove tags retain pod serial, cargo manifest, quality/freshness batches and energy through belts, inserters, chests, trains, rockets, platform logistics and save/load.
 - [ ] Prove a full-load recipe creates the filled variant and a reverse recipe restores cargo and the empty pod.
@@ -38,9 +38,8 @@ Use minimal disposable headless experiments. Do not build the full pod system un
 - [x] Prove script-controlled conversion in the standalone lab; choose it over relying on a pre-craft snapshot race.
 - [x] Prove script-controlled unpacking reconstructs the single cargo quality and freshness value after Factorio-native same-quality stack merging.
 - [x] Prove an `ItemStackDefinition` restored with the same cargo quality and `spoil_percent` produces the same native spoil result.
-- [ ] Set explicit native `ItemPrototype.weight` on every filled variant. Verify Space Age rocket capacity includes pod tare plus exact payload. Never rely on automatic recipe-derived weight.
 - [ ] Prove one cargo type and one cargo quality per pod, with Factorio-native freshness averaging when compatible stacks merge; verify exact full load and no partial output.
-- [ ] Prove pod-quality progression changes both slot allowance and payload mass proportionally, and that every cargo/quality filled variant has the correct explicit rocket weight.
+- [ ] Determine how actual cargo and pod dimensions constrain the load, and how higher pod quality improves both available cargo space and permitted load. Do not introduce guessed capacity or weight calculations.
 - [ ] Prove sealed pods have no manual inventory access or alternate payload bypass.
 - [x] Prove script-controlled empty/filled conversion preserves pod serial, quality and remaining energy.
 - [ ] If any essential requirement cannot be enforced, stop and report the engine limitation.
@@ -51,11 +50,10 @@ Use minimal disposable headless experiments. Do not build the full pod system un
 
 - [x] Implement the shared eligibility predicate: positive spoil timer by default, excluding the `py-nuclear` subgroup.
 - [x] Apply the conditional Py Alternative Energy exclusions: `redhot-coke`, `time-crystal`, `charged-auog` and `charged-dingrit`.
-- [x] Add a data-stage audit that enumerates eligible and excluded prototypes after optional Py modules load, including stack size, declared native weight and spoil result.
-- [x] Add a runtime audit of resolved item weights and quality-specific spoil timers, so prototype defaults are measured rather than guessed.
+- [x] Add a data-stage audit that enumerates eligible and excluded prototypes after optional Py modules load, including spoil result.
+- [x] Add a runtime audit of quality-specific spoil timers.
 - [x] Restrict pod progression to the five player-facing qualities; exclude Factorio's internal `quality-unknown` prototype.
-- [x] Compare data-stage and runtime weight values; base + Space Age demonstrates that `captive-biter-spawner` has no explicit data-stage weight but resolves to 1,000,000 at runtime. Do not infer or silently substitute missing weights.
-- [ ] Run the current Full Py/PyHardMode audit for resolved weights; prior PR #79/#80 data established 72 eligible of 97 in both pinned profiles, but did not record weights.
+- [ ] Run the current Full Py/PyHardMode spoilage eligibility audit and review the results against the approved cargo list.
 - [ ] Change exclusions only for a documented prototype-level reason.
 - [ ] Reuse this same predicate in recipe generation and runtime preservation.
 
@@ -100,14 +98,13 @@ Use minimal disposable headless experiments. Do not build the full pod system un
 
 **Acceptance:** Recipes fit real Py progression; base pods are available at a useful stage; each eligible item has a valid recipe pair at each supported pod quality.
 
-## G. Full-load pod recipes and machinery
+## G. Pod capacity and recipe machinery
 
-- [ ] Balance provisional normal pod capacity (15 slots, 100,000 native payload units, 10,000 tare) against representative Py cargo and journeys.
-- [ ] Audit native pod quality levels and define proportional slot and payload-mass scaling; higher quality must increase both.
-- [ ] Calculate exact full-load quantity for every cargo prototype at every pod quality from native item weight, stack size, slot allowance and payload mass.
-- [ ] Complete filled variants for all eligible cargo: initial generator handles explicit weights, skips unresolved weights, and rounds upward to integral native weight units.
-- [ ] Generate packing recipe: one empty pod of a given quality plus exactly the full-load quantity of one cargo type.
-- [ ] Generate reverse unpacking recipe: one matching filled variant into one empty pod of the same quality plus exact cargo quantity.
+- [ ] Determine cargo fit from the actual dimensions of eligible items and the pod.
+- [ ] Define how higher pod quality improves both available cargo space and permitted load; the exact progression remains undecided.
+- [ ] Ensure packed pods remain subject to Factorio's native rocket cargo-weight restriction. Do not reproduce, approximate or maintain a separate weight calculation.
+- [ ] Only after the capacity design is agreed, generate a packing/unpacking recipe pair for each eligible cargo type and supported pod quality.
+- [ ] Ensure each recipe contains one cargo type and one cargo quality.
 - [ ] Ensure packer never mixes cargo types or emits partial pods.
 - [ ] Ensure mixed input inventories cannot make it consume the wrong cargo or deadlock indefinitely.
 - [ ] Capture the single cargo quality and native averaged `spoil_percent` before packing and store them in filled-item tags.
@@ -115,7 +112,7 @@ Use minimal disposable headless experiments. Do not build the full pod system un
 - [ ] Ensure blocked outputs retain cargo, metadata and energy.
 - [ ] Restore cargo and return the same logical empty pod on unpack.
 
-**Acceptance:** Each recipe is one complete load of one item prototype at one pod quality. Higher pod quality increases both slots and payload mass. No underfilled, mixed, manually opened or overweight pod.
+**Acceptance:** Each recipe is one complete load of one item type at one pod quality. Higher pod quality improves both capacity dimensions. No underfilled, mixed, manually opened or overweight pod.
 
 ## H. Pod energy and research
 
@@ -124,7 +121,7 @@ Use minimal disposable headless experiments. Do not build the full pod system un
 - [ ] Implement finite Thermal Efficiency: proposed 10 levels ending at 25% of baseline draw; measure every level.
 - [ ] Implement finite Energy Storage: five levels, +20% base reserve each, ending at 2×.
 - [ ] Verify target durations: 10 min base, 40 min maximum efficiency, 20 min maximum storage, 80 min both capped.
-- [ ] Account for payload-dependent power demand if measurements show it matters.
+- [ ] Account for load-dependent power demand if measurements show it matters.
 - [ ] Charge from the packer's electrical supply; top up only missing joules.
 - [ ] Preserve cargo while energy remains; resume native ageing at depletion.
 - [ ] Preserve residual energy on unpack/return; empty pods do not consume reserve.
@@ -151,7 +148,7 @@ Use minimal disposable headless experiments. Do not build the full pod system un
 - [ ] Apply one plain snowflake to all player-facing cold-chain buildings and item/menu icons.
 - [ ] Preserve original art, directionality, shadows and animation; detailed artwork is deferred.
 - [ ] Show stationary cold level and status.
-- [ ] Show filled pod cargo type, full quantity, charge and payload weight.
+- [ ] Show filled pod cargo type, quantity and charge.
 - [ ] Show accurate research effects; no MK terminology or false Celsius precision.
 - [ ] Localise equipment, recipes, status, tooltips and errors.
 
