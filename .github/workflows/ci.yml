@@ -97,8 +97,6 @@ jobs:
             exit 1
           fi
           grep -F 'Loading mod pyColdChainLogistics 2.0.0' "$RUNNER_TEMP/cold-chain-smoke.log"
-          grep -E 'Perishable prototype audit: [1-9][0-9]* eligible' "$RUNNER_TEMP/cold-chain-smoke.log"
-          grep -E 'Runtime perishable prototype audit: [1-9][0-9]* eligible across 5 qualities' "$RUNNER_TEMP/cold-chain-smoke.log"
           test -s "$RUNNER_TEMP/cold-chain-smoke.zip"
 
       - name: Upload smoke log

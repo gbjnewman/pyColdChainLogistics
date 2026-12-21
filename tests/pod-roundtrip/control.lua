@@ -1,4 +1,4 @@
-local cargo = "raw-fish"
+local cargo = "cc-test-light-cargo"
 local pack_recipe = "cc-pack-rare-" .. cargo
 local unpack_recipe = "cc-unpack-rare-" .. cargo
 local filled_name = "cc-filled-rare-" .. cargo

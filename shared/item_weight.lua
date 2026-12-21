@@ -68,6 +68,26 @@ local function uses_as_catalyst(recipe, item_name, products)
     return false
 end
 
+local diagnostic_items = {
+    ["meat"] = true,
+    ["fish-egg"] = true,
+    ["acetaldehyde"] = true,
+    ["adaptable-automucosa"] = true,
+    ["adrenal-cortex"] = true,
+    ["wood-seedling"] = true,
+    ["fish-egg-mk02"] = true
+}
+
+local function describe_entries(entries, products)
+    local output = {}
+    for _, entry in ipairs(entries or {}) do
+        local label = string.format("%s:%s:%s", entry_type(entry), tostring(entry_name(entry)),
+            tostring(products and product_amount(entry) or entry_amount(entry)))
+        output[#output + 1] = label
+    end
+    return table.concat(output, ",")
+end
+
 local function candidate_less(a, b)
     if a.exact ~= b.exact then return a.exact end
     if a.catalyst ~= b.catalyst then return not a.catalyst end
@@ -139,8 +159,29 @@ local function build_recipe_index(recipe_prototypes, items, data_raw)
         end
     end
 
-    for _, candidates in pairs(index) do
+    for item_name, candidates in pairs(index) do
         table.sort(candidates, candidate_less)
+        if diagnostic_items[item_name] then
+            local item = items[item_name]
+            log(string.format(
+                "[Py Cold Chain] weight diagnostic item=%s stack=%s subgroup=%s order=%s weight=%s coefficient=%s",
+                item_name, tostring(item and item.stack_size),
+                tostring(prototype_name(item and item.subgroup)), tostring(item and item.order),
+                tostring(item and item.weight), tostring(item and item.ingredient_to_weight_coefficient)
+            ))
+            for rank, candidate in ipairs(candidates) do
+                log(string.format(
+                    "[Py Cold Chain] weight candidate item=%s rank=%d recipe=%s exact=%s catalyst=%s intermediate=%s category=%s category_order=%s subgroup=%s subgroup_order=%s order=%s main_product=%s productivity=%s ingredients=[%s] products=[%s]",
+                    item_name, rank, candidate.name, tostring(candidate.exact), tostring(candidate.catalyst),
+                    tostring(candidate.intermediate), tostring(candidate.category_name),
+                    tostring(candidate.category_order), tostring(candidate.subgroup_name),
+                    tostring(candidate.subgroup_order), tostring(candidate.order),
+                    tostring(candidate.recipe.main_product), tostring(candidate.recipe.allow_productivity),
+                    describe_entries(candidate.recipe.ingredients, false),
+                    describe_entries(products_for(candidate.recipe), true)
+                ))
+            end
+        end
     end
     return index
 end
@@ -215,6 +256,10 @@ local function resolve_weight(context, name)
 
     local candidates = context.recipe_index[name] or {}
     local selected = candidates[1]
+    if diagnostic_items[name] then
+        log(string.format("[Py Cold Chain] weight selected item=%s recipe=%s candidate_count=%d", name,
+            tostring(selected and selected.name), #candidates))
+    end
     local result, source
 
     if not selected then
@@ -243,6 +288,10 @@ local function resolve_weight(context, name)
             end
         end
 
+        if diagnostic_items[name] then
+            log(string.format("[Py Cold Chain] weight calculation item=%s recipe=%s recipe_weight=%s product_count=%s productivity=%s",
+                name, selected.name, tostring(recipe_weight), tostring(product_count), tostring(recipe.allow_productivity)))
+        end
         if recipe_weight <= 0 or product_count <= 0 or type(item.stack_size) ~= "number"
             or item.stack_size <= 0 then
             result, source = context.default_weight, "default-invalid-recipe"
@@ -280,6 +329,9 @@ local function resolve_weight(context, name)
     end
 
     if type(result) == "number" then context.cache[name] = result end
+    if diagnostic_items[name] then
+        log(string.format("[Py Cold Chain] weight resolved item=%s weight=%s source=%s", name, tostring(result), tostring(source)))
+    end
     return result, source
 end
 

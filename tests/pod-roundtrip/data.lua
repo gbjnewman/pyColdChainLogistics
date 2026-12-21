@@ -9,6 +9,6 @@ data:extend({
         stack_size = 100,
         weight = 100,
         spoil_ticks = 36000,
-        spoil_result = "spoilage"
+        spoil_result = "stone"
     }
 })
