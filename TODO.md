@@ -67,6 +67,7 @@ Use minimal disposable headless experiments. Do not build the full pod system un
 - [x] Implement the Refrigerated Shed and Refrigerated Storehouse counterparts from SPEC.md §7 using their native/Py storage semantics.
 - [x] Implement electricity-only gradual cooling and warming, with a cold ceiling below deep freezing.
 - [ ] Measure production buffers and shelf life; tune the refrigeration curve from Full Py/PyHardMode gameplay rather than inherited multipliers.
+- [ ] Expose the current cold level to players in the agreed 0 to −100 representation using a lightweight status/tooltip presentation.
 - [x] Keep this recipe block limited to the basic PyIndustry shed/storehouse; no deposit or logistic-role variants.
 - [x] Implement Thermal Engineering with the Automation-only science gate and ingredient prerequisites specified in SPEC.md §7.
 

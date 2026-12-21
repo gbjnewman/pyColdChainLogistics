@@ -436,8 +436,6 @@ function M.init()
 end
 
 function M.register_events()
-    ensure_storage()
-
     local built = {
         defines.events.on_built_entity,
         defines.events.on_robot_built_entity,
