@@ -27,6 +27,7 @@ local function machine(name, category)
     entity.fixed_recipe = nil
     entity.fixed_quality = nil
     entity.ingredient_count = 2
+    entity.max_item_product_count = 65535
     entity.module_slots = 0
     entity.allowed_effects = {}
     entity.energy_usage = "200kW"

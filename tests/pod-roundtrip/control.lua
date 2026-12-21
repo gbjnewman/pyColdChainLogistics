@@ -83,6 +83,7 @@ script.on_nth_tick(15, function()
         assert(fish.quality.name == "normal" and math.abs(fish.spoil_percent - storage.freshness) < 0.001)
         assert(returned.tags.pod.serial == storage.serial and returned.quality.name == "rare")
         assert(returned.tags.pod.energy_j > 0 and returned.tags.pod.energy_j <= 120000)
+        output.clear()
         storage.stage = 3
         -- Next, exercise a full load that spans ten cargo stacks.
         storage.packer.set_recipe(light_pack, "normal")

@@ -68,46 +68,51 @@ local function uses_as_catalyst(recipe, item_name, products)
     return false
 end
 
-local function recipe_candidates(recipe_prototypes, item_name)
-    local candidates = {}
+local function candidate_less(a, b)
+    if a.exact ~= b.exact then return a.exact end
+    if a.catalyst ~= b.catalyst then return not a.catalyst end
+    if a.intermediate ~= b.intermediate then return a.intermediate end
+    if a.category ~= b.category then return a.category < b.category end
+    if a.subgroup ~= b.subgroup then return a.subgroup < b.subgroup end
+    if a.order ~= b.order then return a.order < b.order end
+    return a.name < b.name
+end
+
+local function build_recipe_index(recipe_prototypes)
+    local index = {}
     for recipe_name, recipe in pairs(recipe_prototypes or {}) do
         if type(recipe) == "table" and recipe.hidden ~= true and recipe.allow_decomposition ~= false then
             local products = products_for(recipe)
-            local produces_item = false
+            local seen = {}
             for _, product in ipairs(products) do
-                if entry_type(product) == "item" and entry_name(product) == item_name then
-                    produces_item = true
-                    break
+                local item_name = entry_name(product)
+                if entry_type(product) == "item" and item_name and not seen[item_name] then
+                    seen[item_name] = true
+                    local candidates = index[item_name]
+                    if not candidates then
+                        candidates = {}
+                        index[item_name] = candidates
+                    end
+                    candidates[#candidates + 1] = {
+                        name = recipe_name,
+                        recipe = recipe,
+                        exact = recipe_name == item_name,
+                        catalyst = uses_as_catalyst(recipe, item_name, products),
+                        intermediate = recipe.allow_as_intermediate ~= false,
+                        category = category(recipe),
+                        subgroup = recipe.subgroup or "",
+                        order = recipe.order or ""
+                    }
                 end
-            end
-            if produces_item then
-                candidates[#candidates + 1] = {
-                    name = recipe_name,
-                    recipe = recipe,
-                    exact = recipe_name == item_name,
-                    catalyst = uses_as_catalyst(recipe, item_name, products),
-                    intermediate = recipe.allow_as_intermediate ~= false,
-                    category = category(recipe),
-                    subgroup = recipe.subgroup or "",
-                    order = recipe.order or ""
-                }
             end
         end
     end
 
-    table.sort(candidates, function(a, b)
-        if a.exact ~= b.exact then return a.exact end
-        if a.catalyst ~= b.catalyst then return not a.catalyst end
-        if a.intermediate ~= b.intermediate then return a.intermediate end
-        if a.category ~= b.category then return a.category < b.category end
-        if a.subgroup ~= b.subgroup then return a.subgroup < b.subgroup end
-        if a.order ~= b.order then return a.order < b.order end
-        return a.name < b.name
-    end)
-
-    return candidates
+    for _, candidates in pairs(index) do
+        table.sort(candidates, candidate_less)
+    end
+    return index
 end
-
 local function build_context(data_raw)
     local constants_collection = data_raw["utility-constants"] or {}
     local constants = constants_collection.default
@@ -137,10 +142,11 @@ local function build_context(data_raw)
         end
     end
 
+    local recipe_index = build_recipe_index(data_raw.recipe)
+
     return {
         items = items,
-        recipes = recipe_candidates,
-        recipe_prototypes = data_raw.recipe or {},
+        recipe_index = recipe_index,
         default_weight = default_weight,
         rocket_weight = rocket_weight,
         cache = {},
@@ -175,7 +181,7 @@ local function resolve_weight(context, name)
     context.stack[#context.stack + 1] = name
     context.visiting[name] = #context.stack
 
-    local candidates = context.recipes(context.recipe_prototypes, name)
+    local candidates = context.recipe_index[name] or {}
     local selected = candidates[1]
     local result, source
 
