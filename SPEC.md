@@ -261,7 +261,7 @@ If a normal crafting-machine path cannot guarantee this, use a small script-cont
 - The Packer and Unpacker also freeze eligible perishable items in their input and output inventories. Partial pack loads and unpacked cargo waiting for collection remain preserved while the machine is at maximum cold.
 - If machine power is lost, charging stops but the pod's stored charge remains unchanged. The machine warms gradually, and its contents age according to the actual cold state. Do not use the pod's onboard reserve to mask machine power loss.
 - Base pod reserve is 10 minutes at baseline draw; research changes capacity and efficiency as specified above.
-- Outside these machine inventories, loaded pods preserve eligible cargo while energy remains. At depletion, cargo resumes native ageing; the pod is not destroyed.
+- During transit, loaded pods preserve eligible cargo while energy remains. At depletion, cargo resumes native ageing; the pod is not destroyed.
 - Do not consume cargo or release a filled pod without a safe output path and required charge.
 - Empty pods retain energy and do not consume it.
 - On unpack, account for elapsed time under the Unpacker's cold state before reconstructing cargo. Pod reserve remains unchanged while the pod is inside the Unpacker.
