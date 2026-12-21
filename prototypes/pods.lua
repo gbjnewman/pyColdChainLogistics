@@ -27,10 +27,12 @@ local function machine(name, category)
     entity.ingredient_count = 2
     entity.module_slots = 0
     entity.allowed_effects = {}
-    entity.energy_usage = "200kW"
+    -- The script owns crafting. A hidden ElectricEnergyInterface supplies the
+    -- variable freezing and charging load without enabling native crafting.
+    entity.energy_usage = "1W"
     entity.energy_source = {
         type = "electric", usage_priority = "secondary-input",
-        buffer_capacity = "240kJ", input_flow_limit = "200kW", drain = "0W"
+        buffer_capacity = "1J", input_flow_limit = "1W", drain = "0W"
     }
     entity.fluid_boxes = nil
     local item = {type = "item", name = name, icon = "__base__/graphics/icons/assembling-machine-1.png",

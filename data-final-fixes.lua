@@ -5,3 +5,4 @@ Perishables.log_audit(eligible, excluded, mods)
 
 require("prototypes.pods")
 require("prototypes.equipment")
+require("prototypes.preservation")

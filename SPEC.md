@@ -5,7 +5,7 @@
 **Current released version:** 1.4.1  
 **Redesigned release target:** 2.0.0  
 **Date:** 20 December 2026  
-**Status:** Core API feasibility established; pod maximum-capacity rule and five-quality progression agreed; cargo-specific recipe quantities and implementation remain pending.
+**Status:** Core API feasibility, pod capacity rules and five-quality progression established; initial stationary refrigeration/deep-freezing runtime and in-machine pod charging implemented; gameplay balance, cargo-specific recipe generation and loaded Full Py/PyHardMode verification remain pending.
 
 This document is the product and engineering authority for 2.0.0. The old implementation is not the design reference. The previous perishable eligibility policy is explicitly reused; old code, prototypes, research, architecture and tests are not requirements.
 
@@ -95,10 +95,30 @@ Use electricity only.
 - Cooling draws more power than maintaining an already cold facility.
 - Power loss causes gradual warming; restored power causes gradual recooling.
 - Do not double-account energy between electrical buffers, cold state and preservation.
-- Prefer native electrical behaviour. Use an ElectricEnergyInterface only where the visible storage entity cannot provide the required electrical interface.
+- Prefer native electrical behaviour. Use a hidden ElectricEnergyInterface for storage containers, which cannot declare an electric energy source. The script-controlled Packer/Unpacker also use a hidden interface for their variable freezing/charging load: their native crafting is disabled so the script retains transaction ownership. The interface is a network consumer, not a second preservation battery.
 - No heat entities, heat pipes, environmental sensors or duplicate electrical simulations.
 
 Thermal Efficiency reduces preservation energy demand; it does not turn ordinary refrigeration into deep freezing.
+
+### Initial runtime defaults (provisional)
+
+These are initial implementation values to make the systems functional. They are not final balance decisions; production-buffer and shelf-life measurements in Full Py/PyHardMode remain outstanding.
+
+| Facility | Maximum cold | Full-power cooling time | Unpowered warming time | Cooling draw | Maintenance draw |
+|---|---:|---:|---:|---:|---:|
+| Refrigerated Shed | 0.75 (−75) | 60 s | 120 s | 20 kW | 5 kW |
+| Refrigerated Storehouse | 0.75 (−75) | 60 s | 120 s | 40 kW | 10 kW |
+| Freezer Warehouse | 1.0 (−100) | 120 s | 120 s | 80 kW | 20 kW |
+| Packer / Unpacker | 1.0 (−100) | 120 s | 120 s | 20 kW | 5 kW |
+
+- Cold is stored as a normalized value from 0 to 1 and corresponds to the intended 0 to −100 display scale. Ordinary refrigeration is capped below deep freezing.
+- At full power, cold rises linearly to its facility ceiling over the stated cooling time. With no power, it warms to zero over the stated warming time. Partial supply is derived from Factorio's secondary-demand satisfaction and reduces cooling or causes warming according to available power.
+- Power draw falls linearly from the cooling draw to the maintenance draw as the facility reaches its cold ceiling. It does not become a free permanent freezer.
+- Each undercharged pod inside a Packer or Unpacker adds an initial 20 kW charging load. The base pod reserve is 120 kJ, so an empty pod takes six seconds to charge at full supply. Both values are provisional pending the Block H baseline measurement.
+- Packing and unpacking wait until the pod is fully charged. This ensures a filled pod or returned empty pod cannot leave the machine with a partially charged reserve. A fully charged pod draws no additional charging load and remains full.
+- The hidden interface has a one-tick electrical buffer; it is not an additional battery or preservation reserve. Pod charging energy is added only in proportion to the actual power supplied by the network. The same draw is not also added to a second machine-side energy store.
+- Stationary storage inventories are checked every 15 ticks. Packer/Unpacker pod manifests are checked every tick, limited to those machines' small input/output inventories, so onboard reserve is never consumed while a pod is inside. There is no per-tick world scan. Raw perishable items in machine inventories are checked every 15 ticks.
+- Inventory snapshots compare slot, item, quality, count and spoil tick. New or changed stacks receive no preservation for the preceding interval; fractional compensation is carried between scans. Factorio exposes no general inventory-change event, so an identical replacement with the same signature in the same slot cannot be distinguished from the original stack until the next scan.
 
 ### Packer and Unpacker — powered deep-freezing machines
 

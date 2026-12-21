@@ -32,11 +32,19 @@ function M.reserve()
 end
 
 function M.account(pod, cargo, tick, spoil_ticks)
-    local elapsed = math.max(0, tick - pod.packed_tick)
-    local powered_ticks = pod.energy_j * 60 / pod.power_w
-    local ageing = math.max(0, elapsed - powered_ticks)
-    return math.max(0, pod.energy_j - elapsed * pod.power_w / 60),
-        cargo.spoil_percent + ageing / spoil_ticks
+    local packed_tick = tonumber(pod.packed_tick) or tick
+    local elapsed = math.max(0, tick - packed_tick)
+    local power_w = math.max(0, tonumber(pod.power_w) or M.power_w)
+    local energy_j = math.max(0, tonumber(pod.energy_j) or 0)
+    local powered_ticks = power_w > 0 and energy_j * 60 / power_w or 0
+    local ageing_ticks = math.max(0, elapsed - powered_ticks)
+    local spoil = math.max(0, tonumber(cargo.spoil_percent) or 0)
+
+    if type(spoil_ticks) == "number" and spoil_ticks > 0 then
+        spoil = math.min(1, spoil + ageing_ticks / spoil_ticks)
+    end
+
+    return math.max(0, energy_j - elapsed * power_w / 60), spoil
 end
 
 return M

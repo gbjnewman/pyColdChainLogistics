@@ -47,6 +47,8 @@ jobs:
 
       - name: Test equipment prototype generation
         run: lua5.2 tests/test_equipment.lua
+      - name: Test cold preservation and pod charging model
+        run: lua5.2 tests/test_preservation.lua
 
       - name: Run packaging tests
         run: python -m unittest discover -s tests -p 'test_*.py' -v
