@@ -5,7 +5,7 @@
 **Current released version:** 1.4.1  
 **Redesigned release target:** 2.0.0  
 **Date:** 20 December 2026  
-**Status:** Core API feasibility established; pod maximum-capacity reference agreed; quality progression, cargo recipes and implementation remain pending.
+**Status:** Core API feasibility established; pod maximum-capacity rule and five-quality progression agreed; cargo-specific recipe quantities and implementation remain pending.
 
 This document is the product and engineering authority for 2.0.0. The old implementation is not the design reference. The previous perishable eligibility policy is explicitly reused; old code, prototypes, research, architecture and tests are not requirements.
 
@@ -222,13 +222,18 @@ Each filled cargo-and-pod-quality-specific item is unstackable. Unpacking return
 
 The pod's absolute cargo-capacity ceiling is **half of the effective Steel Chest inventory capacity** in the final loaded mod configuration. Capacity is measured in inventory stack slots, not physical dimensions and not weight.
 
-- Standard Full Py without PyHardMode: the Steel Chest has 48 slots, so the pod ceiling is **24 slots**.
-- PyHardMode: its data updates set the Steel Chest to 20 slots, so the pod ceiling is **10 slots**.
-- Resolve the Steel Chest's final `inventory_size` after all loaded mods and settings have applied; the pod ceiling is half that value. Do not maintain a separate guessed capacity for each configuration.
-- Each cargo-specific full-load recipe must fill its allocated slot capacity using that cargo prototype's native stack size. A pod still contains exactly one cargo item type and one cargo quality.
-- No pod-quality variant may exceed this ceiling. Higher pod quality may increase available cargo space and permitted load within the ceiling; the exact lower-quality progression and per-cargo quantities remain to be designed.
+Let `S` be the final `steel-chest` prototype's `inventory_size`, after the loaded mods and startup settings have applied.
 
-Pod capacity and rocket cargo weight are separate constraints. Each filled-pod item prototype (one per cargo type and pod quality) has a fixed `weight` property assigned in its prototype definition. That static prototype weight is what Factorio accounts for in inventory and rocket cargo-weight limits. The filled pod represents one complete, fixed load, so no per-instance weight is needed. The item tags preserve cargo identity, quantity, cargo quality, freshness, pod identity and energy; they do not add weight. Do not calculate weights at runtime or reproduce, approximate or maintain Factorio's weight calculations. The numeric weight assigned to each prototype remains a separate design value; do not derive it from slot capacity or invent a formula.
+- Maximum pod capacity in slots: `M = floor(S / 2)`. Rounding down ensures the pod never exceeds half the chest's capacity when `S` is odd.
+- Assign the five supported pod qualities an ordinal rank: normal = 1, uncommon = 2, rare = 3, epic = 4, legendary = 5.
+- Capacity for a pod quality with rank `q`: `C(q) = ceil(M * q / 5)` slots.
+- Do not hardcode separate Full Py or PyHardMode capacities. Read the effective Steel Chest inventory size and derive every quality's slot budget from these two formulas.
+- Standard Full Py without PyHardMode has a 48-slot Steel Chest: `M = 24`, producing normal/uncommon/rare/epic/legendary capacities of **5/10/15/20/24 slots**.
+- PyHardMode sets the Steel Chest to 20 slots: `M = 10`, producing capacities of **2/4/6/8/10 slots**.
+- Each cargo-specific full-load recipe uses the allocated slot budget multiplied by that cargo prototype's native `stack_size`. A pod still contains exactly one cargo item type and one cargo quality.
+- If another mod reduces the maximum below five slots, adjacent pod qualities may receive the same integer slot budget after rounding. Never exceed `M` to force five distinct values.
+
+Pod capacity and rocket cargo weight are separate constraints. Each filled-pod item prototype (one per cargo type and pod quality) has a fixed `weight` property assigned in its prototype definition. That static prototype weight is what Factorio accounts for in inventory and rocket cargo-weight limits. The filled pod represents one complete, fixed load, so no per-instance weight is needed. The item tags preserve cargo identity, quantity, cargo quality, freshness, pod identity and energy; they do not add weight. Do not calculate weights at runtime or reproduce, approximate or maintain Factorio's weight calculations. The numeric weight assigned to each prototype remains a separate design value; do not derive it from slot capacity or cargo quantity, and do not invent a formula.
 
 Supported pod qualities are exactly `normal`, `uncommon`, `rare`, `epic` and `legendary`; Factorio's internal `quality-unknown` prototype is not a player-facing tier.
 
@@ -277,7 +282,7 @@ If a normal crafting-machine path cannot guarantee this, use a small script-cont
 
 ### Quality and capacity
 
-Cargo quality must survive packing, transit and unpacking. Each pod contains exactly one cargo quality; the recipe-quality selector determines that cargo quality independently of pod quality. Pod quality is a separate progression: higher pod quality must improve both available cargo space and permitted load, but no quality may exceed the half-Steel-Chest capacity ceiling defined above. The exact progression below that ceiling and the per-cargo recipe quantities remain to be designed. This is not an MK equipment ladder. Preserve the empty pod's quality through packing and unpacking.
+Cargo quality must survive packing, transit and unpacking. Each pod contains exactly one cargo quality; the recipe-quality selector determines that cargo quality independently of pod quality. Pod quality is a separate progression: its five levels receive proportional slot budgets using the rank formula in Capacity and rocket transport. Higher pod quality therefore allows a larger full cargo load, up to the dynamic half-Steel-Chest ceiling. The actual item count for a cargo type is its quality-specific slot budget multiplied by that cargo prototype's native stack size. This is not an MK equipment ladder. Preserve the empty pod's quality through packing and unpacking.
 
 ## 7. Equipment and recipes
 

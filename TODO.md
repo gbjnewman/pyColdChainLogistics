@@ -3,7 +3,7 @@
 **Authority:** [SPEC.md](SPEC.md)  
 **Identity:** Existing `pyColdChainLogistics` Mod Portal listing and internal ID.  
 **Version target:** 2.0.0 (current released line: 1.4.1).  
-**Status:** Pod API feasibility and science progression established; equipment recipe design recorded in SPEC.md §7; equipment implementation and pod-capacity design remain pending.
+**Status:** Pod API feasibility and science progression established; equipment recipe design recorded in SPEC.md §7; pod capacity ceiling and quality progression agreed; cargo-specific recipe quantities and implementation remain pending.
 
 Work in cohesive blocks. The new specification is authoritative. Do not use the old implementation as a template. The old perishable eligibility policy is the approved data reuse. Do not implement old-save migration until the new 2.0.0 system is complete and verified.
 
@@ -111,13 +111,13 @@ The equipment recipe design is complete and recorded in SPEC.md §7. This block 
 
 ## G. Pod capacity and recipe machinery
 
-- [x] Set the absolute pod capacity ceiling to half of the effective Steel Chest inventory size in the final loaded configuration: 24 stack slots in standard Full Py (48-slot Steel Chest), 10 stack slots in PyHardMode (20-slot Steel Chest).
-- [x] Define capacity in inventory stack slots, not dimensions or weight. Resolve the final Steel Chest `inventory_size` after loaded mods/settings rather than duplicating configuration-specific guesses.
-- [ ] Define the exact full-load recipe quantity for each cargo type and pod quality, filling the allocated slot capacity using each cargo prototype's native stack size.
-- [ ] Define how higher pod quality improves both available cargo space and permitted load within the half-Steel-Chest ceiling; the progression below the maximum remains undecided.
-- [ ] Assign each filled-pod prototype a separate fixed native `weight` property in its prototype definition. Do not derive it from slot capacity, calculate it at runtime, store it in tags or reproduce Factorio's weight calculations.
+- [x] Set the absolute pod capacity ceiling to half the effective Steel Chest inventory size: `M = floor(S / 2)`, where `S` is the final loaded `steel-chest` prototype's `inventory_size`.
+- [x] Define capacity in inventory stack slots, not dimensions or weight; resolve the final prototype value after loaded mods/settings rather than hardcoding configuration-specific values.
+- [x] Set the five pod-quality slot budgets proportionally: normal/uncommon/rare/epic/legendary use `ceil(M × rank / 5)` for ranks 1–5. This yields 5/10/15/20/24 slots for standard Full Py and 2/4/6/8/10 for PyHardMode.
+- [ ] Define the exact full-load recipe quantity for each cargo type and pod quality: allocated slot budget multiplied by that cargo prototype's native `stack_size`.
+- [ ] Assign each filled-pod prototype a separate fixed native `weight` property in its prototype definition. Do not derive it from slot capacity or cargo quantity, calculate it at runtime, store it in tags or reproduce Factorio's weight calculations.
 - [ ] Verify that rocket cargo `max_weight` enforces each production filled-pod prototype's assigned `weight`.
-- [ ] Once the quality progression and cargo quantities are agreed, generate a packing/unpacking recipe pair for each eligible cargo type and supported pod quality.
+- [ ] Generate a packing/unpacking recipe pair for each eligible cargo type and supported pod quality once cargo eligibility and full-load quantities are established.
 - [ ] Ensure each recipe contains one cargo type and one cargo quality.
 - [ ] Ensure packer never mixes cargo types or emits partial pods.
 - [ ] Ensure mixed input inventories cannot make it consume the wrong cargo or deadlock indefinitely.
@@ -126,7 +126,7 @@ The equipment recipe design is complete and recorded in SPEC.md §7. This block 
 - [ ] Ensure blocked outputs retain cargo, metadata and energy.
 - [ ] Restore cargo and return the same logical empty pod on unpack.
 
-**Acceptance:** No filled pod exceeds half the final Steel Chest slot capacity. Each recipe is one complete load of one item type at one pod quality. Higher pod quality improves both capacity dimensions within that ceiling. Each filled-pod prototype has a separate fixed native weight enforced by rocket cargo. No underfilled, mixed or manually opened pod.
+**Acceptance:** No filled pod exceeds the dynamically derived half-Steel-Chest ceiling. Each recipe is one complete load of one item type at one pod quality. Higher pod quality receives a proportionally larger slot budget up to the ceiling; cargo quantity uses native stack size. Each filled-pod prototype has a separate fixed native weight enforced by rocket cargo. No underfilled, mixed or manually opened pod.
 
 ## H. Pod energy and research
 
