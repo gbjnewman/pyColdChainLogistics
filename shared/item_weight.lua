@@ -213,7 +213,7 @@ local function build_recipe_index(recipe_prototypes, items, data_raw)
                 tostring(prototype_name(item and item.subgroup)), tostring(item and item.order),
                 tostring(item and item.weight), tostring(item and item.ingredient_to_weight_coefficient)
             ))
-            local candidate_limit = item_name == "meat" or item_name == "moss" and 30 or 8
+            local candidate_limit = (item_name == "meat" or item_name == "moss") and 30 or 8
             for rank = 1, math.min(#candidates, candidate_limit) do
                 local candidate = candidates[rank]
                 log(string.format(
