@@ -43,9 +43,13 @@ local function products_for(recipe)
 end
 
 local function category(recipe)
-    if type(recipe.category) == "string" then return recipe.category end
-    if type(recipe.categories) == "table" and type(recipe.categories[1]) == "string" then
-        return recipe.categories[1]
+    if type(recipe.categories) == "table" then
+        local first = recipe.categories[1]
+        if type(first) == "string" and first ~= "" then return first end
+        if type(first) == "table" and type(first.name) == "string" then return first.name end
+    end
+    if type(recipe.category) == "string" and recipe.category ~= "" then
+        return recipe.category
     end
     return "crafting"
 end
@@ -179,11 +183,15 @@ local function build_recipe_index(recipe_prototypes, items, data_raw)
             for rank = 1, math.min(#candidates, 8) do
                 local candidate = candidates[rank]
                 log(string.format(
-                    "[Py Cold Chain] weight candidate item=%s rank=%d recipe=%s exact=%s catalyst=%s intermediate=%s category=%s subgroup=%s order=%s main_product=%s productivity=%s ingredients=[%s] products=[%s]",
+                    "[Py Cold Chain] weight candidate item=%s rank=%d recipe=%s exact=%s catalyst=%s intermediate=%s category=%s legacy_category=%s category_order=%s subgroup=%s subgroup_order=%s order=%s main_product=%s hidden=%s decomposition=%s intermediate_flag=%s productivity=%s categories=%s ingredients=[%s] products=[%s]",
                     item_name, rank, candidate.name, tostring(candidate.exact), tostring(candidate.catalyst),
                     tostring(candidate.intermediate), tostring(candidate.category_name),
-                    tostring(candidate.subgroup_name), tostring(candidate.order),
-                    tostring(candidate.recipe.main_product), tostring(candidate.recipe.allow_productivity),
+                    tostring(candidate.recipe.category), tostring(candidate.category_order),
+                    tostring(candidate.subgroup_name), tostring(candidate.subgroup_order),
+                    tostring(candidate.order), tostring(candidate.recipe.main_product),
+                    tostring(candidate.recipe.hidden), tostring(candidate.recipe.allow_decomposition),
+                    tostring(candidate.recipe.allow_as_intermediate), tostring(candidate.recipe.allow_productivity),
+                    table.concat(candidate.recipe.categories or {}, ","),
                     describe_entries(candidate.recipe.ingredients, false),
                     describe_entries(products_for(candidate.recipe), true)
                 ))

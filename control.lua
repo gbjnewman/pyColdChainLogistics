@@ -2,7 +2,28 @@ local Perishables = require("shared.perishables")
 local PodRuntime = require("runtime.pods")
 PodRuntime.register_events()
 
+local function log_runtime_weight_probes()
+    local ok, constants = pcall(function() return prototypes.utility_constants end)
+    if ok and constants then
+        log(string.format("[Py Cold Chain] runtime weight constants default_item=%s default_rocket=%s",
+            tostring(constants.default_item_weight), tostring(constants.default_rocket_lift_weight)))
+    end
+    for _, name in ipairs({
+        "meat", "fish-egg", "acetaldehyde", "adaptable-automucosa", "adrenal-cortex",
+        "wood-seedling", "skin-zipir", "cridren", "fish", "bonemeal", "bio-scafold",
+        "wood-seeds", "moss", "zipir-carcass", "caged-ulric"
+    }) do
+        local item = prototypes.item[name]
+        if item then
+            log(string.format("[Py Cold Chain] runtime weight probe item=%s weight=%s stack=%s subgroup=%s",
+                name, tostring(item.weight), tostring(item.stack_size),
+                tostring(item.subgroup and item.subgroup.name)))
+        end
+    end
+end
+
 local function log_runtime_perishable_audit()
+    log_runtime_weight_probes()
     if not prototypes.quality or not prototypes.quality.normal then
         log("[Py Cold Chain] Runtime perishable prototype audit skipped: normal quality prototype unavailable")
         return
