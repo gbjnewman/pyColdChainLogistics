@@ -91,7 +91,7 @@ jobs:
               enabled.update(set(lock["mods"]) - {"factorio-test"})
               enabled.add("cc-smoke-enable-py-decay")
               if quality == "enabled":
-                  enabled.add("quality")
+                  enabled.update({"quality", "recycler"})
           disabled -= enabled
           (directory / "mods" / "mod-list.json").write_text(json.dumps({"mods": [
               *[{"name": name, "enabled": True} for name in sorted(enabled)],
