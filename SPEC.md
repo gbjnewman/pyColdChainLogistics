@@ -113,7 +113,39 @@ Research changes capabilities and operating economics, not equipment tiers.
 | Thermal Engineering | Unlock local refrigeration | One capability unlock; no multiplier ladder |
 | Cryogenic Engineering | Unlock deep freezing and pod logistics | One capability unlock |
 | Thermal Efficiency | Reduce preservation power draw | 10 finite levels; proposed final draw 25% of baseline |
-| Energy Storage | Increase pod reserve | 5 finite levels; +20% base reserve per level, reaching 2× |
+### Science-pack gates
+
+The following are the agreed, complete science-pack requirements for each research stage. Pack abbreviations:
+
+- Automation = `automation-science-pack`
+- Py1 = `py-science-pack-1`
+- Logistic = `logistic-science-pack`
+- Military = `military-science-pack`
+- Py2 = `py-science-pack-2`
+- Chemical = `chemical-science-pack`
+- Py3 = `py-science-pack-3`
+- Production = `production-science-pack`
+- Py4 = `py-science-pack-4`
+- Utility = `utility-science-pack`
+
+| Research | Level(s) | Required science packs |
+|---|---:|---|
+| Thermal Engineering | Capability unlock | Automation |
+| Cryogenic Engineering | Capability unlock | Automation + Py1 |
+| Thermal Efficiency | 1–2 | Automation + Py1 |
+| Thermal Efficiency | 3–4 | Automation + Logistic + Py2 |
+| Thermal Efficiency | 5–6 | Automation + Py1 + Logistic + Py2 + Chemical + Py3 |
+| Thermal Efficiency | 7–8 | Automation + Py1 + Logistic + Military + Py2 + Chemical + Py3 + Production + Py4 |
+| Thermal Efficiency | 9–10 | Automation + Logistic + Chemical + Py3 + Production + Py4 + Utility |
+| Energy Storage | 1 | Automation + Py1 |
+| Energy Storage | 2 | Automation + Logistic + Py2 |
+| Energy Storage | 3 | Automation + Py1 + Logistic + Py2 + Chemical + Py3 |
+| Energy Storage | 4 | Automation + Py1 + Logistic + Military + Py2 + Chemical + Py3 + Production + Py4 |
+| Energy Storage | 5 | Automation + Logistic + Chemical + Py3 + Production + Py4 + Utility |
+
+These are the full pack sets for each stage; do not implicitly add packs from earlier stages or substitute later packs. None of these research gates requires Space Science or Space Age-only research.
+
+The first pod is unlocked by Cryogenic Engineering at early Py1. Thermal Efficiency is split into five linked two-level research stages, and Energy Storage into five linked single-level stages. Each technology stage must have a fixed science-pack list: Factorio does not allow the required pack list to change between levels of one technology. Link the stages in order rather than trying to vary the packs inside a single multi-level technology.
 
 ### Proposed pod energy progression
 
@@ -150,7 +182,7 @@ Nominal full-reserve durations:
 
 These are balance targets, not measured results. Select actual joules after measuring baseline preservation power and representative journeys. If the cargo load changes energy demand, measure and account for it. Every level must have a real effect; no hidden clamps or infinite research with no benefit.
 
-The base pod must be useful at an early-to-mid Py stage, once its materials and energy infrastructure are practical. It must not require late-game or Space Age-only research. Audit current Py/PyHM technology trees to choose exact prerequisites and science packs. Refrigeration precedes deep freezing.
+The first pod must be available through Cryogenic Engineering at early Py1. Its agreed science gate is Automation Science + Py Science Pack 1. The exact science-pack gates for all cold-chain research are specified in the Science-pack gates subsection above. Do not add Space Science or Space Age-only research requirements. Refrigeration precedes deep freezing.
 
 ## 6. Portable pods: full-load recipe system
 
