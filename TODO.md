@@ -40,7 +40,7 @@ Use minimal disposable headless experiments. Do not build the full pod system un
 - [x] Prove script-controlled unpacking reconstructs the single cargo quality and freshness value after Factorio-native same-quality stack merging.
 - [x] Prove an `ItemStackDefinition` restored with the same cargo quality and `spoil_percent` produces the same native spoil result.
 - [ ] Prove one cargo type and one cargo quality per pod, with Factorio-native freshness averaging when compatible stacks merge; verify exact full load and no partial output.
-- [ ] Define exact full-load recipe quantities for each cargo type and pod quality, and how higher pod quality improves both available cargo space and permitted load. Do not use physical dimensions or introduce custom weight calculations.
+- [ ] Define exact full-load recipe quantities for each cargo type and pod quality from the agreed slot budget multiplied by native cargo stack size. Higher pod quality increases the full load through its slot budget; the resulting weight follows directly from that recipe.
 - [ ] Prove sealed pods have no manual inventory access or alternate payload bypass.
 - [x] Prove script-controlled empty/filled conversion preserves pod serial, quality and remaining energy.
 - [ ] If any essential requirement cannot be enforced, stop and report the engine limitation.
@@ -115,8 +115,9 @@ The equipment recipe design is recorded in SPEC.md §7. This block now adds the 
 - [x] Define capacity in inventory stack slots, not dimensions or weight; resolve the final prototype value after loaded mods/settings rather than hardcoding configuration-specific values.
 - [x] Set the five pod-quality slot budgets proportionally: normal/uncommon/rare/epic/legendary use `ceil(M × rank / 5)` for ranks 1–5. This yields 5/10/15/20/24 slots for standard Full Py and 2/4/6/8/10 for PyHardMode.
 - [ ] Define the exact full-load recipe quantity for each cargo type and pod quality: allocated slot budget multiplied by that cargo prototype's native `stack_size`.
-- [ ] Assign each filled-pod prototype a separate fixed native `weight` property in its prototype definition. Do not derive it from slot capacity or cargo quantity, calculate it at runtime, store it in tags or reproduce Factorio's weight calculations.
-- [ ] Verify that rocket cargo `max_weight` enforces each production filled-pod prototype's assigned `weight`.
+- [ ] Set each filled-pod prototype's fixed native `weight` to `empty_pod.weight + (full_load_quantity * cargo.weight)`. The full-load quantity is already defined by the quality slot budget multiplied by native cargo stack size. Set it once during data-stage generation; do not store it in tags or calculate it at runtime. Do not create a separate weight progression or reproduce Factorio's automatic/aggregate weight calculations.
+- [ ] Verify that the effective native weights of the empty pod and eligible cargo prototypes are available to the data-stage generator. If any are implicit and unavailable at that stage, stop and establish the smallest correct source for those values rather than reimplementing Factorio's weight algorithm.
+- [ ] Verify that each generated filled-pod prototype has exactly the empty-shell-plus-full-load weight and that rocket cargo `max_weight` enforces it.
 - [ ] Generate a packing/unpacking recipe pair for each eligible cargo type and supported pod quality once cargo eligibility and full-load quantities are established.
 - [ ] Ensure each recipe contains one cargo type and one cargo quality.
 - [ ] Ensure packer never mixes cargo types or emits partial pods.
@@ -126,7 +127,7 @@ The equipment recipe design is recorded in SPEC.md §7. This block now adds the 
 - [ ] Ensure blocked outputs retain cargo, metadata and energy.
 - [ ] Restore cargo and return the same logical empty pod on unpack.
 
-**Acceptance:** No filled pod exceeds the dynamically derived half-Steel-Chest ceiling. Each recipe is one complete load of one item type at one pod quality. Higher pod quality receives a proportionally larger slot budget up to the ceiling; cargo quantity uses native stack size. Each filled-pod prototype has a separate fixed native weight enforced by rocket cargo. No underfilled, mixed or manually opened pod.
+**Acceptance:** No filled pod exceeds the dynamically derived half-Steel-Chest ceiling. Each recipe is one complete load of one item type at one pod quality. Higher pod quality receives a proportionally larger slot budget up to the ceiling; cargo quantity uses native stack size. Each filled-pod prototype's static weight equals the empty pod's weight plus the exact cargo quantity multiplied by the cargo prototype's weight, and rocket cargo enforces it natively. No underfilled, mixed or manually opened pod.
 
 ## H. Pod energy and research
 

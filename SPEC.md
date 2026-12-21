@@ -233,13 +233,19 @@ Let `S` be the final `steel-chest` prototype's `inventory_size`, after the loade
 - Each cargo-specific full-load recipe uses the allocated slot budget multiplied by that cargo prototype's native `stack_size`. A pod still contains exactly one cargo item type and one cargo quality.
 - If another mod reduces the maximum below five slots, adjacent pod qualities may receive the same integer slot budget after rounding. Never exceed `M` to force five distinct values.
 
-Pod capacity and rocket cargo weight are separate constraints. Each filled-pod item prototype (one per cargo type and pod quality) has a fixed `weight` property assigned in its prototype definition. That static prototype weight is what Factorio accounts for in inventory and rocket cargo-weight limits. The filled pod represents one complete, fixed load, so no per-instance weight is needed. The item tags preserve cargo identity, quantity, cargo quality, freshness, pod identity and energy; they do not add weight. Do not calculate weights at runtime or reproduce, approximate or maintain Factorio's weight calculations. The numeric weight assigned to each prototype remains a separate design value; do not derive it from slot capacity or cargo quantity, and do not invent a formula.
+Pod capacity is measured in stack slots; the full-load recipe determines the exact cargo quantity, and that quantity determines the filled pod's weight. For each cargo type and pod quality:
+
+- Full-load quantity: `N = C(q) * cargo.stack_size`.
+- Filled-pod weight: `W_filled = W_empty_pod + (N * W_cargo)`.
+- Set `W_filled` once on that cargo-and-pod-quality-specific `item-with-tags` prototype's native `weight` property.
+
+There is no separate weight progression or independently balanced per-quality weight. Higher-quality pods weigh more only because their full-load recipes contain more cargo. The empty pod contributes its own fixed prototype weight; the exact recipe quantity and cargo prototype weight supply the rest. Weight is not stored in tags and is never calculated per instance or at runtime. Do not leave filled-pod weight to Factorio's automatic recipe-weight heuristic: that heuristic applies its own ingredient coefficient and rocket-lift balancing, so it does not guarantee the exact empty-shell-plus-full-cargo weight. Do not reproduce Factorio's aggregate inventory or rocket-weight calculations; assign the explicit prototype weight and let Factorio enforce it natively.
 
 Supported pod qualities are exactly `normal`, `uncommon`, `rare`, `epic` and `legendary`; Factorio's internal `quality-unknown` prototype is not a player-facing tier.
 
 ### Sealed cargo-specific filled pod items
 
-Use one sealed `item-with-tags` filled prototype for each eligible cargo prototype **and each supported pod-quality level**. It is not an `item-with-inventory`. Assign each filled prototype its own fixed `weight` in the prototype definition; never store or derive that weight per item instance.
+Use one sealed `item-with-tags` filled prototype for each eligible cargo prototype **and each supported pod-quality level**. It is not an `item-with-inventory`. Set each filled prototype's fixed `weight` from the empty-pod-plus-exact-full-load rule above; never store or derive that weight per item instance.
 
 Its tags contain a bounded manifest:
 - logical pod serial;
@@ -458,7 +464,7 @@ PyHardMode changes PyIndustry container inventory sizes through its setting, but
 - Use final loaded prototypes and actual capabilities; do not hard-code assumptions about installed Py content.
 - Ordinary equipment remains untouched.
 - No refrigerated wagons, Transport Drones adapters or platform freezer entities.
-- Factorio's rocket cargo inventory must enforce the fixed `weight` property assigned to each filled-pod prototype.
+- Each filled-pod prototype's explicit weight must equal the empty pod's weight plus the exact full-load cargo weight; Factorio's rocket cargo inventory must enforce that weight.
 
 ## 9. Migration — deliberately deferred
 
@@ -486,7 +492,7 @@ Version 2.0.0 is ready only when:
 - Every eligible perishable has a full-load, one-item-type pod recipe and matching unpacking path.
 - Filled variants preserve cargo quantity, quality and spoilage state.
 - Empty/filled conversion preserves logical pod identity and remaining energy.
-- Rocket cargo must enforce each filled-pod prototype's assigned fixed `weight` property.
+- Each filled-pod prototype's weight must equal its empty shell plus its exact full-load cargo; rocket cargo must enforce that explicit prototype weight.
 - Pods charge, preserve, deplete, unpack, return and recharge through native logistics, including Space Age rocket/platform journeys.
 - No refrigerated wagons, drone integration, heat mechanics, MK progression or platform freezer system remain.
 - Full Py, PyHardMode, supported Space Age and optional AAI configurations pass representative checks.
@@ -501,5 +507,6 @@ Validate against Factorio 2.1.25 or later; 2.1.28 documentation is a current ref
 - https://lua-api.factorio.com/latest/classes/LuaItemStack.html
 - https://lua-api.factorio.com/latest/events.html (RecipeCraftedEvent)
 - https://lua-api.factorio.com/latest/prototypes/RecipePrototype.html (raise_on_crafted)
+- https://lua-api.factorio.com/latest/auxiliary/item-weight.html (automatic recipe-weight behaviour; filled pods use an explicit shell-plus-cargo weight instead)
 
 Documentation establishes API mechanisms, not proof that the complete packer/unpacker works. The pod lifecycle, freshness capture and native rocket cargo-weight enforcement require actual headless experiments.
