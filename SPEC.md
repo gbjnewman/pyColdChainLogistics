@@ -14,8 +14,9 @@ This document is the product and engineering authority for 2.0.0. The old implem
 - Keep the existing internal mod name, Mod Portal listing, display identity and author credits.
 - Release the redesign as version **2.0.0**. Do not create a second mod ID, listing or repository.
 - “Py Cold Chain 2” is project shorthand, not a separate installable mod.
-- This is a Pyanodons mod. Support Full Py, PyHardMode and Space Age in a Pyanodons-supported configuration. AAI Loaders remain an optional compatibility target.
-- Establish exact dependency declarations and data-stage ordering against current Py releases. Do not claim unsupported combinations of Py and vanilla Space Age.
+- Required support: vanilla Factorio with the required spoilage feature enabled, vanilla Space Age, Full Py, PyHardMode, and Pyanodons-supported Space Age configurations. Vanilla compatibility is also needed for the later migration phase. AAI Loaders remain an optional compatibility target.
+- Require only `base >= 2.1.25` and the spoilage feature (`spoiling_required`). Quality, Space Age, other expansion features and all Py modules are optional; preserve optional dependency ordering. Enable Py spoilage where applicable. Do not claim unsupported combinations of Py and vanilla Space Age.
+- When Quality is absent, support normal-quality pods and cargo at the agreed normal-quality capacity. When Quality is enabled, support the five agreed qualities. Do not require the Quality mod or `quality_required`.
 - Initial Factorio minimum: **2.1.25**. Validate APIs against that version, not only the latest documentation.
 
 The new implementation is greenfield in design. Reuse proven game data or API facts where useful, but do not preserve old mechanics or architecture merely to ease the rewrite.
@@ -214,7 +215,7 @@ Each pod is packed by recipe, contains one cargo item type, and must be complete
     -> 1 empty reusable pod + the same fish quantity
 ```
 
-Generate one packing/unpacking recipe pair for each eligible perishable item prototype and each supported pod quality. Each pod contains exactly one cargo item type and one cargo quality. The pod quality is fixed by the recipe variant; the machine's recipe-quality selection independently selects the cargo quality. Each recipe prototype permits recipe-quality selection, so five recipe variants per cargo type cover the five pod-quality levels while the selected recipe quality determines cargo quality. No mixed-cargo or mixed-quality pods and no partial-load recipes are permitted. When compatible stacks of the same item and quality merge, Factorio's native inventory behaviour averages their freshness. The pod stores that resulting single `spoil_percent` value; it does not preserve separate freshness batches. A packer waits for the exact recipe ingredients and never dispatches an underfilled pod.
+Generate one packing/unpacking recipe pair for each eligible perishable item prototype and each supported pod quality. Each pod contains exactly one cargo item type and one cargo quality. The pod quality is fixed by the recipe variant; the machine's recipe-quality selection independently selects the cargo quality. Where Quality is enabled, each recipe prototype permits recipe-quality selection, so five recipe variants per cargo type cover the five pod-quality levels while the selected recipe quality determines cargo quality. Without Quality, generate only the normal-quality variant and accept normal-quality cargo. No mixed-cargo or mixed-quality pods and no partial-load recipes are permitted. When compatible stacks of the same item and quality merge, Factorio's native inventory behaviour averages their freshness. The pod stores that resulting single `spoil_percent` value; it does not preserve separate freshness batches. A packer waits for the exact recipe ingredients and never dispatches an underfilled pod.
 
 Each filled cargo-and-pod-quality-specific item is unstackable. Unpacking returns the empty reusable pod and its cargo. The logical pod identity and remaining energy survive the filled/empty conversion.
 
@@ -241,7 +242,7 @@ Pod capacity is measured in stack slots; the full-load recipe determines the exa
 
 There is no separate weight progression or independently balanced per-quality weight. Higher-quality pods weigh more only because their full-load recipes contain more cargo. The empty pod contributes its own fixed prototype weight; the exact recipe quantity and cargo prototype weight supply the rest. Weight is not stored in tags and is never calculated per instance or at runtime. Do not leave filled-pod weight to Factorio's automatic recipe-weight heuristic: that heuristic applies its own ingredient coefficient and rocket-lift balancing, so it does not guarantee the exact empty-shell-plus-full-cargo weight. Do not reproduce Factorio's aggregate inventory or rocket-weight calculations; assign the explicit prototype weight and let Factorio enforce it natively.
 
-Supported pod qualities are exactly `normal`, `uncommon`, `rare`, `epic` and `legendary`; Factorio's internal `quality-unknown` prototype is not a player-facing tier.
+With Quality enabled, the supported pod qualities are `normal`, `uncommon`, `rare`, `epic` and `legendary`; Factorio's internal `quality-unknown` prototype is not a player-facing tier. Without Quality, only `normal` is available, retaining its rank-1 capacity under the same formula.
 
 ### Sealed cargo-specific filled pod items
 
@@ -457,14 +458,14 @@ PyHardMode changes PyIndustry container inventory sizes through its setting, but
 
 ## 8. Compatibility
 
-- Full Py and PyHardMode.
-- Space Age in a Pyanodons-supported configuration.
+- Required configurations and optional features are defined in §1, including vanilla Factorio, vanilla Space Age, Full Py, PyHardMode and supported Py/Space Age combinations.
+- Support both normal-quality-only and Quality-enabled configurations.
 - Optional AAI Loaders.
 - PyIndustry roles where their prototypes exist.
 - Use final loaded prototypes and actual capabilities; do not hard-code assumptions about installed Py content.
 - Ordinary equipment remains untouched.
 - No refrigerated wagons, Transport Drones adapters or platform freezer entities.
-- Each filled-pod prototype's explicit weight must equal the empty pod's weight plus the exact full-load cargo weight; Factorio's rocket cargo inventory must enforce that weight.
+- Each filled-pod prototype's explicit weight must equal the empty pod's weight plus the exact full-load cargo weight; where rocket cargo is available, Factorio must enforce that weight.
 
 ## 9. Migration — deliberately deferred
 
@@ -492,10 +493,10 @@ Version 2.0.0 is ready only when:
 - Every eligible perishable has a full-load, one-item-type pod recipe and matching unpacking path.
 - Filled variants preserve cargo quantity, quality and spoilage state.
 - Empty/filled conversion preserves logical pod identity and remaining energy.
-- Each filled-pod prototype's weight must equal its empty shell plus its exact full-load cargo; rocket cargo must enforce that explicit prototype weight.
-- Pods charge, preserve, deplete, unpack, return and recharge through native logistics, including Space Age rocket/platform journeys.
+- Each filled-pod prototype's weight must equal its empty shell plus its exact full-load cargo; where rocket cargo is available, it must enforce that explicit prototype weight.
+- Pods charge, preserve, deplete, unpack, return and recharge through native logistics, including Space Age rocket/platform journeys where available.
 - No refrigerated wagons, drone integration, heat mechanics, MK progression or platform freezer system remain.
-- Full Py, PyHardMode, supported Space Age and optional AAI configurations pass representative checks.
+- The required configurations in §1, including vanilla and configurations without Quality, pass representative checks; optional AAI Loader integration is verified if implemented.
 - Performance and save/load behaviour are measured.
 - New gameplay is complete before migration begins; migration decisions are completed before publishing the update.
 

@@ -12,11 +12,12 @@ Work in cohesive blocks. The new specification is authoritative. Do not use the 
 - [x] Preserve internal mod name, Mod Portal listing, display identity and author credits.
 - [x] Set redesigned release target to 2.0.0. Do not create a second mod ID, listing or repository.
 - [x] Establish Factorio 2.1.25 as the initial minimum; feasibility lab verified core API contracts.
-- [ ] Establish supported configurations: Full Py, PyHardMode, Pyanodons-supported Space Age and optional AAI Loaders.
-- [x] Add optional load-order dependencies for current Py gameplay modules, PyHardMode, Pyanodons post-processing, AAI Loaders and Space Age. Actual Full Py/PyHM runtime compatibility audit remains pending.
+- [x] Define required support: vanilla Factorio with spoilage, vanilla Space Age, Full Py, PyHardMode and Pyanodons-supported Space Age configurations; AAI Loaders are optional. Quality is optional, with normal-quality-only operation when absent. Vanilla support is required for later migration.
+- [x] Retain the existing `info.json` requirements: `base >= 2.1.25`, `spoiling_required`, and optional dependencies for Quality, Space Age, other expansion mods, Py gameplay modules, PyHardMode, Py post-processing and AAI Loaders. No additional mandatory feature flags or mod dependencies are needed.
+- [ ] Establish basic loading compatibility for the required configurations, including without Quality, when validation is authorised. Full gameplay compatibility remains part of Block K.
 - [x] Create minimal Factorio skeleton, packaging validation, local dev installation instructions and focused headless CI configuration from the repository template.
 - [x] Observe passing packaging and pinned headless fresh-map smoke checks (PR #147); this is not a Py compatibility or pod feasibility test.
-- [x] Keep AGENTS.md aligned with the new specification and deferred-migration rule.
+- [x] Maintain repository-wide working instructions in AGENTS.md, with product design and migration scope governed by SPEC.md.
 
 **Acceptance:** Same mod identity loads as a minimal 2.0.0 development package. No obsolete gameplay or migration scaffolding copied.
 
@@ -180,7 +181,7 @@ The equipment recipe design is recorded in SPEC.md §7. This block now adds the 
 - [ ] Test blocked outputs, insufficient power, depletion, mixed inputs and item destruction.
 - [ ] Verify Packer/Unpacker deep-freeze partial inputs and waiting outputs, including filled-pod cargo freshness.
 - [ ] Verify both machines recharge undercharged pods, keep full pods full, never drain pod reserve while stored, and handle power loss without double-counting.
-- [ ] Test representative Full Py, PyHardMode, supported Space Age and optional AAI configurations.
+- [ ] Verify representative required configurations in SPEC.md §1, including vanilla and configurations without Quality, and optional AAI Loader integration if implemented.
 - [ ] Benchmark representative small/large factories, high-churn storage, stationary freezers and active/depleted/empty pods.
 - [ ] Review save/load, multiplayer determinism, lifecycle and data-stage generation.
 - [ ] Audit implementation against SPEC.md; delete unnecessary code before adding abstractions.
