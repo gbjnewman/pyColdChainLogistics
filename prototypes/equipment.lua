@@ -176,6 +176,41 @@ recipe("cc-cooling-unit", "cc-cooling-unit", {
     {type = "item", name = "copper-plate", amount = 4}
 }, "thermal", "a[cc-cooling-unit]", 5)
 
+-- Hidden native electrical consumer for refrigerated containers.
+-- D2.3 configures the buffer and input flow for each accounting interval,
+-- then consumes the collected joules in script. No automatic drain or draw.
+add({
+    type = "electric-energy-interface",
+    name = "cc-refrigeration-power",
+    localised_name = {"item-name.cc-cooling-unit"},
+    icon = "__base__/graphics/icons/accumulator.png",
+    icon_size = 64,
+    hidden = true,
+    hidden_in_factoriopedia = true,
+    flags = {
+        "placeable-off-grid", "not-on-map", "not-blueprintable",
+        "not-deconstructable", "not-selectable-in-game"
+    },
+    collision_mask = {layers = {}},
+    collision_box = {{-0.1, -0.1}, {0.1, 0.1}},
+    selection_box = {{-0.1, -0.1}, {0.1, 0.1}},
+    create_ghost_on_death = false,
+    is_military_target = false,
+    gui_mode = "none",
+    energy_source = {
+        type = "electric",
+        usage_priority = "secondary-input",
+        buffer_capacity = "1J",
+        input_flow_limit = "0W",
+        output_flow_limit = "0W",
+        drain = "0W",
+        render_no_power_icon = false,
+        render_no_network_icon = false
+    },
+    energy_usage = "0W",
+    energy_production = "0W"
+})
+
 -- Refrigerated storage keeps the basic PyIndustry storage role and inventory.
 clone_container("py-shed-basic", "cc-refrigerated-shed", "b[cc-refrigerated-shed]")
 recipe("cc-refrigerated-shed", "cc-refrigerated-shed", {
