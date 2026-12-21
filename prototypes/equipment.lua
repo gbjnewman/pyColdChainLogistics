@@ -79,7 +79,7 @@ local function recipe(name, result, ingredients, technology, order, energy_requi
     local prototype = {
         type = "recipe",
         name = name,
-        category = "crafting",
+        categories = {"crafting"},
         enabled = false,
         ingredients = ingredients,
         results = {{type = "item", name = result, amount = 1}},
