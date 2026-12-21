@@ -1,0 +1,9 @@
+{
+  "modPath": "../..",
+  "dataDirectory": "../../factorio-test-feature-flags-data-dir",
+  "mods": [
+    "enable-all-feature-flags"
+  ],
+  "gameSpeed": 1,
+  "outputTimeout": 600
+}

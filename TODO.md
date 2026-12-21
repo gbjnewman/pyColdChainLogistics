@@ -12,8 +12,9 @@ Work in cohesive blocks. The new specification is authoritative. Do not use the 
 - [x] Preserve internal mod name, Mod Portal listing, display identity and author credits.
 - [x] Set redesigned release target to 2.0.0. Do not create a second mod ID, listing or repository.
 - [x] Establish Factorio 2.1.25 as the initial minimum; feasibility lab verified core API contracts.
-- [ ] Establish supported configurations: Full Py, PyHardMode, Pyanodons-supported Space Age and optional AAI Loaders.
-- [x] Add optional load-order dependencies for current Py gameplay modules, PyHardMode, Pyanodons post-processing, AAI Loaders and Space Age. Actual Full Py/PyHM runtime compatibility audit remains pending.
+- [x] Establish supported configurations: Full Py and PyHardMode; optional AAI Loaders.
+- [x] Require `Enable All Feature Flags` >= 1.1.0 and the `quality` mod; explicitly conflict with the `space-age` mod. The Space Age DLC is required for the feature-flag mod, but Space Age platform support is dropped.
+- [x] Add optional load-order dependencies for current Py gameplay modules, PyHardMode, Pyanodons post-processing and AAI Loaders. Actual Full Py/PyHM runtime compatibility audit remains pending.
 - [x] Create minimal Factorio skeleton, packaging validation, local dev installation instructions and focused headless CI configuration from the repository template.
 - [x] Observe passing packaging and pinned headless fresh-map smoke checks (PR #147); this is not a Py compatibility or pod feasibility test.
 - [x] Keep AGENTS.md aligned with the new specification and deferred-migration rule.
@@ -26,19 +27,19 @@ Use minimal disposable headless experiments. Do not build the full pod system un
 
 - [x] Prototype an empty unstackable `item-with-tags` pod and a cargo-specific filled `item-with-tags` variant in the standalone feasibility lab.
 - [x] Run the standalone `tests/pod-feasibility` lab on the minimum supported Factorio version (Factorio 2.1.25); CI run [#50624748650](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/50624748650) records the `[POD-FEASIBILITY]` results.
-- [ ] Verify nested tags through inventory transfer, belts/inserters, cargo wagons, rocket cargo, platform hubs and save/load.
+- [ ] Verify nested tags through inventory transfer, belts/inserters, cargo wagons, rocket cargo and save/load.
 - [x] Verify cargo quality/freshness reconstruction and native spoil-result equivalence in the standalone lab.
 - [x] Observe `RecipeCraftedEvent` timing, pre-craft input snapshot availability and output-tag mutation in the Factorio 2.1.25 feasibility lab. The event fires after consumption; a pre-craft `on_tick` snapshot is available and output tags are writable.
-- [ ] Verify explicit filled-pod weights against rocket cargo limits; verify tagged pod transfer through the platform hub. Platform hub inventory has no exposed cargo max-weight limit.
+- [ ] Verify explicit filled-pod weights against native rocket cargo limits. Space Age platform-hub transfer is out of scope.
 - [ ] Count generated filled prototypes and recipes per eligible cargo and pod quality; measure data-stage load and recipe UI impact before choosing the final representation.
-- [ ] Prove tags retain pod serial, cargo manifest, quality/freshness batches and energy through belts, inserters, chests, trains, rockets, platform logistics and save/load.
+- [ ] Prove tags retain pod serial, cargo manifest, quality/freshness and energy through belts, inserters, chests, trains, rockets and save/load.
 - [ ] Prove a full-load recipe creates the filled variant and a reverse recipe restores cargo and the empty pod.
 - [x] Test `RecipePrototype::raise_on_crafted` and `RecipeCraftedEvent` on Factorio 2.1.25. Establish event timing and output mutation.
 - [x] Prove a pre-craft snapshot captures the recipe's cargo quality and freshness before consumption. The crafting event itself does not provide consumed ingredient stacks.
 - [x] Prove script-controlled conversion in the standalone lab; choose it over relying on a pre-craft snapshot race.
 - [x] Prove script-controlled unpacking reconstructs the single cargo quality and freshness value after Factorio-native same-quality stack merging.
 - [x] Prove an `ItemStackDefinition` restored with the same cargo quality and `spoil_percent` produces the same native spoil result.
-- [ ] Set explicit native `ItemPrototype.weight` on every filled variant. Verify Space Age rocket capacity includes pod tare plus exact payload. Never rely on automatic recipe-derived weight.
+- [ ] Set explicit native `ItemPrototype.weight` on every filled variant. Verify native rocket cargo capacity includes pod tare plus exact payload. Never rely on automatic recipe-derived weight.
 - [ ] Verify one cargo type and one cargo quality per pod, exact full loads, native freshness averaging and multi-stack unpack output.
 - [ ] Prove pod-quality progression changes both slot allowance and payload mass proportionally, and that every cargo/quality filled variant has the correct explicit rocket weight.
 - [ ] Prove sealed pods have no manual inventory access or alternate payload bypass.
@@ -54,7 +55,7 @@ Use minimal disposable headless experiments. Do not build the full pod system un
 - [x] Add a data-stage audit that enumerates eligible and excluded prototypes after optional Py modules load, including stack size, declared native weight and spoil result.
 - [x] Add a runtime audit of resolved item weights and quality-specific spoil timers, so prototype defaults are measured rather than guessed.
 - [x] Restrict pod progression to the five player-facing qualities; exclude Factorio's internal `quality-unknown` prototype.
-- [x] Compare data-stage and runtime weight values; base + Space Age demonstrates that `captive-biter-spawner` has no explicit data-stage weight but resolves to 1,000,000 at runtime. Do not infer or silently substitute missing weights.
+- [x] Compare data-stage and runtime weight values. A historical Space Age-enabled API probe showed that `captive-biter-spawner` has no explicit data-stage weight but resolves to 1,000,000 at runtime; this is not a supported configuration or a compatibility claim.
 - [x] Audit resolved weights in the pinned Full Py and PyHardMode profiles: 72 eligible cargo types in each; runtime weight comparison is now part of the focused audit workflow.
 - [ ] Change exclusions only for a documented prototype-level reason.
 - [ ] Reuse this same predicate in recipe generation and runtime preservation.
@@ -92,7 +93,7 @@ Use minimal disposable headless experiments. Do not build the full pod system un
 - [ ] Design freezer recipe from a suitable Py warehouse plus cryogenic/electrical machinery and insulation.
 - [ ] Design reusable pod shell from insulated enclosure plus compact energy-storage and cryogenic components.
 - [ ] Design packer/unpacker using appropriate Py industrial machinery, handling, control and power components.
-- [ ] Make base pods and packer/unpacker available at a useful early-to-mid Py stage, not behind late-game or Space Age-only research.
+- [ ] Make base pods and packer/unpacker available at a useful early-to-mid Py stage, not behind late-game research.
 - [ ] Select exact Cryogenic Engineering prerequisites/science packs from the current Py/PyHM tree.
 - [ ] Generate a full-load packing/unpacking recipe pair for every eligible perishable prototype at each supported pod quality.
 - [ ] Ensure recipes are machine-only and cannot be hand-crafted to bypass the packer.
@@ -139,7 +140,7 @@ Use minimal disposable headless experiments. Do not build the full pod system un
 - [ ] Implement optional AAI Loader counterparts for actual available families and modes.
 - [ ] Measure normal transfer preservation, not just blocked inserters/loaders.
 - [ ] Implement PyIndustry storage variants from final loaded prototypes.
-- [ ] Verify Full Py, PyHardMode and supported Pyanodons Space Age.
+- [ ] Verify Full Py and PyHardMode. Space Age mod and platform compatibility are unsupported.
 - [ ] No refrigerated cargo wagons.
 - [ ] No Transport Drones integration.
 - [ ] No platform-specific preservation entities; pods use ordinary cargo logistics.
@@ -159,10 +160,10 @@ Use minimal disposable headless experiments. Do not build the full pod system un
 
 ## K. Integrated verification and release preparation
 
-- [ ] Verify production → refrigeration → full-load pack → charge → belt/train/rocket/platform transit → save/load → unpack → return/recharge.
+- [ ] Verify production → refrigeration → full-load pack → charge → belt/train/rocket transit → save/load → unpack → return/recharge.
 - [ ] Verify cargo type/count, quality/freshness, native spoil result, pod serial, residual energy and rocket weight.
 - [ ] Test blocked outputs, insufficient power, depletion, mixed inputs and item destruction.
-- [ ] Test representative Full Py, PyHardMode, supported Space Age and optional AAI configurations.
+- [ ] Test representative Full Py, PyHardMode and optional AAI configurations; do not test or claim Space Age mod/platform support.
 - [ ] Benchmark representative small/large factories, high-churn storage, stationary freezers and active/depleted/empty pods.
 - [ ] Review save/load, multiplayer determinism, lifecycle and data-stage generation.
 - [ ] Audit implementation against SPEC.md; delete unnecessary code before adding abstractions.

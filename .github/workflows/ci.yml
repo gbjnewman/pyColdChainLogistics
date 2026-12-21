@@ -60,19 +60,44 @@ jobs:
           "$RUNNER_TEMP/factorio/bin/x64/factorio" --version | tee "$RUNNER_TEMP/factorio-version.txt"
           grep -F 'Version: 2.1.25' "$RUNNER_TEMP/factorio-version.txt"
 
-      - name: Load development package in a fresh Space Age map
+      - name: Add Factorio to PATH
+        run: echo "$RUNNER_TEMP/factorio/bin/x64" >> "$GITHUB_PATH"
+
+      - name: Set up Node for Factorio mod installation
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install the mod downloader
+        run: npm install --global factorio-test-cli@3.7.0
+
+      - name: Install required feature flags mod
+        env:
+          FACTORIO_USERNAME: ${{ secrets.FACTORIO_USERNAME }}
+          FACTORIO_TOKEN: ${{ secrets.FACTORIO_TOKEN }}
+        run: factorio-test mods install --frozen-lockfile --config tests/feature-flags/factorio-test.json
+
+      - name: Load development package with Py feature flags (no Space Age mod)
         shell: bash
         run: |
           set -euo pipefail
-          mods="$RUNNER_TEMP/cold-chain-mods"
+          dir="$PWD/factorio-test-feature-flags-data-dir"
+          mods="$dir/mods"
           mkdir -p "$mods"
           cp dist/pyColdChainLogistics_2.0.0.zip "$mods/"
-          printf '%s\n' '{"mods":[{"name":"base","enabled":true},{"name":"elevated-rails","enabled":true},{"name":"recycler","enabled":true},{"name":"quality","enabled":true},{"name":"space-age","enabled":true},{"name":"pyColdChainLogistics","enabled":true}]}' > "$mods/mod-list.json"
-          "$RUNNER_TEMP/factorio/bin/x64/factorio" --mod-directory "$mods" --create "$RUNNER_TEMP/cold-chain-smoke.zip" 2>&1 | tee "$RUNNER_TEMP/cold-chain-smoke.log"
+          printf '%s\n' '{"mods":[{"name":"base","enabled":true},{"name":"quality","enabled":true},{"name":"enable-all-feature-flags","enabled":true},{"name":"pyColdChainLogistics","enabled":true},{"name":"factorio-test","enabled":false},{"name":"space-age","enabled":false},{"name":"elevated-rails","enabled":false},{"name":"recycler","enabled":false}]}' > "$mods/mod-list.json"
+          printf '[path]\nread-data=%s\nwrite-data=%s\n' "$RUNNER_TEMP/factorio/data" "$dir" > "$dir/config.ini"
+          factorio="$RUNNER_TEMP/factorio/bin/x64/factorio"
+          "$factorio" --mod-directory "$mods" -c "$dir/config.ini" --create "$RUNNER_TEMP/cold-chain-smoke.zip" 2>&1 | tee "$RUNNER_TEMP/cold-chain-smoke.log"
+          grep -F 'Loading mod enable-all-feature-flags' "$RUNNER_TEMP/cold-chain-smoke.log"
+          grep -F 'Loading mod quality' "$RUNNER_TEMP/cold-chain-smoke.log"
+          if grep -F 'Loading mod space-age' "$RUNNER_TEMP/cold-chain-smoke.log"; then
+            echo "::error::The unsupported Space Age mod must remain disabled."
+            exit 1
+          fi
           grep -F 'Loading mod pyColdChainLogistics 2.0.0' "$RUNNER_TEMP/cold-chain-smoke.log"
           grep -E 'Perishable prototype audit: [1-9][0-9]* eligible' "$RUNNER_TEMP/cold-chain-smoke.log"
           grep -E 'Runtime perishable prototype audit: [1-9][0-9]* eligible across 5 qualities' "$RUNNER_TEMP/cold-chain-smoke.log"
-          grep -E 'Runtime perishable prototype audit: [1-9][0-9]* eligible' "$RUNNER_TEMP/cold-chain-smoke.log"
           test -s "$RUNNER_TEMP/cold-chain-smoke.zip"
 
       - name: Upload smoke log
@@ -95,7 +120,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mods="$RUNNER_TEMP/cold-chain-mods"
+          dir="$PWD/factorio-test-feature-flags-data-dir"
+          mods="$dir/mods"
           cp -R tests/pod-roundtrip "$mods/cc-pod-roundtrip-test_0.0.1"
           python - "$mods/mod-list.json" <<'PY'
           import json, sys
@@ -106,8 +132,8 @@ jobs:
           p.write_text(json.dumps(data))
           PY
           factorio="$RUNNER_TEMP/factorio/bin/x64/factorio"
-          "$factorio" --mod-directory "$mods" --create "$RUNNER_TEMP/pod-roundtrip.zip" 2>&1 | tee "$RUNNER_TEMP/pod-roundtrip-create.log"
-          "$factorio" --mod-directory "$mods" --benchmark "$RUNNER_TEMP/pod-roundtrip.zip" --benchmark-ticks 1800 --benchmark-runs 1 2>&1 | tee "$RUNNER_TEMP/pod-roundtrip-run.log"
+          "$factorio" --mod-directory "$mods" -c "$dir/config.ini" --create "$RUNNER_TEMP/pod-roundtrip.zip" 2>&1 | tee "$RUNNER_TEMP/pod-roundtrip-create.log"
+          "$factorio" --mod-directory "$mods" -c "$dir/config.ini" --benchmark "$RUNNER_TEMP/pod-roundtrip.zip" --benchmark-ticks 1800 --benchmark-runs 1 2>&1 | tee "$RUNNER_TEMP/pod-roundtrip-run.log"
           grep -F '[CC-POD-ROUNDTRIP] PASS' "$RUNNER_TEMP/pod-roundtrip-run.log"
           grep -F '[CC-POD-ROUNDTRIP] PASS multi-stack full load and unpack' "$RUNNER_TEMP/pod-roundtrip-run.log"
 

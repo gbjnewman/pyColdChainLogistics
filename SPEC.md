@@ -14,8 +14,9 @@ This document is the product and engineering authority for 2.0.0. The old implem
 - Keep the existing internal mod name, Mod Portal listing, display identity and author credits.
 - Release the redesign as version **2.0.0**. Do not create a second mod ID, listing or repository.
 - “Py Cold Chain 2” is project shorthand, not a separate installable mod.
-- This is a Pyanodons mod. Support Full Py, PyHardMode and Space Age in a Pyanodons-supported configuration. AAI Loaders remain an optional compatibility target.
-- Establish exact dependency declarations and data-stage ordering against current Py releases. Do not claim unsupported combinations of Py and vanilla Space Age.
+- This is a Pyanodons mod. Support Full Py and PyHardMode. Require `Enable All Feature Flags` >= 1.1.0 and the Factorio `quality` mod. AAI Loaders remain an optional compatibility target.
+- The Space Age DLC is required by Enable All Feature Flags, but the `space-age` mod is explicitly unsupported and must remain disabled with Py. Space Age platform logistics are outside the 2.0.0 compatibility target.
+- Establish exact dependency declarations and data-stage ordering against current Py releases; do not claim compatibility with the Space Age mod.
 - Initial Factorio minimum: **2.1.25**. Validate APIs against that version, not only the latest documentation.
 
 The new implementation is greenfield in design. Reuse proven game data or API facts where useful, but do not preserve old mechanics or architecture merely to ease the rewrite.
@@ -34,7 +35,7 @@ Deep freezing is a separate capability for specialised stationary storage and lo
 
 - One powered stationary freezer role provides local deep storage.
 - Portable freezer pods are the long-haul solution.
-- Pods use ordinary belts, chests, trains, rockets and Space Age platform logistics.
+- Pods use ordinary belts, chests, trains and base-game rocket cargo. Space Age platform logistics are unsupported.
 - **Refrigerated cargo wagons are removed from the design.**
 - No Transport Drones integration.
 - No platform-specific freezer, cargo bay, unloading bay or platform-only preservation system.
@@ -150,7 +151,7 @@ Nominal full-reserve durations:
 
 These are balance targets, not measured results. Select actual joules after measuring baseline preservation power and representative journeys. If payload mass changes energy demand, account for it and recalculate. Every level must have a real effect; no hidden clamps or infinite research with no benefit.
 
-The base pod must be useful at an early-to-mid Py stage, once its materials and energy infrastructure are practical. It must not require late-game or Space Age-only research. Audit current Py/PyHM technology trees to choose exact prerequisites and science packs. Refrigeration precedes deep freezing.
+The base pod must be useful at an early-to-mid Py stage, once its materials and energy infrastructure are practical. It must not require late-game research. Audit current Py/PyHM technology trees to choose exact prerequisites and science packs. Refrigeration precedes deep freezing.
 
 ## 6. Portable pods: full-load recipe system
 
@@ -203,7 +204,7 @@ filled_pod_weight_i,q = pod_tare_weight + (N_i,q * w_i)
 
 The empty pod weighs its tare. Tare includes the reusable shell and energy-storage hardware. Energy Storage research improves energy capacity/density; it does not silently add cargo mass.
 
-**Do not rely on automatic recipe-derived item weight.** Factorio applies `ingredient_to_weight_coefficient` and recipe-ordering rules to automatic weight. A single item prototype has one static weight; it cannot represent different payload weights for different stack quality values. Use a distinct filled prototype per cargo type and pod-quality level (or prove an equally exact native representation), with explicit weight on each. Verify actual Space Age rocket loading at every supported pod quality. The full cargo payload must never disappear because it is represented by a pod item.
+**Do not rely on automatic recipe-derived item weight.** Factorio applies `ingredient_to_weight_coefficient` and recipe-ordering rules to automatic weight. A single item prototype has one static weight; it cannot represent different payload weights for different stack quality values. Use a distinct filled prototype per cargo type and pod-quality level (or prove an equally exact native representation), with explicit weight on each. Verify actual base-game rocket cargo loading at every supported pod quality. The full cargo payload must never disappear because it is represented by a pod item.
 
 Initial development balance: 15 normal slots, 100,000 native payload units and 10,000 native tare units. Slot counts by quality are 15/20/24/29/38 (rounded native-style +30% per quality level); payload scales with those slot counts. These are provisional pending representative Py journeys. Filled weight is rounded upward by less than one native unit to prevent underweight quantisation. Recipes with missing or unsafe weights are skipped; the runtime must reject any generated recipe whose resolved cargo weight no longer agrees.
 
@@ -274,7 +275,7 @@ Audit current Full Py/PyHardMode recipes, technology availability and science st
 ## 8. Compatibility
 
 - Full Py and PyHardMode.
-- Space Age in a Pyanodons-supported configuration.
+- Required `Enable All Feature Flags` >= 1.1.0 and `quality` mod; the Space Age DLC is required, but the `space-age` mod is unsupported and must remain disabled.
 - Optional AAI Loaders.
 - PyIndustry roles where their prototypes exist.
 - Use final loaded prototypes and actual capabilities; do not hard-code assumptions about installed Py content.
@@ -309,9 +310,9 @@ Version 2.0.0 is ready only when:
 - Filled variants preserve cargo quantity, quality and spoilage state.
 - Empty/filled conversion preserves logical pod identity and remaining energy.
 - Rocket weight includes pod tare and exact cargo payload; no filled variant bypasses the limit.
-- Pods charge, preserve, deplete, unpack, return and recharge through native logistics, including Space Age rocket/platform journeys.
+- Pods charge, preserve, deplete, unpack, return and recharge through native logistics, including base-game rocket cargo journeys.
 - No refrigerated wagons, drone integration, heat mechanics, MK progression or platform freezer system remain.
-- Full Py, PyHardMode, supported Space Age and optional AAI configurations pass representative checks.
+- Full Py and PyHardMode, plus optional AAI configurations, pass representative checks. Space Age mod and platform compatibility are not claimed.
 - Performance and save/load behaviour are measured.
 - New gameplay is complete before migration begins; migration decisions are completed before publishing the update.
 

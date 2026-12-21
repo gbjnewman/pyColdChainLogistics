@@ -68,11 +68,13 @@ jobs:
           directory, profile = sys.argv[1:]
           d = Path(directory)
           lock = json.loads(Path(f"tests/py-weight-audit/{profile}/factorio-test.lock.json").read_text())["mods"]
-          enabled = ["base", "space-age", "quality", "elevated-rails", "recycler",
-                      "pyColdChainLogistics", "cc-py-weight-audit",
-                      *[m for m in lock if m not in ("factorio-test", "space-age", "quality", "elevated-rails", "recycler")]]
-          # This optional Py recommendation conflicts with Space Age; use native Space Age bays instead.
-          disabled = ["factorio-test", "cargo-bays-and-unloaders"]
+          enabled = ["base", "quality", "pyColdChainLogistics", "cc-py-weight-audit",
+                      *[m for m in lock if m not in ("factorio-test", "cargo-bays-and-unloaders")]]
+          # Keep optional cargo bays out of this focused weight audit; Space Age is unsupported.
+          disabled = ["factorio-test", "cargo-bays-and-unloaders", "space-age", "elevated-rails", "recycler"]
+          assert "enable-all-feature-flags" in enabled
+          assert "quality" in enabled
+          assert "space-age" not in enabled
           (d / "mods" / "mod-list.json").write_text(json.dumps({"mods":
               [{"name": m, "enabled": True} for m in enabled] +
               [{"name": m, "enabled": False} for m in disabled]}))

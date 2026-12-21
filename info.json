@@ -8,8 +8,8 @@
   "spoiling_required": true,
   "dependencies": [
     "base >= 2.1.25",
-    "? space-age",
-    "? quality",
+    "enable-all-feature-flags >= 1.1.0",
+    "quality >= 2.1.25",
     "? recycler",
     "? elevated-rails",
     "? pycoalprocessing",
@@ -23,6 +23,8 @@
     "? PyBlock",
     "? pyhardmode",
     "? pypostprocessing",
-    "? aai-loaders"
-  ]
+    "? aai-loaders",
+    "! space-age"
+  ],
+  "quality_required": true
 }
