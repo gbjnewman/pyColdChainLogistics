@@ -1,0 +1,112 @@
+name: Loading compatibility
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/loading-compatibility.yml'
+      - 'test-configs/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  load:
+    name: Load ${{ matrix.profile }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [vanilla, full-py, pyhardmode]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build mod package
+        run: python tools/package_mod.py
+      - name: Download pinned Factorio headless
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 https://factorio.com/get-download/2.1.25/headless/linux64 -o "$RUNNER_TEMP/factorio.tar.xz"
+          tar -xJf "$RUNNER_TEMP/factorio.tar.xz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/factorio/bin/x64" >> "$GITHUB_PATH"
+      - uses: actions/setup-node@v4
+        if: matrix.profile != 'vanilla'
+        with:
+          node-version: 22
+      - name: Install dependency downloader
+        if: matrix.profile != 'vanilla'
+        run: npm install --global factorio-test-cli@3.7.0
+      - name: Cache pinned Py mods
+        if: matrix.profile != 'vanilla'
+        uses: actions/cache@v4
+        with:
+          path: factorio-test-${{ matrix.profile }}-data-dir/mods/*.zip
+          key: block-a-py-${{ matrix.profile }}-${{ hashFiles(format('test-configs/{0}/factorio-test.lock.json', matrix.profile)) }}
+      - name: Install pinned Py dependencies
+        if: matrix.profile != 'vanilla'
+        env:
+          FACTORIO_USERNAME: ${{ secrets.FACTORIO_USERNAME }}
+          FACTORIO_TOKEN: ${{ secrets.FACTORIO_TOKEN }}
+          PROFILE: ${{ matrix.profile }}
+        run: factorio-test mods install --frozen-lockfile --config "test-configs/$PROFILE/factorio-test.json"
+      - name: Create fresh maps
+        env:
+          PROFILE: ${{ matrix.profile }}
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/loading-compatibility"
+          mkdir -p "$root"
+          for quality in disabled enabled; do
+            dir="$root/$quality"
+            mkdir -p "$dir/mods"
+            cp dist/pyColdChainLogistics_2.0.0.zip "$dir/mods/"
+            if [ "$PROFILE" != vanilla ]; then
+              # Link downloaded archives only. The Factorio Test runtime is not enabled.
+              for archive in "$PWD/factorio-test-$PROFILE-data-dir/mods/"*.zip; do
+                ln -s "$archive" "$dir/mods/$(basename "$archive")"
+              done
+              # CI-only startup setting; never change the shipped mod's defaults.
+              fixture="$dir/mods/cc-smoke-enable-py-decay_1.0.0"
+              mkdir -p "$fixture"
+              printf '%s\n' '{"name":"cc-smoke-enable-py-decay","version":"1.0.0","title":"CI enable Py decay","author":"CI","factorio_version":"2.1","dependencies":["base","pyalternativeenergy","? pyhardmode"]}' > "$fixture/info.json"
+              printf '%s\n' 'assert(data.raw["bool-setting"]["py-enable-decay"]).default_value = true' > "$fixture/settings-final-fixes.lua"
+            fi
+            python - "$dir" "$PROFILE" "$quality" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          directory = Path(sys.argv[1])
+          profile, quality = sys.argv[2:]
+          enabled = {"base", "pyColdChainLogistics"}
+          disabled = {"space-age", "quality", "recycler", "elevated-rails", "factorio-test"}
+          if profile == "vanilla":
+              if quality == "enabled":
+                  enabled.update({"space-age", "quality", "recycler", "elevated-rails"})
+          else:
+              lock = json.loads(Path(f"test-configs/{profile}/factorio-test.lock.json").read_text())
+              enabled.update(set(lock["mods"]) - {"factorio-test"})
+              enabled.add("cc-smoke-enable-py-decay")
+              if quality == "enabled":
+                  enabled.update({"quality", "recycler"})
+          disabled -= enabled
+          (directory / "mods" / "mod-list.json").write_text(json.dumps({"mods": [
+              *[{"name": name, "enabled": True} for name in sorted(enabled)],
+              *[{"name": name, "enabled": False} for name in sorted(disabled)],
+          ]}))
+          PY
+            factorio --create "$dir/smoke.zip" --mod-directory "$dir/mods" --map-gen-seed 12345 2>&1 | tee "$dir/create.log"
+            grep -F 'Loading mod pyColdChainLogistics 2.0.0' "$dir/create.log"
+            grep -F 'Runtime perishable prototype audit' "$dir/create.log"
+            test -s "$dir/smoke.zip"
+          done
+      - name: Upload loading logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: loading-${{ matrix.profile }}
+          path: ${{ runner.temp }}/loading-compatibility/*/create.log
+          if-no-files-found: ignore
