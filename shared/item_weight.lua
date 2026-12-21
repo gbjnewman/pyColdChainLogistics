@@ -75,7 +75,14 @@ local diagnostic_items = {
     ["adaptable-automucosa"] = true,
     ["adrenal-cortex"] = true,
     ["wood-seedling"] = true,
-    ["fish-egg-mk02"] = true
+    ["fish-egg-mk02"] = true,
+    ["skin-zipir"] = true,
+    ["cridren"] = true,
+    ["fish"] = true,
+    ["bonemeal"] = true,
+    ["bio-scafold"] = true,
+    ["wood-seeds"] = true,
+    ["moss"] = true
 }
 
 local function describe_entries(entries, products)
@@ -92,8 +99,8 @@ local function candidate_less(a, b)
     if a.exact ~= b.exact then return a.exact end
     if a.catalyst ~= b.catalyst then return not a.catalyst end
     if a.intermediate ~= b.intermediate then return a.intermediate end
-    if a.category_order ~= b.category_order then return a.category_order < b.category_order end
-    if a.subgroup_order ~= b.subgroup_order then return a.subgroup_order < b.subgroup_order end
+    if a.category_name ~= b.category_name then return a.category_name < b.category_name end
+    if a.subgroup_name ~= b.subgroup_name then return a.subgroup_name < b.subgroup_name end
     if a.order ~= b.order then return a.order < b.order end
     return a.name < b.name
 end
@@ -169,13 +176,13 @@ local function build_recipe_index(recipe_prototypes, items, data_raw)
                 tostring(prototype_name(item and item.subgroup)), tostring(item and item.order),
                 tostring(item and item.weight), tostring(item and item.ingredient_to_weight_coefficient)
             ))
-            for rank, candidate in ipairs(candidates) do
+            for rank = 1, math.min(#candidates, 8) do
+                local candidate = candidates[rank]
                 log(string.format(
-                    "[Py Cold Chain] weight candidate item=%s rank=%d recipe=%s exact=%s catalyst=%s intermediate=%s category=%s category_order=%s subgroup=%s subgroup_order=%s order=%s main_product=%s productivity=%s ingredients=[%s] products=[%s]",
+                    "[Py Cold Chain] weight candidate item=%s rank=%d recipe=%s exact=%s catalyst=%s intermediate=%s category=%s subgroup=%s order=%s main_product=%s productivity=%s ingredients=[%s] products=[%s]",
                     item_name, rank, candidate.name, tostring(candidate.exact), tostring(candidate.catalyst),
                     tostring(candidate.intermediate), tostring(candidate.category_name),
-                    tostring(candidate.category_order), tostring(candidate.subgroup_name),
-                    tostring(candidate.subgroup_order), tostring(candidate.order),
+                    tostring(candidate.subgroup_name), tostring(candidate.order),
                     tostring(candidate.recipe.main_product), tostring(candidate.recipe.allow_productivity),
                     describe_entries(candidate.recipe.ingredients, false),
                     describe_entries(products_for(candidate.recipe), true)
@@ -223,9 +230,7 @@ local function build_context(data_raw)
         default_weight = default_weight,
         rocket_weight = rocket_weight,
         cache = {},
-        visiting = {},
-        stack = {},
-        cycle = {}
+        visiting = {}
     }
 end
 
@@ -243,16 +248,12 @@ local function resolve_weight(context, name)
     end
 
     if context.visiting[name] then
-        local first = context.visiting[name]
-        for i = first, #context.stack do
-            context.cycle[context.stack[i]] = true
-        end
-        context.cycle[name] = true
-        return context.default_weight, "recipe-cycle"
+        -- Break only the recursive ingredient reference. The outer item still
+        -- resolves from its recipe using this default weight as the ingredient.
+        return context.default_weight, "default-recipe-cycle"
     end
 
-    context.stack[#context.stack + 1] = name
-    context.visiting[name] = #context.stack
+    context.visiting[name] = true
 
     local candidates = context.recipe_index[name] or {}
     local selected = candidates[1]
@@ -322,11 +323,6 @@ local function resolve_weight(context, name)
     end
 
     context.visiting[name] = nil
-    context.stack[#context.stack] = nil
-
-    if context.cycle[name] then
-        result, source = context.default_weight, "default-recipe-cycle"
-    end
 
     if type(result) == "number" then context.cache[name] = result end
     if diagnostic_items[name] then
