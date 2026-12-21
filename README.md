@@ -10,11 +10,11 @@ The gameplay and implementation are being redesigned around local refrigeration,
 - [TODO.md](TODO.md) — implementation worklist and acceptance criteria.
 - [AGENTS.md](AGENTS.md) — repository development instructions.
 
-The new implementation is not yet playable. Historical-save migration is deliberately deferred until the new 2.0.0 system is complete and verified; it must not constrain the new design.
+The new implementation is not yet playable. Pod recipe generation is paused while capacity and rocket transport behaviour are redesigned. Historical-save migration is deliberately deferred until the new 2.0.0 system is complete and verified; it must not constrain the new design.
 
 ## Development foundation
 
-Factorio 2.1.25 is the initial minimum. The root is the mod root. The first script-controlled pod prototypes and recipe machinery are under development. Only explicitly weighted eligible cargo currently has generated recipes. The Py compatibility audit and equipment recipes/research progression are pending; the dev-only round-trip fixture enables its own recipes. This is not a playable release.
+Factorio 2.1.25 is the initial minimum. The root is the mod root. Pod capacity and recipe generation are not currently implemented. The Py compatibility audit and equipment recipes/research progression are pending. This is not a playable release.
 
 Run locally with Python 3.10+ and Lua 5.2:
 

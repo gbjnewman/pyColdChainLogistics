@@ -5,7 +5,7 @@
 **Current released version:** 1.4.1  
 **Redesigned release target:** 2.0.0  
 **Date:** 20 December 2026  
-**Status:** Core API feasibility established in PR #146; first recipe-pod implementation in progress.
+**Status:** Core API feasibility established; pod capacity and recipe implementation pending design.
 
 This document is the product and engineering authority for 2.0.0. The old implementation is not the design reference. The previous perishable eligibility policy is explicitly reused; old code, prototypes, research, architecture and tests are not requirements.
 
@@ -148,7 +148,7 @@ Nominal full-reserve durations:
 | Maximum Energy Storage only | 20 minutes |
 | Both branches at cap | 80 minutes |
 
-These are balance targets, not measured results. Select actual joules after measuring baseline preservation power and representative journeys. If payload mass changes energy demand, account for it and recalculate. Every level must have a real effect; no hidden clamps or infinite research with no benefit.
+These are balance targets, not measured results. Select actual joules after measuring baseline preservation power and representative journeys. If the cargo load changes energy demand, measure and account for it. Every level must have a real effect; no hidden clamps or infinite research with no benefit.
 
 The base pod must be useful at an early-to-mid Py stage, once its materials and energy infrastructure are practical. It must not require late-game or Space Age-only research. Audit current Py/PyHM technology trees to choose exact prerequisites and science packs. Refrigeration precedes deep freezing.
 
@@ -172,40 +172,13 @@ Generate one packing/unpacking recipe pair for each eligible perishable item pro
 
 Each filled cargo-and-pod-quality-specific item is unstackable. Unpacking returns the empty reusable pod and its cargo. The logical pod identity and remaining energy survive the filled/empty conversion.
 
-### Full-load quantity and native rocket weight
+### Capacity and rocket transport
 
-Use final Factorio item prototype weights and stack sizes after all Py prototypes are loaded. Supported pod qualities are exactly `normal`, `uncommon`, `rare`, `epic` and `legendary`; Factorio's internal `quality-unknown` prototype is not a player-facing tier. A data-stage `weight` may be omitted while Factorio still resolves a runtime default. Compare both audits; if a safe data-stage recipe weight cannot be established, report and skip that cargo rather than guessing.
+Pod capacity must respect the actual dimensions of the cargo and the pod. Higher-quality pods must improve both available cargo space and permitted load. The exact capacity behaviour, quality progression and recipe quantities are not specified yet.
 
-Pod quality is an approved capacity progression: higher-quality pods gain both cargo slots and permitted payload mass. These two limits scale together, not independently.
+Rocket transport must not allow a filled pod to bypass Factorio's native cargo-weight restriction. Use Factorio-native behaviour; do not reproduce or approximate Factorio's weight calculations. If native mechanics cannot satisfy the capacity and rocket-transport requirements, stop and report the limitation before adding a workaround.
 
-Let:
-- `S_0` = normal-quality cargo stack slots.
-- `M_0` = normal-quality maximum cargo payload mass.
-- `S_q` = actual slot capacity at pod quality `q`.
-- `M_q` = maximum payload mass at pod quality `q`.
-- `w_i` = final native item weight of cargo item `i`.
-- `b_i` = native stack size of cargo item `i`.
-
-Maintain proportional scaling:
-
-```
-M_q = M_0 * S_q / S_0
-N_i,q = min(S_q * b_i, floor(M_q / w_i))
-```
-
-Each recipe consumes exactly `N_i,q` items of one cargo prototype for one pod quality. Generate the matching filled cargo variant for that cargo type and pod quality. If the result is zero or cannot be represented safely, do not generate a recipe; report the item for review.
-
-Set each filled variant's native item weight explicitly:
-
-```
-filled_pod_weight_i,q = pod_tare_weight + (N_i,q * w_i)
-```
-
-The empty pod weighs its tare. Tare includes the reusable shell and energy-storage hardware. Energy Storage research improves energy capacity/density; it does not silently add cargo mass.
-
-**Do not rely on automatic recipe-derived item weight.** Factorio applies `ingredient_to_weight_coefficient` and recipe-ordering rules to automatic weight. A single item prototype has one static weight; it cannot represent different payload weights for different stack quality values. Use a distinct filled prototype per cargo type and pod-quality level (or prove an equally exact native representation), with explicit weight on each. Verify actual Space Age rocket loading at every supported pod quality. The full cargo payload must never disappear because it is represented by a pod item.
-
-Initial development balance: 15 normal slots, 100,000 native payload units and 10,000 native tare units. Slot counts by quality are 15/20/24/29/38 (rounded native-style +30% per quality level); payload scales with those slot counts. These are provisional pending representative Py journeys. Filled weight is rounded upward by less than one native unit to prevent underweight quantisation. Recipes with missing or unsafe weights are skipped; the runtime must reject any generated recipe whose resolved cargo weight no longer agrees.
+Supported pod qualities are exactly `normal`, `uncommon`, `rare`, `epic` and `legendary`; Factorio's internal `quality-unknown` prototype is not a player-facing tier.
 
 ### Sealed cargo-specific filled pod items
 
@@ -213,7 +186,7 @@ Candidate representation: one sealed `item-with-tags` filled prototype for each 
 
 Its tags contain a bounded manifest:
 - logical pod serial;
-- pod quality/capacity level;
+- pod quality;
 - cargo prototype and exact quantity;
 - the single cargo quality;
 - one `spoil_percent` freshness value, including Factorio's native average when compatible stacks merge;
@@ -246,7 +219,7 @@ If a normal crafting-machine path cannot guarantee this, use a small script-cont
 
 ### Quality and capacity
 
-Cargo quality must survive packing, transit and unpacking. Each pod contains exactly one cargo quality; the recipe-quality selector determines that cargo quality independently of pod quality. Pod quality is a separate, approved progression: higher pod quality increases both cargo slots and permitted payload mass proportionally. The exact full-load quantity therefore depends on both cargo prototype and pod quality. This is not an MK equipment ladder; it is the agreed native-quality capacity progression. Each filled cargo/pod-quality variant must have an explicit weight matching its exact payload. Preserve the empty pod's quality through packing and unpacking.
+Cargo quality must survive packing, transit and unpacking. Each pod contains exactly one cargo quality; the recipe-quality selector determines that cargo quality independently of pod quality. Pod quality is a separate progression: higher pod quality must improve both available cargo space and permitted load. The exact progression and recipe quantities remain to be designed. This is not an MK equipment ladder. Preserve the empty pod's quality through packing and unpacking.
 
 ## 7. Equipment and recipes
 
@@ -266,7 +239,7 @@ Recipe design must fit the actual Py economy:
 - Stationary freezer: suitable Py warehouse role plus cryogenic/electrical machinery and insulation.
 - Pod shell: insulated enclosure plus compact energy-storage and cryogenic components.
 - Packer/unpacker: appropriate Py industrial machinery, handling, control and power components.
-- Filled pod recipes: generated from the eligible perishable list, pod-quality capacity and full-load formula.
+- Filled pod recipes: generated from the eligible perishable list once recipe quantities and capacity behaviour are defined.
 - Unpacking recipes: exact reverse quantity, returning the empty pod.
 
 Audit current Full Py/PyHardMode recipes, technology availability and science stages before choosing ingredients. No MK cooling components or tiered pod products. Base pods must be available at a useful early-to-mid stage.
@@ -280,7 +253,7 @@ Audit current Full Py/PyHardMode recipes, technology availability and science st
 - Use final loaded prototypes and actual capabilities; do not hard-code assumptions about installed Py content.
 - Ordinary equipment remains untouched.
 - No refrigerated wagons, Transport Drones adapters or platform freezer entities.
-- Filled pods are ordinary cargo items. Their explicit native weight enforces rocket payload mass.
+- Filled pods are ordinary cargo items and must remain subject to Factorio's native rocket cargo-weight restriction.
 
 ## 9. Migration — deliberately deferred
 
@@ -308,7 +281,7 @@ Version 2.0.0 is ready only when:
 - Every eligible perishable has a full-load, one-item-type pod recipe and matching unpacking path.
 - Filled variants preserve cargo quantity, quality and spoilage state.
 - Empty/filled conversion preserves logical pod identity and remaining energy.
-- Rocket weight includes pod tare and exact cargo payload; no filled variant bypasses the limit.
+- Packed pods must not bypass Factorio's native rocket cargo-weight restriction.
 - Pods charge, preserve, deplete, unpack, return and recharge through native logistics, including Space Age rocket/platform journeys.
 - No refrigerated wagons, drone integration, heat mechanics, MK progression or platform freezer system remain.
 - Full Py, PyHardMode, supported Space Age and optional AAI configurations pass representative checks.
@@ -323,7 +296,5 @@ Validate against Factorio 2.1.25 or later; 2.1.28 documentation is a current ref
 - https://lua-api.factorio.com/latest/classes/LuaItemStack.html
 - https://lua-api.factorio.com/latest/events.html (RecipeCraftedEvent)
 - https://lua-api.factorio.com/latest/prototypes/RecipePrototype.html (raise_on_crafted)
-- https://lua-api.factorio.com/latest/prototypes/ItemPrototype.html (weight)
-- https://lua-api.factorio.com/latest/auxiliary/item-weight.html
 
-Documentation establishes API mechanisms, not proof that the complete packer/unpacker works. The recipe-pod round trip, freshness capture and rocket-weight enforcement require actual headless experiments.
+Documentation establishes API mechanisms, not proof that the complete packer/unpacker works. The pod lifecycle, freshness capture and native rocket cargo-weight enforcement require actual headless experiments.
