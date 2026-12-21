@@ -28,10 +28,18 @@ local function entry_amount(entry)
     return 1
 end
 
-local function product_amount(product)
+local function product_amount(product, allow_productivity)
     local amount = entry_amount(product)
     local probability = type(product.probability) == "number" and product.probability or 1
-    return amount * probability
+    local extra = type(product.extra_count_fraction) == "number" and product.extra_count_fraction or 0
+    local expected = amount * probability + extra
+    if allow_productivity then
+        local ignored = type(product.ignored_by_productivity) == "number"
+            and product.ignored_by_productivity
+            or (type(product.ignored_by_stats) == "number" and product.ignored_by_stats or 0)
+        expected = math.max(0, expected - ignored)
+    end
+    return expected
 end
 
 local function products_for(recipe)
@@ -86,14 +94,24 @@ local diagnostic_items = {
     ["bonemeal"] = true,
     ["bio-scafold"] = true,
     ["wood-seeds"] = true,
-    ["moss"] = true
+    ["moss"] = true,
+    ["zipir-carcass"] = true
 }
 
-local function describe_entries(entries, products)
+local function describe_entries(entries, products, allow_productivity)
     local output = {}
     for _, entry in ipairs(entries or {}) do
-        local label = string.format("%s:%s:%s", entry_type(entry), tostring(entry_name(entry)),
-            tostring(products and product_amount(entry) or entry_amount(entry)))
+        local label
+        if products then
+            label = string.format("%s:%s:expected=%s:ignored_productivity=%s:ignored_stats=%s:extra_fraction=%s:probability=%s",
+                entry_type(entry), tostring(entry_name(entry)),
+                tostring(product_amount(entry, allow_productivity)),
+                tostring(entry.ignored_by_productivity), tostring(entry.ignored_by_stats),
+                tostring(entry.extra_count_fraction), tostring(entry.probability))
+        else
+            label = string.format("%s:%s:%s", entry_type(entry), tostring(entry_name(entry)),
+                tostring(entry_amount(entry)))
+        end
         output[#output + 1] = label
     end
     return table.concat(output, ",")
@@ -193,7 +211,7 @@ local function build_recipe_index(recipe_prototypes, items, data_raw)
                     tostring(candidate.recipe.allow_as_intermediate), tostring(candidate.recipe.allow_productivity),
                     table.concat(candidate.recipe.categories or {}, ","),
                     describe_entries(candidate.recipe.ingredients, false),
-                    describe_entries(products_for(candidate.recipe), true)
+                    describe_entries(products_for(candidate.recipe), true, candidate.recipe.allow_productivity == true)
                 ))
             end
         end
@@ -293,7 +311,7 @@ local function resolve_weight(context, name)
         local product_count = 0
         for _, product in ipairs(products_for(recipe)) do
             if entry_type(product) == "item" then
-                product_count = product_count + product_amount(product)
+                product_count = product_count + product_amount(product, recipe.allow_productivity == true)
             end
         end
 
