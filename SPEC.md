@@ -174,9 +174,9 @@ Each filled cargo-and-pod-quality-specific item is unstackable. Unpacking return
 
 ### Capacity and rocket transport
 
-Pod capacity must respect the actual dimensions of the cargo and the pod. Higher-quality pods must improve both available cargo space and permitted load. The exact capacity behaviour, quality progression and recipe quantities are not specified yet.
+Pod capacity and rocket cargo weight are separate constraints. Define cargo capacity using Factorio's native stack and inventory behaviour; physical width, height and icon dimensions are irrelevant. Higher-quality pods must improve both available cargo space and permitted load. The exact capacity behaviour, quality progression and recipe quantities are not specified yet.
 
-Rocket transport must not allow a filled pod to bypass Factorio's native cargo-weight restriction. Use Factorio-native behaviour; do not reproduce or approximate Factorio's weight calculations. If native mechanics cannot satisfy the capacity and rocket-transport requirements, stop and report the limitation before adding a workaround.
+Rocket transport must not allow a filled pod to bypass Factorio's native cargo-weight restriction. A cargo manifest stored only in item tags does not automatically make the tagged cargo contribute its native weight to rocket loading. Verify that the chosen representation is accounted for by Factorio itself. Do not reproduce, approximate or maintain Factorio's weight calculations. If native mechanics cannot satisfy the requirement, stop and report the limitation before adding a workaround.
 
 Supported pod qualities are exactly `normal`, `uncommon`, `rare`, `epic` and `legendary`; Factorio's internal `quality-unknown` prototype is not a player-facing tier.
 

@@ -100,7 +100,7 @@ Use minimal disposable headless experiments. Do not build the full pod system un
 
 ## G. Pod capacity and recipe machinery
 
-- [ ] Determine cargo fit from the actual dimensions of eligible items and the pod.
+- [ ] Define cargo capacity using Factorio's native stack and inventory behaviour; physical width, height and icon dimensions are irrelevant.
 - [ ] Define how higher pod quality improves both available cargo space and permitted load; the exact progression remains undecided.
 - [ ] Ensure packed pods remain subject to Factorio's native rocket cargo-weight restriction. Do not reproduce, approximate or maintain a separate weight calculation.
 - [ ] Only after the capacity design is agreed, generate a packing/unpacking recipe pair for each eligible cargo type and supported pod quality.
