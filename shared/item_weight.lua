@@ -72,17 +72,53 @@ local function candidate_less(a, b)
     if a.exact ~= b.exact then return a.exact end
     if a.catalyst ~= b.catalyst then return not a.catalyst end
     if a.intermediate ~= b.intermediate then return a.intermediate end
-    if a.category ~= b.category then return a.category < b.category end
-    if a.subgroup ~= b.subgroup then return a.subgroup < b.subgroup end
+    if a.category_order ~= b.category_order then return a.category_order < b.category_order end
+    if a.subgroup_order ~= b.subgroup_order then return a.subgroup_order < b.subgroup_order end
     if a.order ~= b.order then return a.order < b.order end
     return a.name < b.name
 end
 
-local function build_recipe_index(recipe_prototypes)
+local function prototype_name(value)
+    if type(value) == "table" then return value.name end
+    return value
+end
+
+local function main_product_name(recipe, products)
+    if type(recipe.main_product) == "string" and recipe.main_product ~= "" then
+        return recipe.main_product
+    end
+    for _, product in ipairs(products) do
+        if entry_type(product) == "item" then
+            return entry_name(product)
+        end
+    end
+    return nil
+end
+
+local function build_recipe_index(recipe_prototypes, items, data_raw)
     local index = {}
+    local categories = data_raw["recipe-category"] or {}
+    local subgroups = data_raw["item-subgroup"] or {}
+
     for recipe_name, recipe in pairs(recipe_prototypes or {}) do
         if type(recipe) == "table" and recipe.hidden ~= true and recipe.allow_decomposition ~= false then
             local products = products_for(recipe)
+            local main_name = main_product_name(recipe, products)
+            local main_item = main_name and items[main_name] or nil
+            local category_name = category(recipe)
+            local category_prototype = categories[category_name]
+            local subgroup_name = prototype_name(recipe.subgroup)
+                or prototype_name(main_item and main_item.subgroup)
+                or ""
+            local subgroup_prototype = subgroups[subgroup_name]
+            local order = recipe.order
+            if type(order) ~= "string" or order == "" then
+                order = main_item and main_item.order
+            end
+            if type(order) ~= "string" or order == "" then
+                order = main_name or recipe_name
+            end
+
             local seen = {}
             for _, product in ipairs(products) do
                 local item_name = entry_name(product)
@@ -99,9 +135,9 @@ local function build_recipe_index(recipe_prototypes)
                         exact = recipe_name == item_name,
                         catalyst = uses_as_catalyst(recipe, item_name, products),
                         intermediate = recipe.allow_as_intermediate ~= false,
-                        category = category(recipe),
-                        subgroup = recipe.subgroup or "",
-                        order = recipe.order or ""
+                        category_order = category_prototype and category_prototype.order or "",
+                        subgroup_order = subgroup_prototype and subgroup_prototype.order or "",
+                        order = order
                     }
                 end
             end
@@ -142,7 +178,7 @@ local function build_context(data_raw)
         end
     end
 
-    local recipe_index = build_recipe_index(data_raw.recipe)
+    local recipe_index = build_recipe_index(data_raw.recipe, items, data_raw)
 
     return {
         items = items,

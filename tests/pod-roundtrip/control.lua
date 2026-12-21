@@ -52,7 +52,11 @@ script.on_init(function()
     assert(force.recipes[light_pack] and force.recipes[light_unpack], "light cargo recipes were not generated")
     force.recipes[light_pack].enabled = true
     force.recipes[light_unpack].enabled = true
-    storage.light_count = force.recipes[light_pack].ingredients[2].amount
+    for _, ingredient in ipairs(force.recipes[light_pack].ingredients) do
+        if ingredient.name == light_cargo then storage.light_count = ingredient.amount end
+    end
+    assert(storage.light_count and storage.light_count > 100,
+        "light cargo recipe did not produce the expected multi-stack load")
     storage.stage = 1
 end)
 
