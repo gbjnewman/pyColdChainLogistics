@@ -50,14 +50,18 @@ The standalone feasibility lab established the core API contracts on Factorio 2.
 
 ## D. Local refrigeration
 
-- [ ] Implement the simplest shared continuous preservation law using the shared eligibility predicate from Block C; excluded items must age normally.
-- [ ] Implement elapsed-time freshness accounting without rejuvenation or retroactive credit.
-- [ ] Implement one bounded scheduler; no per-tick world/inventory scans.
-- [ ] Implement the Refrigerated Shed and Refrigerated Storehouse counterparts from SPEC.md §7 using native/Py storage semantics.
-- [ ] Implement electricity-only gradual cooling/warming with a cold ceiling below deep freezing.
-- [ ] Measure production buffers and shelf life; choose refrigeration curve from gameplay, not inherited multipliers.
-- [ ] Keep this recipe block limited to basic PyIndustry shed/storehouse; no deposit or logistic-role variants unless separately approved.
-- [ ] Implement Thermal Engineering with the Automation-only science gate and ingredient prerequisites specified in SPEC.md §7.
+Work through these steps in order, reviewing each before proceeding. SPEC.md governs the design; retain existing code only where it is appropriate to the agreed mechanic.
+
+- [ ] D1 — Establish the refrigeration mechanic: define the shared continuous preservation law, cold ceiling below deep freezing, cooling/warming behaviour and electricity consumption.
+- [ ] D2 — Implement electricity-only temperature and power behaviour, including gradual cooling while powered and warming during power loss.
+- [ ] D3 — Implement elapsed-time freshness accounting using the shared eligibility predicate from Block C, without rejuvenation or retroactive credit. Excluded items must age normally.
+- [ ] D4 — Implement one bounded scheduler for temperature updates and preservation; no per-tick world/inventory scans.
+- [ ] D5 — Integrate the Refrigerated Shed from SPEC.md §7 using native/Py storage semantics.
+- [ ] D6 — Integrate the Refrigerated Storehouse using the same mechanic and native/Py storage semantics.
+- [ ] D7 — Complete recipe and research integration for both buildings, including Thermal Engineering with the Automation-only science gate and ingredient prerequisites in SPEC.md §7.
+- [ ] D8 — Measure production buffers and shelf life; balance cooling rates, electrical consumption and refrigeration effectiveness through gameplay, not inherited multipliers.
+
+**Scope constraint:** Restrict refrigerated storage recipes to basic PyIndustry shed/storehouse; no deposit or logistic-role variants unless separately approved.
 
 **Acceptance:** Useful local preservation, no complete freezing, correct power behaviour and no changes to ordinary equipment.
 
