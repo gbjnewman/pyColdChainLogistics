@@ -3,7 +3,7 @@
 **Authority:** [SPEC.md](SPEC.md)  
 **Identity:** Existing `pyColdChainLogistics` Mod Portal listing and internal ID.  
 **Version target:** 2.0.0 (current released line: 1.4.1).  
-**Status:** Pod API feasibility established; capacity and recipe implementation pending design.
+**Status:** Pod API feasibility established; science progression agreed; capacity and recipe implementation pending design.
 
 Work in cohesive blocks. The new specification is authoritative. Do not use the old implementation as a template. The old perishable eligibility policy is the approved data reuse. Do not implement old-save migration until the new 2.0.0 system is complete and verified.
 
@@ -69,7 +69,7 @@ Use minimal disposable headless experiments. Do not build the full pod system un
 - [ ] Implement electricity-only gradual cooling/warming with a cold ceiling below deep freezing.
 - [ ] Measure production buffers and shelf life; choose refrigeration curve from gameplay, not inherited multipliers.
 - [ ] Extend to supported logistic storage and PyIndustry roles using final loaded prototypes.
-- [ ] Implement Thermal Engineering as one capability unlock.
+- [ ] Implement Thermal Engineering as one capability unlock using Automation Science only; see the agreed gate in SPEC.md §5.
 
 **Acceptance:** Useful local preservation, no complete freezing, correct power behaviour and no changes to ordinary equipment.
 
@@ -80,7 +80,7 @@ Use minimal disposable headless experiments. Do not build the full pod system un
 - [ ] Verify network draw and energy accounting; no double-counting.
 - [ ] Stop eligible ageing at maximum cold; use the common law below maximum.
 - [ ] No heat pipes, heat networks, environmental dependencies or platform freezer.
-- [ ] Add Cryogenic Engineering as the distinct capability unlock.
+- [ ] Add Cryogenic Engineering as the distinct capability unlock using Automation Science + Py Science Pack 1; this makes the first pod available at early Py1 (SPEC.md §5).
 
 **Acceptance:** Stationary freezer provides complete preservation using electricity alone.
 
@@ -91,8 +91,10 @@ Use minimal disposable headless experiments. Do not build the full pod system un
 - [ ] Design freezer recipe from a suitable Py warehouse plus cryogenic/electrical machinery and insulation.
 - [ ] Design reusable pod shell from insulated enclosure plus compact energy-storage and cryogenic components.
 - [ ] Design packer/unpacker using appropriate Py industrial machinery, handling, control and power components.
-- [ ] Make base pods and packer/unpacker available at a useful early-to-mid Py stage, not behind late-game or Space Age-only research.
-- [ ] Select exact Cryogenic Engineering prerequisites/science packs from the current Py/PyHM tree.
+- [x] Audit the Full Py science-pack progression and agree the exact science gates for Thermal Engineering, Cryogenic Engineering, Thermal Efficiency and Energy Storage; see SPEC.md §5.
+- [ ] Make the first pod available through Cryogenic Engineering at early Py1; keep packer/unpacker progression consistent with the agreed gates.
+- [ ] Implement Thermal Efficiency as five linked two-level research stages and Energy Storage as five linked single-level stages, using the exact science-pack sets in SPEC.md §5. Each stage must have a fixed science-pack list; do not vary packs between levels of one technology.
+- [ ] Do not require Space Science or Space Age-only research for these systems.
 - [ ] Generate a full-load packing/unpacking recipe pair for every eligible perishable prototype at each supported pod quality.
 - [ ] Ensure recipes are machine-only and cannot be hand-crafted to bypass the packer.
 - [ ] No MK cooling components or tiered pod products.
@@ -120,8 +122,8 @@ Use minimal disposable headless experiments. Do not build the full pod system un
 
 - [ ] Measure baseline active pod preservation power (P_0) for a full load.
 - [ ] Set base reserve to (E_0=P_0\times600) joules: 10 minutes at 60 UPS.
-- [ ] Implement finite Thermal Efficiency: proposed 10 levels ending at 25% of baseline draw; measure every level.
-- [ ] Implement finite Energy Storage: five levels, +20% base reserve each, ending at 2×.
+- [ ] Implement finite Thermal Efficiency: 10 levels ending at 25% of baseline draw, with the exact staged science gates in SPEC.md §5; measure every level.
+- [ ] Implement finite Energy Storage: five levels, +20% base reserve each, ending at 2×, with the exact staged science gates in SPEC.md §5.
 - [ ] Verify target durations: 10 min base, 40 min maximum efficiency, 20 min maximum storage, 80 min both capped.
 - [ ] Account for load-dependent power demand if measurements show it matters.
 - [ ] Charge from the packer's electrical supply; top up only missing joules.
