@@ -14,7 +14,7 @@ The new implementation is not yet playable. Historical-save migration is deliber
 
 ## Development foundation
 
-Factorio 2.1.25 is the initial minimum. The root is the mod root. The first script-controlled pod prototypes and recipe machinery are under development. Only explicitly weighted eligible cargo currently has generated recipes. The Py compatibility audit and equipment recipes/research progression are pending; the dev-only round-trip fixture enables its own recipes. This is not a playable release.
+Factorio 2.1.25 is the initial minimum. The root is the mod root. Script-controlled reusable pod prototypes and full-load recipes are under development. Factorio's native automatic item-weight calculation is reproduced for recipe-derived Py cargo and checked against runtime weights. The Py equipment recipes, research progression, refrigeration/freezer buildings and final art are still pending; this is not a playable release.
 
 Run locally with Python 3.10+ and Lua 5.2:
 

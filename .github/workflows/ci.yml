@@ -109,6 +109,7 @@ jobs:
           "$factorio" --mod-directory "$mods" --create "$RUNNER_TEMP/pod-roundtrip.zip" 2>&1 | tee "$RUNNER_TEMP/pod-roundtrip-create.log"
           "$factorio" --mod-directory "$mods" --benchmark "$RUNNER_TEMP/pod-roundtrip.zip" --benchmark-ticks 1800 --benchmark-runs 1 2>&1 | tee "$RUNNER_TEMP/pod-roundtrip-run.log"
           grep -F '[CC-POD-ROUNDTRIP] PASS' "$RUNNER_TEMP/pod-roundtrip-run.log"
+          grep -F '[CC-POD-ROUNDTRIP] PASS multi-stack full load and unpack' "$RUNNER_TEMP/pod-roundtrip-run.log"
 
       - name: Upload round-trip logs
         if: always()

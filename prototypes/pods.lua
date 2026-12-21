@@ -1,5 +1,6 @@
 local Pods = require("shared.pods")
 local Perishables = require("shared.perishables")
+local ItemWeight = require("shared.item_weight")
 
 local shell_icon = "__base__/graphics/icons/steel-chest.png"
 local group = "cc-pods"
@@ -72,18 +73,25 @@ local function recipe(name, category, label, ingredients, results)
 end
 
 local eligible = Perishables.collect(data.raw, mods)
+local weights = ItemWeight.new(data.raw)
+log(string.format("[Py Cold Chain] Native weight constants: default=%s rocket=%s",
+    tostring(weights.default_weight), tostring(weights.rocket_weight)))
 local qualities = Perishables.get_supported_qualities(data.raw.quality)
 local highest = qualities[#qualities] and qualities[#qualities].name or "normal"
-local generated, missing = 0, 0
+local generated, missing, too_heavy, cargo_types = 0, 0, 0, 0
 for _, cargo in ipairs(eligible) do
     local source = data.raw[cargo.prototype_type][cargo.name]
     local label = source.localised_name or {"item-name." .. cargo.name}
-    if type(cargo.weight) ~= "number" or cargo.weight <= 0 then
+    local cargo_weight, weight_source = weights.resolve(cargo.name)
+    if type(cargo_weight) ~= "number" or cargo_weight <= 0 then
         missing = missing + 1
-        log("[Py Cold Chain] Pod cargo needs resolved weight: " .. cargo.name)
+        log("[Py Cold Chain] Pod cargo has no safe native weight: " .. cargo.name)
     else
+        log(string.format("[Py Cold Chain] data-stage weight: name=%s weight=%.17g source=%s",
+            cargo.name, cargo_weight, weight_source))
+        local variants = 0
         for _, q in ipairs(qualities) do
-            local count, weight = Pods.full_load(cargo.stack_size, cargo.weight, q.name)
+            local count, weight = Pods.full_load(cargo.stack_size, cargo_weight, q.name)
             if count then
                 local filled = Pods.filled_name(cargo.name, q.name)
                 local quality_label = {"quality-name." .. q.name}
@@ -104,10 +112,16 @@ for _, cargo in ipairs(eligible) do
                     {fixed_item(filled, 1, q.name)},
                     {fixed_item(Pods.empty, 1, q.name, true), cargo_item(cargo.name, count, true, highest)})
                 generated = generated + 1
+                variants = variants + 1
             end
         end
+        if variants > 0 then cargo_types = cargo_types + 1
+        else too_heavy = too_heavy + 1 end
     end
 end
 
 data:extend(prototypes_to_add)
-log(string.format("[Py Cold Chain] Generated %d filled pod variants; %d cargo types need resolved weights", generated, missing))
+log(string.format(
+    "[Py Cold Chain] Generated %d filled pod variants for %d cargo types; %d have no safe weight; %d exceed every pod quality",
+    generated, cargo_types, missing, too_heavy
+))

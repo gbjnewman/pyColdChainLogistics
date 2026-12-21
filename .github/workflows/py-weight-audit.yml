@@ -4,6 +4,12 @@ on:
   pull_request:
     paths:
       - 'tests/py-weight-audit/**'
+      - 'shared/item_weight.lua'
+      - 'shared/perishables.lua'
+      - 'prototypes/pods.lua'
+      - 'runtime/pods.lua'
+      - 'data-final-fixes.lua'
+      - 'control.lua'
       - '.github/workflows/py-weight-audit.yml'
   workflow_dispatch:
 
@@ -71,6 +77,36 @@ jobs:
           PY
           factorio --create "$dir/weight-audit.zip" --mod-directory "$dir/mods" -c "$dir/config.ini" 2>&1 | tee "$dir/weight-audit.log"
           grep -F '[Py Cold Chain] runtime eligible:' "$dir/weight-audit.log" | tee "$dir/weights.txt"
+          grep -E '\[Py Cold Chain\] Generated [1-9][0-9]* filled pod variants' "$dir/weight-audit.log"
+          grep -F '[Py Cold Chain] Filled pod runtime weight audit: checked=' "$dir/weight-audit.log"
+          python - "$dir/weight-audit.log" <<'PY'
+          import re, sys
+          from pathlib import Path
+          log = Path(sys.argv[1]).read_text()
+          data = {}
+          runtime = {}
+          for line in log.splitlines():
+              m = re.search(r"data-stage weight: name=(\S+) weight=([0-9.eE+-]+)", line)
+              if m:
+                  data[m.group(1)] = float(m.group(2))
+              m = re.search(r"runtime eligible: (\S+) stack=\d+ weight=([0-9.eE+-]+)", line)
+              if m:
+                  runtime[m.group(1)] = float(m.group(2))
+          missing = sorted(set(runtime) - set(data))
+          mismatches = sorted((name, data[name], runtime[name]) for name in set(data) & set(runtime)
+                              if abs(data[name] - runtime[name]) > 0.001)
+          print(f"Compared {len(data)} data-stage weights with {len(runtime)} runtime weights.")
+          if missing or mismatches:
+              print("Missing data-stage weights:", missing)
+              print("Weight mismatches:", mismatches)
+              raise SystemExit(1)
+          if not data or not runtime:
+              raise SystemExit("No resolved weights were compared.")
+          PY
+          if grep -F 'Filled pod weight mismatch:' "$dir/weight-audit.log"; then
+            echo "::error::Generated pod weights disagree with the native runtime cargo weights."
+            exit 1
+          fi
       - name: Upload resolved weight data
         if: always()
         uses: actions/upload-artifact@v4

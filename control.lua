@@ -62,6 +62,7 @@ end
 local function initialise()
     PodRuntime.init()
     log_runtime_perishable_audit()
+    PodRuntime.audit_generated_weights()
 end
 
 script.on_init(initialise)

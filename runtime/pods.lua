@@ -136,6 +136,39 @@ local function process(entity)
     else unpack(entity, input, output, cargo, pod_quality, cargo_quality, count, filled) end
 end
 
+function M.audit_generated_weights()
+    local checked, mismatches = 0, 0
+    for name, filled in pairs(prototypes.item) do
+        local quality, cargo = name:match("^cc%-filled%-(%a+)%-(.+)$")
+        if quality then
+            local source = prototypes.item[cargo]
+            local recipe = prototypes.recipe[Pods.recipe_name("pack", cargo, quality)]
+            local count
+            if recipe then
+                for _, ingredient in ipairs(recipe.ingredients) do
+                    if ingredient.type == "item" and ingredient.name == cargo then
+                        count = ingredient.amount
+                        break
+                    end
+                end
+            end
+            if source and count and type(source.weight) == "number" then
+                checked = checked + 1
+                local expected = math.ceil(Pods.tare + count * source.weight)
+                if math.abs(filled.weight - expected) > 1.001 then
+                    mismatches = mismatches + 1
+                    log(string.format(
+                        "[Py Cold Chain] Filled pod weight mismatch: %s actual=%s expected=%s",
+                        name, tostring(filled.weight), tostring(expected)
+                    ))
+                end
+            end
+        end
+    end
+    log(string.format("[Py Cold Chain] Filled pod runtime weight audit: checked=%d mismatches=%d",
+        checked, mismatches))
+end
+
 function M.register_events()
     local built = {defines.events.on_built_entity, defines.events.on_robot_built_entity,
         defines.events.script_raised_built, defines.events.script_raised_revive,

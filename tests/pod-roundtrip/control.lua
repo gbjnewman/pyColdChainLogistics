@@ -2,6 +2,10 @@ local cargo = "raw-fish"
 local pack_recipe = "cc-pack-rare-" .. cargo
 local unpack_recipe = "cc-unpack-rare-" .. cargo
 local filled_name = "cc-filled-rare-" .. cargo
+local light_cargo = "cc-test-light-cargo"
+local light_pack = "cc-pack-normal-" .. light_cargo
+local light_unpack = "cc-unpack-normal-" .. light_cargo
+local light_filled = "cc-filled-normal-" .. light_cargo
 local function find(inv, name)
     for i = 1, #inv do
         if inv[i].valid_for_read and inv[i].name == name then return inv[i] end
@@ -43,11 +47,17 @@ script.on_init(function()
     assert(input.insert{name = "cc-empty-pod", count = 1, quality = "rare"} == 1)
     assert(input.insert{name = cargo, count = count, spoil_percent = 0.3} == count)
     storage.packer, storage.unpacker, storage.count = packer, unpacker, count
+    log(string.format("[CC-POD-ROUNDTRIP] inventory sizes: input=%d output=%d",
+        #inv(packer, "crafter_input"), #inv(unpacker, "crafter_output")))
+    assert(force.recipes[light_pack] and force.recipes[light_unpack], "light cargo recipes were not generated")
+    force.recipes[light_pack].enabled = true
+    force.recipes[light_unpack].enabled = true
+    storage.light_count = force.recipes[light_pack].ingredients[2].amount
     storage.stage = 1
 end)
 
 script.on_nth_tick(15, function()
-    if storage.stage == 3 then return end
+    if storage.stage == 6 then return end
     assert(game.tick < 1800, "pod roundtrip timed out at stage " .. storage.stage
         .. "; packer energy=" .. storage.packer.energy)
     if storage.stage == 1 then
@@ -64,7 +74,7 @@ script.on_nth_tick(15, function()
         assert(inv(storage.unpacker, "crafter_input").insert(filled) == 1)
         filled.clear()
         storage.stage = 2
-    else
+    elseif storage.stage == 2 then
         local output = inv(storage.unpacker, "crafter_output")
         local returned = find(output, "cc-empty-pod")
         if not returned then return end
@@ -74,6 +84,32 @@ script.on_nth_tick(15, function()
         assert(returned.tags.pod.serial == storage.serial and returned.quality.name == "rare")
         assert(returned.tags.pod.energy_j > 0 and returned.tags.pod.energy_j <= 120000)
         storage.stage = 3
-        log("[CC-POD-ROUNDTRIP] PASS generated recipe, charged pack, explicit weight, freshness, unpack and reusable pod")
+        -- Next, exercise a full load that spans ten cargo stacks.
+        storage.packer.set_recipe(light_pack, "normal")
+        storage.unpacker.set_recipe(light_unpack, "normal")
+        local input = inv(storage.packer, "crafter_input")
+        assert(input.insert{name = "cc-empty-pod", count = 1} == 1)
+        local inserted = input.insert{name = light_cargo, count = storage.light_count, spoil_percent = 0.2}
+        log(string.format("[CC-POD-ROUNDTRIP] multi-stack load: required=%d inserted=%d input_slots=%d output_slots=%d",
+            storage.light_count, inserted, #input, #inv(storage.unpacker, "crafter_output")))
+        assert(inserted == storage.light_count, "packer input cannot hold the full multi-stack load")
+        storage.stage = 4
+    elseif storage.stage == 4 then
+        local filled = find(inv(storage.packer, "crafter_output"), light_filled)
+        if not filled then return end
+        local t = assert(filled.tags)
+        assert(t.cargo.count == storage.light_count)
+        assert(inv(storage.unpacker, "crafter_input").insert(filled) == 1)
+        filled.clear()
+        storage.stage = 5
+    elseif storage.stage == 5 then
+        local output = inv(storage.unpacker, "crafter_output")
+        local returned = find(output, "cc-empty-pod")
+        if not returned then return end
+        assert(output.get_item_count(light_cargo) == storage.light_count,
+            "unpacker did not restore the complete multi-stack cargo load")
+        assert(returned.valid_for_read)
+        log("[CC-POD-ROUNDTRIP] PASS multi-stack full load and unpack")
+        storage.stage = 6
     end
 end)

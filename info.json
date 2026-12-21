@@ -3,7 +3,7 @@
   "version": "2.0.0",
   "title": "Py Cold Chain Logistics",
   "author": "LightningMaster, Kabury, pybren",
-  "description": "Refrigeration, deep freezing and reusable freezer pods for Pyanodons. Development skeleton; gameplay not yet implemented.",
+  "description": "Refrigeration, deep freezing and reusable freezer pods for Pyanodons. Reusable full-load freezer pods and refrigeration for Pyanodons.",
   "factorio_version": "2.1",
   "spoiling_required": true,
   "dependencies": [
