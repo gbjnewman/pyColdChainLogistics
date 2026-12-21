@@ -412,7 +412,11 @@ function M.init()
 
     local names = {}
     for name in pairs(Rules.facilities) do
-        names[#names + 1] = name
+        -- A vanilla smoke configuration does not load the Py storage prototypes.
+        -- Never pass unknown prototype names to find_entities_filtered.
+        if prototypes.entity[name] then
+            names[#names + 1] = name
+        end
     end
     table.sort(names)
 
