@@ -259,26 +259,166 @@ Cargo quality must survive packing, transit and unpacking. Each pod contains exa
 
 ## 7. Equipment and recipes
 
-| Equipment | Purpose |
-|---|---|
-| Refrigerated storage and supported PyIndustry roles | Local partial preservation |
-| Cold-chain inserters | Local handling preservation |
-| Optional AAI Loader counterparts | Local handling preservation |
-| Stationary freezer warehouse | Local complete preservation at maximum cold |
-| Empty reusable pod | Insulated reusable shell and energy storage |
-| Filled cargo-specific pod variants | Full-load long-haul cargo |
-| Packer | Full-load recipe, metadata capture and charging |
-| Unpacker | Reverse recipe, cargo restoration and empty-pod return |
+This section defines the equipment recipes only. Full-load cargo-specific pod packing and unpacking recipes are deliberately excluded and remain in the separate pod-capacity design block.
 
-Recipe design must fit the actual Py economy:
-- Refrigerated storage: corresponding ordinary storage role plus appropriate insulation, cooling and control components.
-- Stationary freezer: suitable Py warehouse role plus cryogenic/electrical machinery and insulation.
-- Pod shell: insulated enclosure plus compact energy-storage and cryogenic components.
-- Packer/unpacker: appropriate Py industrial machinery, handling, control and power components.
-- Filled pod recipes: generated from the eligible perishable list once recipe quantities and capacity behaviour are defined.
-- Unpacking recipes: exact reverse quantity, returning the empty pod.
+There is exactly one shared **Cooling Unit**. It is a component used by equipment that actually performs refrigeration. There are no Cooling Unit tiers or MK variants.
 
-Audit current Full Py/PyHardMode recipes, technology availability and science stages before choosing ingredients. No MK cooling components or tiered pod products. Base pods must be available at a useful early-to-mid stage.
+### 7.1 Cooling Unit
+
+Prototype name: `cc-cooling-unit`. Player-facing name: **Cooling Unit**.
+
+| Ingredient | Quantity |
+|---|---:|
+| `small-parts-01` | 2 |
+| `inductor1` | 1 |
+| `ceramic` | 2 |
+| `copper-plate` | 4 |
+
+One recipe produces one Cooling Unit in 5 seconds. Thermal Engineering unlocks the recipe.
+
+### 7.2 Refrigerated PyIndustry storage
+
+These recipes produce new refrigerated counterparts by consuming the corresponding basic PyIndustry building and adding the refrigeration hardware. They retain the source building's storage role and mechanical properties. They are crafted conversions, not in-place upgrades.
+
+**Refrigerated Shed**
+
+| Ingredient | Quantity |
+|---|---:|
+| `py-shed-basic` | 1 |
+| Steel plate | 5 |
+| Electronic circuit | 2 |
+| Capacitor 1 | 2 |
+| Copper cable | 10 |
+| Cooling Unit | 1 |
+
+**Refrigerated Storehouse**
+
+| Ingredient | Quantity |
+|---|---:|
+| `py-storehouse-basic` | 1 |
+| Steel plate | 10 |
+| Electronic circuit | 4 |
+| Capacitor 1 | 4 |
+| Copper cable | 20 |
+| Cooling Unit | 2 |
+
+Both recipes are unlocked by Thermal Engineering. The one-unit/two-unit distinction is a fixed equipment-size choice: a shed is the smaller facility; a storehouse is the larger one. These counts are not calculated from inventory slots and do not change with PyHardMode's inventory-size setting.
+
+This recipe set covers the basic shed and basic storehouse only. It does not add vanilla storage-chest, PyIndustry deposit or PyIndustry logistic-role variants. The latter are a separate design decision; PyIndustry's logistic-container research itself requires Automation, Logistic and Chemical science, so including those variants here would pull the local refrigeration equipment into a substantially later progression stage.
+
+### 7.3 Cold-chain inserters
+
+Each supported powered inserter counterpart consumes its corresponding ordinary inserter plus:
+
+| Ingredient | Quantity |
+|---|---:|
+| Corresponding ordinary inserter | 1 |
+| Steel plate | 2 |
+| Electronic circuit | 1 |
+| Capacitor 1 | 1 |
+| Copper cable | 5 |
+| Cooling Unit | 1 |
+
+Apply this recipe to the supported source prototypes: `inserter`, `long-handed-inserter`, `fast-inserter`, `bulk-inserter`, and `py-stack-inserter` where that Py prototype is present. Each gets one Cooling Unit; do not scale the component count by inserter throughput. The source inserter remains an ingredient, so its existing recipe and technology progression are preserved.
+
+Thermal Engineering unlocks the cold-chain recipes. A recipe cannot be crafted until its corresponding ordinary inserter is also available. Do not create a burner-inserter counterpart; burner inserters have no electrical supply for active refrigeration.
+
+### 7.4 Stationary freezer warehouse
+
+**Freezer Warehouse**
+
+| Ingredient | Quantity |
+|---|---:|
+| `py-warehouse-basic` | 1 |
+| Steel plate | 20 |
+| Electronic circuit | 10 |
+| Capacitor 1 | 10 |
+| Copper cable | 40 |
+| Iron gear wheel | 10 |
+| Cooling Unit | 4 |
+
+Unlock: Cryogenic Engineering.
+
+The basic Py warehouse is the structural base. The additional steel reinforces the large building; the circuits, capacitors and cable provide its electrical control and distribution; the gear wheels represent the larger mechanical assembly. Four of the same Cooling Unit modules suit the warehouse's larger scale. Deep-freezing capability comes from Cryogenic Engineering and the powered operating behaviour, not a stronger Cooling Unit or a second component type.
+
+### 7.5 Empty reusable pod
+
+**Empty Pod**
+
+| Ingredient | Quantity |
+|---|---:|
+| Steel chest | 1 |
+| Steel plate | 10 |
+| Electronic circuit | 5 |
+| Capacitor 1 | 5 |
+| Copper cable | 10 |
+| Cooling Unit | 1 |
+
+Unlock: Cryogenic Engineering.
+
+The steel chest and extra steel form the reusable shell; the electronic circuit and copper cable provide control and connections; the five Capacitor 1 components form the pod's onboard electrical reserve; the Cooling Unit provides refrigeration. Do not add a separate Battery MK00 to this recipe. The packer recharges the pod, and Energy Storage research affects its reserve. The filled-pod cargo recipes and their fixed native prototype weights are not part of this equipment recipe.
+
+### 7.6 Packer and unpacker
+
+These are powered handling/conversion machines, not preservation devices. The Cooling Unit is inside the pod, so neither machine consumes one.
+
+**Packer**
+
+| Ingredient | Quantity |
+|---|---:|
+| Assembling machine 1 | 1 |
+| Burner inserter | 2 |
+| Steel plate | 10 |
+| Electronic circuit | 10 |
+| Capacitor 1 | 5 |
+| Copper cable | 20 |
+| Iron gear wheel | 10 |
+
+**Unpacker**
+
+| Ingredient | Quantity |
+|---|---:|
+| Assembling machine 1 | 1 |
+| Burner inserter | 2 |
+| Steel plate | 10 |
+| Electronic circuit | 8 |
+| Capacitor 1 | 3 |
+| Copper cable | 15 |
+| Iron gear wheel | 10 |
+
+Both unlock through Cryogenic Engineering. The Packer has the larger electrical component allowance because it also charges pods; the Unpacker performs the reverse conversion and needs less charging circuitry.
+
+The earlier draft used Fast Inserters in these machine recipes. Use Burner Inserters instead: Py moves the ordinary inserter recipe to Logistics, so Fast Inserters would risk making the packer/unpacker unavailable at the agreed early-Py1 pod introduction. The burner inserters are consumed as mechanical handling components; the packer and unpacker themselves remain electrically powered.
+
+### 7.7 Research and ingredient progression
+
+The science-pack gates remain exactly as agreed in §5.
+
+**Thermal Engineering**
+- Science packs: Automation Science only.
+- Prerequisites: `ceramic`, `electronics`, and `py-warehouse-research`.
+- Unlocks: Cooling Unit, Refrigerated Shed, Refrigerated Storehouse and cold-chain inserter recipes.
+
+These prerequisites keep every ingredient available without introducing a later science pack:
+- Full Py moves the `inductor1` recipe to Ceramic; Ceramic uses Automation Science.
+- Electronic circuit and Capacitor 1 recipes unlock through Electronics. Full Py makes Electronics depend on Sap Stage 1; that technology also uses Automation Science.
+- Basic PyIndustry shed, storehouse and warehouse recipes unlock through Py Warehouse Research, which depends on Steel Processing and uses Automation Science.
+
+**Cryogenic Engineering**
+- Science packs: Automation Science + Py Science Pack 1.
+- Prerequisites: Thermal Engineering and `py-science-pack-1`.
+- Unlocks: Freezer Warehouse, Empty Pod, Packer and Unpacker.
+
+This makes the first usable pod and both machines available at early Py1. Their ingredients are already available through the Thermal Engineering prerequisite chain; no Logistic, Chemical, Production, Utility or Space Science ingredient gate is introduced.
+
+PyHardMode changes PyIndustry container inventory sizes through its setting, but does not change these basic building recipes. Keep the Cooling Unit counts fixed by equipment type; do not derive them from configured inventory capacity.
+
+### 7.8 Explicit scope
+
+- One Cooling Unit item and one recipe; no tiers or upgrades.
+- Equipment recipes in this section only. Do not generate cargo-specific full-load pod packing/unpacking recipes here.
+- No refrigerated cargo wagons, Transport Drones integration, platform-specific freezer facilities, heat systems or migration work.
+- Optional AAI Loader compatibility remains a separate later decision.
 
 ## 8. Compatibility
 
