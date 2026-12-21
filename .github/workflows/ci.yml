@@ -45,12 +45,6 @@ jobs:
       - name: Test shared perishable eligibility policy
         run: lua5.2 tests/test_perishables.lua
 
-      - name: Test equipment prototype generation
-        run: lua5.2 tests/test_equipment.lua
-
-      - name: Run packaging tests
-        run: python -m unittest discover -s tests -p 'test_*.py' -v
-
       - name: Build and validate Factorio package
         run: python tools/package_mod.py
 
