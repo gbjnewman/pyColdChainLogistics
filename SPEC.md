@@ -113,6 +113,8 @@ Research changes capabilities and operating economics, not equipment tiers.
 | Thermal Engineering | Unlock local refrigeration | One capability unlock; no multiplier ladder |
 | Cryogenic Engineering | Unlock deep freezing and pod logistics | One capability unlock |
 | Thermal Efficiency | Reduce preservation power draw | 10 finite levels; proposed final draw 25% of baseline |
+| Energy Storage | Increase pod reserve | 5 finite levels; +20% base reserve per level, reaching 2× |
+
 ### Science-pack gates
 
 The following are the agreed, complete science-pack requirements for each research stage. Pack abbreviations:
@@ -182,7 +184,7 @@ Nominal full-reserve durations:
 
 These are balance targets, not measured results. Select actual joules after measuring baseline preservation power and representative journeys. If the cargo load changes energy demand, measure and account for it. Every level must have a real effect; no hidden clamps or infinite research with no benefit.
 
-The first pod must be available through Cryogenic Engineering at early Py1. Its agreed science gate is Automation Science + Py Science Pack 1. The exact science-pack gates for all cold-chain research are specified in the Science-pack gates subsection above. Do not add Space Science or Space Age-only research requirements. Refrigeration precedes deep freezing.
+Refrigeration precedes deep freezing.
 
 ## 6. Portable pods: full-load recipe system
 
