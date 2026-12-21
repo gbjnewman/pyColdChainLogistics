@@ -84,13 +84,12 @@ local function prototype_name(value)
 end
 
 local function main_product_name(recipe, products)
-    if type(recipe.main_product) == "string" and recipe.main_product ~= "" then
-        return recipe.main_product
+    if type(recipe.main_product) == "string" then
+        if recipe.main_product ~= "" then return recipe.main_product end
+        return nil
     end
-    for _, product in ipairs(products) do
-        if entry_type(product) == "item" then
-            return entry_name(product)
-        end
+    if #products == 1 and entry_type(products[1]) == "item" then
+        return entry_name(products[1])
     end
     return nil
 end
@@ -111,13 +110,7 @@ local function build_recipe_index(recipe_prototypes, items, data_raw)
                 or prototype_name(main_item and main_item.subgroup)
                 or ""
             local subgroup_prototype = subgroups[subgroup_name]
-            local order = recipe.order
-            if type(order) ~= "string" or order == "" then
-                order = main_item and main_item.order
-            end
-            if type(order) ~= "string" or order == "" then
-                order = main_name or recipe_name
-            end
+            local order = type(recipe.order) == "string" and recipe.order or ""
 
             local seen = {}
             for _, product in ipairs(products) do
@@ -152,6 +145,20 @@ local function build_recipe_index(recipe_prototypes, items, data_raw)
     return index
 end
 local function build_context(data_raw)
+    local items = {}
+    for _, prototypes in pairs(data_raw) do
+        if type(prototypes) == "table" then
+            for name, prototype in pairs(prototypes) do
+                if type(prototype) == "table"
+                    and type(prototype.stack_size) == "number"
+                    and prototype.stack_size > 0 then
+                    items[name] = prototype
+                end
+            end
+        end
+    end
+    local recipe_index = build_recipe_index(data_raw.recipe, items, data_raw)
+
     local constants_collection = data_raw["utility-constants"] or {}
     local constants = constants_collection.default
     if not constants then
