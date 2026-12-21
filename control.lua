@@ -11,13 +11,31 @@ local function log_runtime_weight_probes()
     for _, name in ipairs({
         "meat", "fish-egg", "acetaldehyde", "adaptable-automucosa", "adrenal-cortex",
         "wood-seedling", "skin-zipir", "cridren", "fish", "bonemeal", "bio-scafold",
-        "wood-seeds", "moss", "zipir-carcass", "caged-ulric"
+        "wood-seeds", "moss", "zipir-carcass", "caged-ulric", "chitin",
+        "sodium-alginate", "bonemeal", "stone-wool", "fawogae-substrate",
+        "zipir1", "reca", "antiviral", "gh", "caged-arthurian", "cridren-seeds",
+        "soil", "barrel", "silver-plate", "yaedols", "used-auog"
     }) do
         local item = prototypes.item[name]
         if item then
             log(string.format("[Py Cold Chain] runtime weight probe item=%s weight=%s stack=%s subgroup=%s",
                 name, tostring(item.weight), tostring(item.stack_size),
                 tostring(item.subgroup and item.subgroup.name)))
+        end
+    end
+    for _, name in ipairs({
+        "Moss-1", "rendering", "auog-recharge-glowing-mushroom-mk01",
+        "bio-scafold", "zipir-carcass", "zipir-improved-10", "cridren-1",
+        "adrenal-cortex", "acetaldehyde-1", "wood-seedling"
+    }) do
+        local recipe = prototypes.recipe[name]
+        if recipe then
+            local effects = recipe.allowed_effects or {}
+            log(string.format(
+                "[Py Cold Chain] runtime recipe probe name=%s allow_productivity=%s allowed_productivity=%s category=%s subgroup=%s order=%s",
+                name, tostring(recipe.allow_productivity), tostring(effects.productivity),
+                tostring(recipe.category), tostring(recipe.subgroup), tostring(recipe.order)
+            ))
         end
     end
 end

@@ -95,7 +95,22 @@ local diagnostic_items = {
     ["bio-scafold"] = true,
     ["wood-seeds"] = true,
     ["moss"] = true,
-    ["zipir-carcass"] = true
+    ["zipir-carcass"] = true,
+    ["chitin"] = true,
+    ["sodium-alginate"] = true,
+    ["stone-wool"] = true,
+    ["fawogae-substrate"] = true,
+    ["zipir1"] = true,
+    ["reca"] = true,
+    ["antiviral"] = true,
+    ["gh"] = true,
+    ["caged-arthurian"] = true,
+    ["cridren-seeds"] = true,
+    ["soil"] = true,
+    ["barrel"] = true,
+    ["silver-plate"] = true,
+    ["yaedols"] = true,
+    ["used-auog"] = true
 }
 
 local function describe_entries(entries, products, allow_productivity)
