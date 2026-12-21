@@ -52,8 +52,8 @@ The standalone feasibility lab established the core API contracts on Factorio 2.
 
 Work through these steps in order, reviewing each before proceeding. SPEC.md governs the design; retain existing code only where it is appropriate to the agreed mechanic.
 
-- [ ] D1 — Establish the refrigeration mechanic: define the shared continuous preservation law, cold ceiling below deep freezing, cooling/warming behaviour and electricity consumption.
-- [ ] D2 — Implement electricity-only temperature and power behaviour, including gradual cooling while powered and warming during power loss.
+- [x] D1 — Establish the refrigeration mechanic in SPEC.md §4: temperature-based continuous ageing curve, research progression, stationary cooling/warming rates, electrical demand and partial-power behaviour. Initial balance parameters agreed; gameplay measurement remains D8.
+- [ ] D2 — Implement electricity-only temperature and power behaviour according to SPEC.md §4, including researched temperature targets and power demand, gradual cooling/warming and proportional partial-power response.
 - [ ] D3 — Implement elapsed-time freshness accounting using the shared eligibility predicate from Block C, without rejuvenation or retroactive credit. Excluded items must age normally.
 - [ ] D4 — Implement one bounded scheduler for temperature updates and preservation; no per-tick world/inventory scans.
 - [ ] D5 — Integrate the Refrigerated Shed from SPEC.md §7 using native/Py storage semantics.
@@ -68,16 +68,16 @@ Work through these steps in order, reviewing each before proceeding. SPEC.md gov
 ## E. Stationary deep freezing
 
 - [ ] Add one dedicated powered freezer warehouse role using an appropriate Py warehouse.
-- [ ] Implement 0 to −100 cold, gradual cooling, maintenance and warming during power loss.
+- [ ] Extend the shared temperature and electrical model from D to freezing equipment, using the −18°C to −150°C research targets and stationary power requirements in SPEC.md §4.
 - [ ] Implement the same powered deep-freezing behaviour for the Packer and Unpacker.
 - [ ] Freeze eligible perishable items in both machines' input and output inventories, including partial Packer loads and unpacked Unpacker output waiting for collection.
 - [ ] Apply freshness accounting to filled-pod cargo manifests while pods are inside either machine; do not consume pod reserve there.
 - [ ] Verify network draw and energy accounting; machine freezing and pod charging must not be double-counted.
-- [ ] Stop eligible ageing at maximum cold; use the common law below maximum and the shared eligibility predicate from Block C. Excluded items must age normally.
+- [ ] Apply the shared temperature-dependent ageing law and eligibility predicate from Block C. Initial fully cooled freezing yields 100× shelf life; only −150°C at maximum Thermal Efficiency stops eligible ageing. Excluded items must age normally.
 - [ ] No heat pipes, heat networks, environmental dependencies or platform freezer.
 - [ ] Add Cryogenic Engineering as the distinct capability unlock using Automation Science + Py Science Pack 1; this makes the first pod available at early Py1 (SPEC.md §5).
 
-**Acceptance:** Stationary freezer, Packer and Unpacker provide complete preservation using electricity alone while powered.
+**Acceptance:** Stationary freezer, Packer and Unpacker use the researched freezing temperature and continuous ageing model using electricity alone; complete preservation occurs only at −150°C.
 
 ## F. Py recipes, equipment and progression
 
@@ -126,7 +126,7 @@ The equipment recipe design is recorded in SPEC.md §7. This block now adds the 
 
 - [ ] Measure baseline active pod preservation power (P_0) for a full load.
 - [ ] Set base reserve to (E_0=P_0\times600) joules: 10 minutes at 60 UPS.
-- [ ] Implement finite Thermal Efficiency: 10 levels ending at 25% of baseline draw, with the exact staged science gates in SPEC.md §5; measure every level.
+- [ ] Implement finite Thermal Efficiency: 10 levels lowering target temperatures, improving preservation and ending at 25% of baseline draw, as specified in SPEC.md §4, with the exact staged science gates in §5; measure every level.
 - [ ] Implement finite Energy Storage: five levels, +20% base reserve each, ending at 2×, with the exact staged science gates in SPEC.md §5.
 - [ ] Verify target durations: 10 min base, 40 min maximum efficiency, 20 min maximum storage, 80 min both capped.
 - [ ] Account for load-dependent power demand if measurements show it matters.
@@ -134,7 +134,7 @@ The equipment recipe design is recorded in SPEC.md §7. This block now adds the 
 - [ ] A pod below maximum charge recharges inside either machine; a fully charged pod remains full.
 - [ ] Never consume a pod's onboard reserve while it is inside the Packer or Unpacker. Machine power loss stops charging but does not drain the pod.
 - [ ] While a pod is inside either machine, machine freezing preserves its cargo; do not also run pod-energy preservation or double-count energy.
-- [ ] Outside these machines, preserve cargo while pod energy remains; resume native ageing at depletion.
+- [ ] Outside these machines, apply the shared researched freezing temperature/ageing progression while pod energy remains; resume native ageing at depletion. Establish portable-specific cooling/warming and energy accounting here without assuming stationary rates or demand.
 - [ ] Preserve residual energy on unpack/return; empty pods do not consume reserve.
 - [ ] Verify save/load, movement, recipe conversion, depletion and reuse.
 - [ ] No hidden research clamps or levels with no real effect.
@@ -159,9 +159,9 @@ The equipment recipe design is recorded in SPEC.md §7. This block now adds the 
 
 - [ ] Apply one plain snowflake to all player-facing cold-chain buildings and item/menu icons.
 - [ ] Preserve original art, directionality, shadows and animation; detailed artwork is deferred.
-- [ ] Show stationary cold level and status.
+- [ ] Show stationary temperature and status in meaningful temperature units (Celsius or equivalent Fahrenheit), not the former abstract cold scale.
 - [ ] Show filled pod cargo type, quantity and charge.
-- [ ] Show accurate research effects; no MK terminology or false Celsius precision.
+- [ ] Show accurate research effects on target temperatures, preservation and power demand; no MK terminology or misleading temperature precision.
 - [ ] Localise equipment, recipes, status, tooltips and errors.
 
 **Acceptance:** Consistent markers and accurate player information.
