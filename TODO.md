@@ -21,32 +21,19 @@ Work in cohesive blocks. The new specification is authoritative. Do not use the 
 
 **Acceptance:** Same mod identity loads as a minimal 2.0.0 development package. No obsolete gameplay or migration scaffolding copied.
 
-## B. Recipe-pod and API feasibility — first critical gate
+## B. Recipe-pod and API feasibility — complete
 
-Use minimal disposable headless experiments. Do not build the full pod system until these contracts are proven.
+The standalone feasibility lab established the core API contracts on Factorio 2.1.25. Historical evidence: [CI run #50624748650](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/50624748650), `[POD-FEASIBILITY]` results. The disposable lab was subsequently removed in PR #161.
 
-- [x] Prototype an empty unstackable `item-with-tags` pod and a cargo-specific filled `item-with-tags` variant in the standalone feasibility lab.
-- [x] Run the standalone `tests/pod-feasibility` lab on the minimum supported Factorio version (Factorio 2.1.25); CI run [#50624748650](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/50624748650) records the `[POD-FEASIBILITY]` results.
-- [ ] Verify nested tags through inventory transfer, belts/inserters, cargo wagons, rocket cargo, platform hubs and save/load.
-- [x] Verify cargo quality/freshness reconstruction and native spoil-result equivalence in the standalone lab.
-- [x] Observe `RecipeCraftedEvent` timing, pre-craft input snapshot availability and output-tag mutation in the Factorio 2.1.25 feasibility lab. The event fires after consumption; a pre-craft `on_tick` snapshot is available and output tags are writable.
-- [x] Verify Factorio uses each item's fixed prototype `weight` for inventory accounting and enforces rocket cargo `max_weight` (distinct fixed-weight test prototypes; Factorio 2.1.25, CI run [#50624748650](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/50624748650)).
-- [ ] Verify production filled-pod prototypes are enforced by rocket cargo `max_weight` once those prototypes are generated. Platform hub inventory has no exposed cargo max-weight limit.
-- [ ] Once prototype/recipe generation exists, count filled prototypes and recipes per eligible cargo and pod quality; measure data-stage load and recipe UI impact.
-- [ ] Prove tags retain pod serial, cargo manifest, quality/freshness batches and energy through belts, inserters, chests, trains, rockets, platform logistics and save/load.
-- [ ] Prove a full-load recipe creates the filled variant and a reverse recipe restores cargo and the empty pod.
-- [x] Test `RecipePrototype::raise_on_crafted` and `RecipeCraftedEvent` on Factorio 2.1.25. Establish event timing and output mutation.
-- [x] Prove a pre-craft snapshot captures the recipe's cargo quality and freshness before consumption. The crafting event itself does not provide consumed ingredient stacks.
-- [x] Prove script-controlled conversion in the standalone lab; choose it over relying on a pre-craft snapshot race.
-- [x] Prove script-controlled unpacking reconstructs the single cargo quality and freshness value after Factorio-native same-quality stack merging.
-- [x] Prove an `ItemStackDefinition` restored with the same cargo quality and `spoil_percent` produces the same native spoil result.
-- [ ] Prove one cargo type and one cargo quality per pod, with Factorio-native freshness averaging when compatible stacks merge; verify exact full load and no partial output.
-- [ ] Define exact full-load recipe quantities for each cargo type and pod quality from the agreed slot budget multiplied by native cargo stack size. Higher pod quality increases the full load through its slot budget; the resulting weight follows directly from that recipe.
-- [ ] Prove sealed pods have no manual inventory access or alternate payload bypass.
-- [x] Prove script-controlled empty/filled conversion preserves pod serial, quality and remaining energy.
-- [ ] If any essential requirement cannot be enforced, stop and report the engine limitation.
+- [x] Establish unstackable empty and cargo-specific filled `item-with-tags` prototypes.
+- [x] Establish tagged inventory transfer, belt/inserter/chest transfer, platform hub insertion and save/load persistence. Direct inventory transfer preserved item quality; export/import retained tags but the imported stack had normal quality, so do not rely on export/import to preserve quality.
+- [x] Establish script-controlled full-load pack/unpack preserving cargo count, cargo quality, freshness, pod quality, serial and energy, with native same-quality freshness averaging.
+- [x] Establish quality and `spoil_percent` reconstruction with equivalent native spoil results.
+- [x] Establish independent pod and cargo qualities.
+- [x] Establish crafting-event timing and output-tag mutation: `RecipeCraftedEvent` fires after consumption and does not expose consumed ingredients. Select script-controlled conversion over relying on a pre-craft snapshot race.
+- [x] Establish that fixed native prototype weights contribute to inventory weight and that rocket cargo `max_weight` rejects overweight items. Platform hub inventory has no exposed cargo max-weight limit.
 
-**Acceptance:** Minimal pack/unpack preserves cargo and energy, and Factorio enforces each filled prototype's fixed weight in rocket cargo. No full pod implementation before this gate passes.
+**Acceptance:** Core API feasibility is established for the selected recipe-pod representation. Production recipe quantities, generation, sealed-pod enforcement and conversion belong to Block G. End-to-end logistics, production rocket weight enforcement and prototype/recipe generation impact belong to Block K. This is not a claim that production pods or actual train and rocket journeys have been verified.
 
 ## C. Perishable eligibility and Py audit
 
@@ -119,7 +106,8 @@ The equipment recipe design is recorded in SPEC.md §7. This block now adds the 
 - [ ] Set each filled-pod prototype's fixed native `weight` to `empty_pod.weight + (full_load_quantity * cargo.weight)`. The full-load quantity is already defined by the quality slot budget multiplied by native cargo stack size. Set it once during data-stage generation; do not store it in tags or calculate it at runtime. Do not create a separate weight progression or reproduce Factorio's automatic/aggregate weight calculations.
 - [ ] Verify that the effective native weights of the empty pod and eligible cargo prototypes are available to the data-stage generator. If any are implicit and unavailable at that stage, stop and establish the smallest correct source for those values rather than reimplementing Factorio's weight algorithm.
 - [ ] Verify that each generated filled-pod prototype has exactly the empty-shell-plus-full-load weight and that rocket cargo `max_weight` enforces it.
-- [ ] Generate a packing/unpacking recipe pair for each eligible cargo type and supported pod quality once cargo eligibility and full-load quantities are established.
+- [ ] Generate a packing/unpacking recipe pair for each eligible cargo type and supported pod quality once cargo eligibility and full-load quantities are established. Each full-load recipe creates the corresponding filled variant and its reverse restores the exact cargo and empty reusable pod.
+- [ ] Enforce sealed filled pods with no manual inventory access or alternate payload bypass.
 - [ ] Ensure each recipe contains one cargo type and one cargo quality.
 - [ ] Ensure packer never mixes cargo types or emits partial pods.
 - [ ] Ensure mixed input inventories cannot make it consume the wrong cargo or deadlock indefinitely.
@@ -176,8 +164,9 @@ The equipment recipe design is recorded in SPEC.md §7. This block now adds the 
 
 ## K. Integrated verification and release preparation
 
-- [ ] Verify production → refrigeration → full-load pack → charge → belt/train/rocket/platform transit → save/load → unpack → return/recharge.
-- [ ] Verify cargo type/count, quality/freshness, native spoil result, pod serial, residual energy and rocket weight.
+- [ ] Verify production → refrigeration → full-load pack → charge → belt/train/rocket/platform transit → save/load → unpack → return/recharge, using actual production pods. Verify tag preservation through inventory transfers, belts, inserters, chests, cargo wagons, rocket cargo, platform hubs and save/load where available.
+- [ ] Verify cargo type/count, single cargo quality and freshness, native spoil result, pod serial, residual energy, sealed contents, and production filled-pod weight enforcement by native rocket cargo limits where available. Verify exact full loads, no mixed cargo or quality and no partial output.
+- [ ] Review generated filled-pod prototype and recipe counts against the eligible cargo and available pod qualities; assess data-stage load and recipe UI impact.
 - [ ] Test blocked outputs, insufficient power, depletion, mixed inputs and item destruction.
 - [ ] Verify Packer/Unpacker deep-freeze partial inputs and waiting outputs, including filled-pod cargo freshness.
 - [ ] Verify both machines recharge undercharged pods, keep full pods full, never drain pod reserve while stored, and handle power loss without double-counting.
@@ -209,7 +198,7 @@ Do not work on this block during A–K.
 - SPEC.md is authoritative. Explicit maintainer decisions override previous drafts or code.
 - The old perishable eligibility policy is the approved reuse; old architecture is not.
 - Prefer native Factorio mechanisms, proof before implementation and deletion before abstraction.
-- Ask when an essential requirement is impossible or materially ambiguous.
+- Stop and report an engine limitation, or ask when an essential requirement cannot be enforced or is materially ambiguous.
 - Report actual tests, failures, skips and limitations.
 - Migration is forbidden until Block K is complete.
 - Do not merge, publish or change Mod Portal settings without explicit approval.
