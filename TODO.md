@@ -3,7 +3,7 @@
 **Authority:** [SPEC.md](SPEC.md)  
 **Identity:** Existing `pyColdChainLogistics` Mod Portal listing and internal ID.  
 **Version target:** 2.0.0 (current released line: 1.4.1).  
-**Status:** Pod API feasibility and science progression established; equipment recipe design recorded in SPEC.md §7; equipment implementation and pod-capacity design remain pending.
+**Status:** Pod API feasibility and science progression established; equipment prototypes and recipes implemented in the current development block; powered preservation, pod capacity/recipe generation and full Py/PyHardMode verification remain pending.
 
 Work in cohesive blocks. The new specification is authoritative. Do not use the old implementation as a template. The old perishable eligibility policy is the approved data reuse. Do not implement old-save migration until the new 2.0.0 system is complete and verified.
 
@@ -89,7 +89,7 @@ Use minimal disposable headless experiments. Do not build the full pod system un
 
 ## F. Py recipes, equipment and progression
 
-The equipment recipe design is complete and recorded in SPEC.md §7. This block is documentation/design only; no gameplay prototypes or recipes have been implemented. Cargo-specific full-load pod packing/unpacking recipes remain deferred to Block G.
+The equipment recipe design is recorded in SPEC.md §7. This block now adds the static data-stage equipment prototypes, recipes and research unlocks. Runtime refrigeration, deep-freezing, charging and pod lifecycle behaviour remain separate work. Cargo-specific full-load pod packing/unpacking recipes remain deferred to Block G.
 
 - [x] Audit the Full Py source for Cooling Unit ingredients, electronics unlocks, basic PyIndustry building recipes and their research gates.
 - [x] Check PyHardMode's relevant container changes; its inventory-size setting does not change these basic building recipes.
@@ -100,14 +100,14 @@ The equipment recipe design is complete and recorded in SPEC.md §7. This block 
 - [x] Specify the Empty Pod, Packer and Unpacker equipment recipes. The pod contains one Cooling Unit; the Packer and Unpacker each contain one Cooling Unit for their own deep-freezing capability.
 - [x] Verify that the Thermal Engineering prerequisite chain remains Automation-science-only and that Cryogenic Engineering is Automation + Py1, keeping the first pod and its machines available at early Py1.
 - [x] Specify both Packer and Unpacker as powered deep-freezing machines and pod charging stations; each freezes its input/output inventories and recharges or maintains pods held inside.
-- [ ] Implement the equipment prototypes and recipes from SPEC.md §7 in a later implementation block.
+- [x] Implement the equipment prototypes and recipes from SPEC.md §7: one Cooling Unit, basic refrigerated shed/storehouse, supported powered inserter counterparts, Freezer Warehouse, Empty Pod, Packer and Unpacker.
 - [ ] Verify the final loaded Full Py/PyHardMode prototypes and recipe unlocks before implementation is considered complete.
 - [ ] Implement Thermal Efficiency as five linked two-level research stages and Energy Storage as five linked single-level stages, using the exact science-pack sets in SPEC.md §5.
 - [ ] Do not require Space Science or Space Age-only research for these systems.
 - [ ] Generate cargo-specific full-load packing/unpacking recipe pairs only in Block G, after capacity is agreed.
 - [ ] No MK cooling components or tiered pod products.
 
-**Acceptance:** The equipment recipes in SPEC.md §7 match the intended Py progression; implementation remains a separate task; no cargo packing recipes are included in this block.
+**Acceptance:** Static equipment prototypes, recipes and science unlocks match SPEC.md §7. Runtime cold/charging behaviour and final loaded Full Py/PyHardMode validation remain outstanding; no cargo packing recipes are included in this block.
 
 ## G. Pod capacity and recipe machinery
 
