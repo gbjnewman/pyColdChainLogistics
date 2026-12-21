@@ -136,8 +136,8 @@ local function candidate_less(a, b)
     if a.exact ~= b.exact then return a.exact end
     if a.catalyst ~= b.catalyst then return not a.catalyst end
     if a.intermediate ~= b.intermediate then return a.intermediate end
-    if a.category_name ~= b.category_name then return a.category_name < b.category_name end
-    if a.subgroup_name ~= b.subgroup_name then return a.subgroup_name < b.subgroup_name end
+    if a.category_order ~= b.category_order then return a.category_order < b.category_order end
+    if a.subgroup_order ~= b.subgroup_order then return a.subgroup_order < b.subgroup_order end
     if a.order ~= b.order then return a.order < b.order end
     return a.name < b.name
 end
@@ -213,7 +213,8 @@ local function build_recipe_index(recipe_prototypes, items, data_raw)
                 tostring(prototype_name(item and item.subgroup)), tostring(item and item.order),
                 tostring(item and item.weight), tostring(item and item.ingredient_to_weight_coefficient)
             ))
-            for rank = 1, math.min(#candidates, 8) do
+            local candidate_limit = item_name == "meat" or item_name == "moss" and 30 or 8
+            for rank = 1, math.min(#candidates, candidate_limit) do
                 local candidate = candidates[rank]
                 log(string.format(
                     "[Py Cold Chain] weight candidate item=%s rank=%d recipe=%s exact=%s catalyst=%s intermediate=%s category=%s legacy_category=%s category_order=%s subgroup=%s subgroup_order=%s order=%s main_product=%s hidden=%s hide_player=%s enabled=%s decomposition=%s intermediate_flag=%s productivity=%s categories=%s ingredients=[%s] products=[%s]",

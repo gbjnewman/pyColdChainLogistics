@@ -24,38 +24,41 @@ local function log_runtime_weight_probes()
         end
     end
     local recipe_names = {
-        ["moss"] = true, ["meat"] = true, ["rendering"] = true,
-        ["bio-scafold"] = true, ["zipir-carcass"] = true,
-        ["zipir-improved"] = true, ["cridren"] = true,
-        ["adrenal-cortex"] = true, ["acetaldehyde"] = true,
-        ["wood-seedling"] = true, ["auog-recharge"] = true
+        "Moss-1", "Moss-1-chlorinated", "moss-zn", "moss-mk02",
+        "rendering", "auog-recharge-glowing-mushroom-mk01",
+        "full-render-ulrics", "bonemeal-to-bones-and-meat", "print-meat",
+        "bio-scafold", "bio-scafold-2", "zipir-carcass", "zipir-improved-10",
+        "cridren-1", "acetaldehyde-1", "wood-seedling"
     }
-    local recipe_count = 0
-    for name, recipe in pairs(prototypes.recipe) do
-        if recipe_names[string.lower(name):match("^[^%-]+") or string.lower(name)]
-            or string.find(string.lower(name), "moss", 1, true)
-            or string.find(string.lower(name), "meat", 1, true)
-            or string.find(string.lower(name), "render", 1, true)
-            or string.find(string.lower(name), "bio%-scafold")
-            or string.find(string.lower(name), "zipir%-improved")
-            or string.find(string.lower(name), "cridren", 1, true)
-            or string.find(string.lower(name), "adrenal%-cortex")
-            or string.find(string.lower(name), "acetaldehyde", 1, true)
-            or string.find(string.lower(name), "wood%-seedling") then
-            recipe_count = recipe_count + 1
+    for _, name in ipairs(recipe_names) do
+        local recipe = prototypes.recipe[name]
+        if recipe then
             local effects = recipe.allowed_effects or {}
-            local categories = table.concat(recipe.categories or {}, ",")
+            local ingredients, products = {}, {}
+            for _, ingredient in ipairs(recipe.ingredients or {}) do
+                ingredients[#ingredients + 1] = string.format("%s:%s:%s",
+                    tostring(ingredient.type), tostring(ingredient.name), tostring(ingredient.amount))
+            end
+            for index, product in ipairs(recipe.products or {}) do
+                local ok, amount = pcall(function() return recipe:get_product_amount(index) end)
+                products[#products + 1] = string.format(
+                    "%s:%s:amount=%s:ignored_productivity=%s:ignored_stats=%s:catalyst=%s:extra=%s:probability=%s",
+                    tostring(product.type), tostring(product.name), tostring(ok and amount or "error"),
+                    tostring(product.ignored_by_productivity), tostring(product.ignored_by_stats),
+                    tostring(product.catalyst_amount), tostring(product.extra_count_fraction),
+                    tostring(product.probability))
+            end
             log(string.format(
-                "[Py Cold Chain] runtime recipe probe name=%s enabled=%s hidden=%s hide_player=%s decomposition=%s intermediate=%s productivity_effect=%s maximum_productivity=%s categories=%s subgroup=%s order=%s",
+                "[Py Cold Chain] runtime recipe probe name=%s enabled=%s hidden=%s hide_player=%s decomposition=%s intermediate=%s productivity_effect=%s maximum_productivity=%s categories=%s subgroup=%s order=%s ingredients=[%s] products=[%s]",
                 name, tostring(recipe.enabled), tostring(recipe.hidden),
                 tostring(recipe.hide_from_player_crafting), tostring(recipe.allow_decomposition),
                 tostring(recipe.allow_as_intermediate), tostring(effects.productivity),
-                tostring(recipe.maximum_productivity), categories,
-                tostring(recipe.subgroup and recipe.subgroup.name), tostring(recipe.order)
+                tostring(recipe.maximum_productivity), table.concat(recipe.categories or {}, ","),
+                tostring(recipe.subgroup and recipe.subgroup.name), tostring(recipe.order),
+                table.concat(ingredients, ","), table.concat(products, ",")
             ))
         end
     end
-    log("[Py Cold Chain] runtime recipe probe count=" .. tostring(recipe_count))
 end
 
 local function log_runtime_perishable_audit()
