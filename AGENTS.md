@@ -1,15 +1,28 @@
 # Repository instructions
 
-This repository retains the existing `pyColdChainLogistics` mod identity and Mod Portal listing. The redesigned major release is version 2.0.0. Read [SPEC.md](SPEC.md) and [TODO.md](TODO.md) before changes.
+## Project guidance
+- Read `SPEC.md` and `TODO.md` before starting work.
+- `SPEC.md` is the authoritative source for product requirements and design decisions. `TODO.md` records outstanding work and status.
+- Do not duplicate gameplay mechanics, feature requirements or implementation design in this file.
 
-The new specification, not the 1.4.1 implementation, defines the product. The old perishable eligibility policy is explicitly reused; other old code, prototypes, research, settings, tests and architecture are not requirements. Do not restore old features to satisfy historical tests.
+## Work approval
+- Inspect the relevant repository files and current implementation before proposing changes.
+- Before editing, explain the objective, the files to be changed, the intended changes and why they are necessary. Include any proposed tests or validation separately.
+- Wait for the user's explicit approval before making repository changes. Questions, discussion or requests for an assessment are not approval to implement.
+- After approval, stay within the approved scope. If additional work appears necessary, stop and ask before expanding scope.
+- Do not add or modify tests, or run tests, benchmarks or other validation, unless the user explicitly approves them.
 
-Non-negotiable: no heat pipes/heat networks; no MK-equivalent preservation ladder; no refrigerated cargo wagons; no Transport Drones integration; no platform-specific freezer facilities. Portable pods are full-load, one-cargo-type, one-cargo-quality recipes. Each filled-pod prototype's fixed native `weight` is the empty pod's weight plus the exact full-load cargo quantity multiplied by that cargo prototype's weight. The quantity comes from the quality-specific slot budget multiplied by native cargo stack size. Set this once on the prototype during data-stage generation; do not create a separate weight progression, calculate per-instance/runtime weights or store weight in tags. Do not rely on Factorio's automatic recipe-weight heuristic for filled pods, and do not reproduce its aggregate weight calculations; Factorio enforces the explicit prototype weight for rocket cargo. Use Factorio's native freshness averaging when compatible stacks merge, and preserve the resulting freshness through transit and unpacking.
+## Engineering conventions
+- Prefer the smallest correct implementation. Prefer native Factorio APIs and removing unnecessary code over adding abstractions or frameworks.
+- Use Lua 5.2-compatible syntax.
+- Use `storage` for persistent runtime state.
+- Keep Factorio entry points at the repository root.
+- Respect the explicit `.modfiles` packaging allowlist. Keep development tools and test fixtures out of the distributed mod.
+- Put player-facing text in locale files.
+- Do not introduce features, compatibility work or migration scope that is not required by `SPEC.md` or explicitly approved.
 
-Work on cohesive blocks. Prove API feasibility before committing to essential mechanics. Prefer native Factorio APIs, deletion and simple designs. Report real engine limitations and ask the maintainer where a requirement cannot be met.
-
-**Migration is deferred.** Do not implement, prototype, test or accommodate old-save migration while building the new system. Complete and verify new 2.0.0 gameplay first. Afterwards, convert clear equivalents, preserve non-equivalent legacy assets where practical, and obtain approval before destructive migration.
-
-Report actual checks and limitations. Do not claim tests passed unless they ran. Do not merge, publish, alter repository settings or change secrets without explicit approval.
-
-Keep Factorio entry points at repository root and use the explicit `.modfiles` allowlist. Add cohesive modules only when needed. Keep all diagnostic mods, tests and development scripts outside the package. Use Lua 5.2 syntax, `storage` for persistent runtime state, and locale files for player-facing text. Run focused checks and inspect actual CI results. Do not treat a skeleton smoke test as gameplay or compatibility verification.
+## Reporting and repository operations
+- Report exactly what changed and distinguish completed work from proposals.
+- Report only checks that were actually run, with their results. Never imply that unrun checks passed.
+- Report API limitations and unresolved assumptions; ask the user when a requirement cannot be met as specified.
+- Do not merge, publish, change repository settings or modify secrets without explicit approval.
