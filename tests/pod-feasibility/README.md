@@ -21,13 +21,13 @@ The lab automatically tests:
 1. Nested `item-with-tags` manifests through inventory insert, inventory transfer, export and import.
 2. A script-controlled full-load pack/unpack round trip with one cargo quality and Factorio-native averaged freshness, plus reusable pod identity and stored energy.
 3. Exact restoration of cargo quality and `spoil_percent`, including the native spoil result.
-4. Factorio's native item-weight accounting in inventories and rocket cargo.
+4. Factorio's use of fixed item-prototype `weight` values in inventory accounting and rocket cargo limits.
 5. A normal assembling-machine recipe with `raise_on_crafted`: whether the input inventory can be snapshotted before crafting starts, when the output becomes visible to `RecipeCraftedEvent`, and whether the output's tags can be written in the event or on the following tick.
 6. A real belt → burner inserter → chest transfer of a tagged filled pod.
 7. Tagged pod insertion into the platform hub, platform structural mass reporting, and rocket cargo weight limits.
 8. Save/load persistence of a tagged filled pod.
 
-The recipe experiment checks that incompatible cargo quality is rejected, same-quality freshness values merge using Factorio's native average, and a rare pod can be packed with normal-quality cargo while retaining its rare item quality. The lab verifies engine behaviour only; it does not define production pod capacity or calculate cargo weights. The event callback does not receive consumed ingredient stacks; the lab checks whether a pre-craft `on_tick` snapshot is available and whether the crafted output can be tagged.
+The recipe experiment checks that incompatible cargo quality is rejected, same-quality freshness values merge using Factorio's native average, and a rare pod can be packed with normal-quality cargo while retaining its rare item quality. The lab verifies engine behaviour only: distinct filled-pod prototypes contribute their explicitly assigned static `weight` values to inventory accounting, and rocket cargo rejects a deliberately overweight prototype. It does not define production pod capacity or calculate cargo weights. The event callback does not receive consumed ingredient stacks; the lab checks whether a pre-craft `on_tick` snapshot is available and whether the crafted output can be tagged.
 
 ## Commands
 

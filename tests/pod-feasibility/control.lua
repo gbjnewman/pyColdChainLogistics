@@ -366,7 +366,7 @@ local function run_weight_test()
     assert(math.abs(rare_inventory_weight - rare_prototype_weight) < 0.001,
         "rare item weight not reflected in inventory weight")
     assert(rare_inventory_weight > normal_inventory_weight,
-        "quality-specific prototype weights were not distinct")
+        "filled-pod prototypes did not have distinct fixed weights")
 
     inventory.destroy()
 

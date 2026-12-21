@@ -174,15 +174,15 @@ Each filled cargo-and-pod-quality-specific item is unstackable. Unpacking return
 
 ### Capacity and rocket transport
 
-Pod capacity and rocket cargo weight are separate constraints. Define cargo capacity using Factorio's native stack and inventory behaviour; physical width, height and icon dimensions are irrelevant. Higher-quality pods must improve both available cargo space and permitted load. The exact capacity behaviour, quality progression and recipe quantities are not specified yet.
+Pod capacity and rocket cargo weight are separate constraints. Define the exact full-load recipe quantity and capacity progression; physical width, height and icon dimensions are irrelevant. Higher-quality pods must improve both available cargo space and permitted load. The exact quantities and quality progression remain to be designed.
 
-Rocket transport must not allow a filled pod to bypass Factorio's native cargo-weight restriction. A cargo manifest stored only in item tags does not automatically make the tagged cargo contribute its native weight to rocket loading. Verify that the chosen representation is accounted for by Factorio itself. Do not reproduce, approximate or maintain Factorio's weight calculations. If native mechanics cannot satisfy the requirement, stop and report the limitation before adding a workaround.
+Each filled-pod item prototype (one per cargo type and pod quality) has a fixed `weight` property assigned in its prototype definition. That static prototype weight is what Factorio accounts for in inventory and rocket cargo-weight limits. The filled pod represents one complete, fixed load, so no per-instance weight is needed. The item tags preserve cargo identity, quantity, cargo quality, freshness, pod identity and energy; they do not add weight. Do not calculate weights at runtime or reproduce, approximate or maintain Factorio's weight calculations. The numeric weight assigned to each prototype remains a design value to be selected; do not invent a formula.
 
 Supported pod qualities are exactly `normal`, `uncommon`, `rare`, `epic` and `legendary`; Factorio's internal `quality-unknown` prototype is not a player-facing tier.
 
 ### Sealed cargo-specific filled pod items
 
-Candidate representation: one sealed `item-with-tags` filled prototype for each eligible cargo prototype **and each supported pod-quality level**. It is not an `item-with-inventory`.
+Use one sealed `item-with-tags` filled prototype for each eligible cargo prototype **and each supported pod-quality level**. It is not an `item-with-inventory`. Assign each filled prototype its own fixed `weight` in the prototype definition; never store or derive that weight per item instance.
 
 Its tags contain a bounded manifest:
 - logical pod serial;
@@ -192,6 +192,8 @@ Its tags contain a bounded manifest:
 - one `spoil_percent` freshness value, including Factorio's native average when compatible stacks merge;
 - stored energy in joules;
 - last accounted tick and parameters needed for energy accounting.
+
+Weight is not part of the tag manifest; it belongs to the filled item prototype and is fixed for every instance of that prototype.
 
 This preserves one cargo quality and its resulting freshness state while enforcing one cargo type per pod. It exposes no nested inventory for manual insertion or extraction. Empty pods are unstackable and retain their pod quality, serial and residual energy. The pack/unpack conversion must return the same logical pod at the same pod quality.
 
@@ -253,7 +255,7 @@ Audit current Full Py/PyHardMode recipes, technology availability and science st
 - Use final loaded prototypes and actual capabilities; do not hard-code assumptions about installed Py content.
 - Ordinary equipment remains untouched.
 - No refrigerated wagons, Transport Drones adapters or platform freezer entities.
-- Filled pods are ordinary cargo items and must remain subject to Factorio's native rocket cargo-weight restriction.
+- Factorio's rocket cargo inventory must enforce the fixed `weight` property assigned to each filled-pod prototype.
 
 ## 9. Migration — deliberately deferred
 
@@ -281,7 +283,7 @@ Version 2.0.0 is ready only when:
 - Every eligible perishable has a full-load, one-item-type pod recipe and matching unpacking path.
 - Filled variants preserve cargo quantity, quality and spoilage state.
 - Empty/filled conversion preserves logical pod identity and remaining energy.
-- Packed pods must not bypass Factorio's native rocket cargo-weight restriction.
+- Rocket cargo must enforce each filled-pod prototype's assigned fixed `weight` property.
 - Pods charge, preserve, deplete, unpack, return and recharge through native logistics, including Space Age rocket/platform journeys.
 - No refrigerated wagons, drone integration, heat mechanics, MK progression or platform freezer system remain.
 - Full Py, PyHardMode, supported Space Age and optional AAI configurations pass representative checks.
