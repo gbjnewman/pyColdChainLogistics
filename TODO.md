@@ -42,15 +42,15 @@ The standalone feasibility lab established the core API contracts on Factorio 2.
 - [x] Add a data-stage audit that enumerates eligible and excluded prototypes after optional Py modules load, including spoil result.
 - [x] Add a runtime audit of quality-specific spoil timers.
 - [x] Restrict pod progression to the five player-facing qualities; exclude Factorio's internal `quality-unknown` prototype.
-- [ ] Run the current Full Py/PyHardMode spoilage eligibility audit and review the results against the approved cargo list.
-- [ ] Change exclusions only for a documented prototype-level reason.
-- [ ] Reuse this same predicate in recipe generation and runtime preservation.
+- [x] Review the Full Py/PyHardMode spoilage eligibility audits from PR #162 ([CI run #50849524010](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/50849524010)). All four configurations (with and without Quality) report the same 72 eligible items and 25 exclusions (21 nuclear subgroup, four intentional Py Alternative Energy transformations). Data-stage and runtime item names, stack sizes, subgroups and normal-quality spoil timers agree; runtime reports one or five supported qualities as appropriate. No exclusion changes are warranted by the audit.
 
-**Acceptance:** Intentional timed transformations remain unaffected and every generated recipe references a valid eligible prototype.
+**Design constraint:** Change exclusions only for a documented prototype-level reason. Reuse the shared eligibility predicate in the gameplay implementation (Blocks D, E and G).
+
+**Acceptance:** Shared eligibility policy and audits are established and reviewed. Enforcement during preservation and recipe generation remains part of the respective implementation blocks.
 
 ## D. Local refrigeration
 
-- [ ] Implement the simplest shared continuous preservation law.
+- [ ] Implement the simplest shared continuous preservation law using the shared eligibility predicate from Block C; excluded items must age normally.
 - [ ] Implement elapsed-time freshness accounting without rejuvenation or retroactive credit.
 - [ ] Implement one bounded scheduler; no per-tick world/inventory scans.
 - [ ] Implement the Refrigerated Shed and Refrigerated Storehouse counterparts from SPEC.md §7 using native/Py storage semantics.
@@ -69,7 +69,7 @@ The standalone feasibility lab established the core API contracts on Factorio 2.
 - [ ] Freeze eligible perishable items in both machines' input and output inventories, including partial Packer loads and unpacked Unpacker output waiting for collection.
 - [ ] Apply freshness accounting to filled-pod cargo manifests while pods are inside either machine; do not consume pod reserve there.
 - [ ] Verify network draw and energy accounting; machine freezing and pod charging must not be double-counted.
-- [ ] Stop eligible ageing at maximum cold; use the common law below maximum.
+- [ ] Stop eligible ageing at maximum cold; use the common law below maximum and the shared eligibility predicate from Block C. Excluded items must age normally.
 - [ ] No heat pipes, heat networks, environmental dependencies or platform freezer.
 - [ ] Add Cryogenic Engineering as the distinct capability unlock using Automation Science + Py Science Pack 1; this makes the first pod available at early Py1 (SPEC.md §5).
 
@@ -106,7 +106,7 @@ The equipment recipe design is recorded in SPEC.md §7. This block now adds the 
 - [ ] Set each filled-pod prototype's fixed native `weight` to `empty_pod.weight + (full_load_quantity * cargo.weight)`. The full-load quantity is already defined by the quality slot budget multiplied by native cargo stack size. Set it once during data-stage generation; do not store it in tags or calculate it at runtime. Do not create a separate weight progression or reproduce Factorio's automatic/aggregate weight calculations.
 - [ ] Verify that the effective native weights of the empty pod and eligible cargo prototypes are available to the data-stage generator. If any are implicit and unavailable at that stage, stop and establish the smallest correct source for those values rather than reimplementing Factorio's weight algorithm.
 - [ ] Verify that each generated filled-pod prototype has exactly the empty-shell-plus-full-load weight and that rocket cargo `max_weight` enforces it.
-- [ ] Generate a packing/unpacking recipe pair for each eligible cargo type and supported pod quality once cargo eligibility and full-load quantities are established. Each full-load recipe creates the corresponding filled variant and its reverse restores the exact cargo and empty reusable pod.
+- [ ] Generate a packing/unpacking recipe pair for each eligible cargo type and supported pod quality using the shared eligibility predicate from Block C, once full-load quantities are established. Each full-load recipe creates the corresponding filled variant and its reverse restores the exact cargo and empty reusable pod.
 - [ ] Enforce sealed filled pods with no manual inventory access or alternate payload bypass.
 - [ ] Ensure each recipe contains one cargo type and one cargo quality.
 - [ ] Ensure packer never mixes cargo types or emits partial pods.
