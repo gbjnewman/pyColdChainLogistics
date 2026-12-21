@@ -45,7 +45,7 @@ Use minimal disposable headless experiments. Do not build the full pod system un
 - [x] Prove script-controlled empty/filled conversion preserves pod serial, quality and remaining energy.
 - [ ] If any essential requirement cannot be enforced, stop and report the engine limitation.
 
-**Acceptance:** Minimal pack/unpack preserves cargo and energy, and rocket weight cannot be bypassed. No full pod implementation before this gate passes.
+**Acceptance:** Minimal pack/unpack preserves cargo and energy, and Factorio enforces each filled prototype's fixed weight in rocket cargo. No full pod implementation before this gate passes.
 
 ## C. Perishable eligibility and Py audit
 
