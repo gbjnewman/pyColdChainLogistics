@@ -216,13 +216,14 @@ local function build_recipe_index(recipe_prototypes, items, data_raw)
             for rank = 1, math.min(#candidates, 8) do
                 local candidate = candidates[rank]
                 log(string.format(
-                    "[Py Cold Chain] weight candidate item=%s rank=%d recipe=%s exact=%s catalyst=%s intermediate=%s category=%s legacy_category=%s category_order=%s subgroup=%s subgroup_order=%s order=%s main_product=%s hidden=%s decomposition=%s intermediate_flag=%s productivity=%s categories=%s ingredients=[%s] products=[%s]",
+                    "[Py Cold Chain] weight candidate item=%s rank=%d recipe=%s exact=%s catalyst=%s intermediate=%s category=%s legacy_category=%s category_order=%s subgroup=%s subgroup_order=%s order=%s main_product=%s hidden=%s hide_player=%s enabled=%s decomposition=%s intermediate_flag=%s productivity=%s categories=%s ingredients=[%s] products=[%s]",
                     item_name, rank, candidate.name, tostring(candidate.exact), tostring(candidate.catalyst),
                     tostring(candidate.intermediate), tostring(candidate.category_name),
                     tostring(candidate.recipe.category), tostring(candidate.category_order),
                     tostring(candidate.subgroup_name), tostring(candidate.subgroup_order),
                     tostring(candidate.order), tostring(candidate.recipe.main_product),
-                    tostring(candidate.recipe.hidden), tostring(candidate.recipe.allow_decomposition),
+                    tostring(candidate.recipe.hidden), tostring(candidate.recipe.hide_from_player_crafting),
+                    tostring(candidate.recipe.enabled), tostring(candidate.recipe.allow_decomposition),
                     tostring(candidate.recipe.allow_as_intermediate), tostring(candidate.recipe.allow_productivity),
                     table.concat(candidate.recipe.categories or {}, ","),
                     describe_entries(candidate.recipe.ingredients, false),

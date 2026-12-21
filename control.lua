@@ -23,21 +23,39 @@ local function log_runtime_weight_probes()
                 tostring(item.subgroup and item.subgroup.name)))
         end
     end
-    for _, name in ipairs({
-        "Moss-1", "rendering", "auog-recharge-glowing-mushroom-mk01",
-        "bio-scafold", "zipir-carcass", "zipir-improved-10", "cridren-1",
-        "adrenal-cortex", "acetaldehyde-1", "wood-seedling"
-    }) do
-        local recipe = prototypes.recipe[name]
-        if recipe then
+    local recipe_names = {
+        ["moss"] = true, ["meat"] = true, ["rendering"] = true,
+        ["bio-scafold"] = true, ["zipir-carcass"] = true,
+        ["zipir-improved"] = true, ["cridren"] = true,
+        ["adrenal-cortex"] = true, ["acetaldehyde"] = true,
+        ["wood-seedling"] = true, ["auog-recharge"] = true
+    }
+    local recipe_count = 0
+    for name, recipe in pairs(prototypes.recipe) do
+        if recipe_names[string.lower(name):match("^[^%-]+") or string.lower(name)]
+            or string.find(string.lower(name), "moss", 1, true)
+            or string.find(string.lower(name), "meat", 1, true)
+            or string.find(string.lower(name), "render", 1, true)
+            or string.find(string.lower(name), "bio%-scafold")
+            or string.find(string.lower(name), "zipir%-improved")
+            or string.find(string.lower(name), "cridren", 1, true)
+            or string.find(string.lower(name), "adrenal%-cortex")
+            or string.find(string.lower(name), "acetaldehyde", 1, true)
+            or string.find(string.lower(name), "wood%-seedling") then
+            recipe_count = recipe_count + 1
             local effects = recipe.allowed_effects or {}
+            local categories = table.concat(recipe.categories or {}, ",")
             log(string.format(
-                "[Py Cold Chain] runtime recipe probe name=%s allow_productivity=%s allowed_productivity=%s category=%s subgroup=%s order=%s",
-                name, tostring(recipe.allow_productivity), tostring(effects.productivity),
-                tostring(recipe.category), tostring(recipe.subgroup), tostring(recipe.order)
+                "[Py Cold Chain] runtime recipe probe name=%s enabled=%s hidden=%s hide_player=%s decomposition=%s intermediate=%s productivity_effect=%s maximum_productivity=%s categories=%s subgroup=%s order=%s",
+                name, tostring(recipe.enabled), tostring(recipe.hidden),
+                tostring(recipe.hide_from_player_crafting), tostring(recipe.allow_decomposition),
+                tostring(recipe.allow_as_intermediate), tostring(effects.productivity),
+                tostring(recipe.maximum_productivity), categories,
+                tostring(recipe.subgroup and recipe.subgroup.name), tostring(recipe.order)
             ))
         end
     end
+    log("[Py Cold Chain] runtime recipe probe count=" .. tostring(recipe_count)
 end
 
 local function log_runtime_perishable_audit()
