@@ -55,7 +55,7 @@ local function log_runtime_weight_probes()
             ))
         end
     end
-    log("[Py Cold Chain] runtime recipe probe count=" .. tostring(recipe_count)
+    log("[Py Cold Chain] runtime recipe probe count=" .. tostring(recipe_count))
 end
 
 local function log_runtime_perishable_audit()
