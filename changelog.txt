@@ -4,4 +4,5 @@ Date: 22. 12. 2026
 
   Info:
     - Added the vanilla equipment, recipe and capability-research branch alongside the existing Py branch.
-    - Runtime refrigeration/freezing, pod lifecycle and cargo-specific recipe generation remain incomplete.
+    - Added vanilla Steel Chest variants to the shared thermal model and EEI-backed facility registration lifecycle.
+    - Runtime scheduling, inventory preservation, pod lifecycle and cargo-specific recipe generation remain incomplete.

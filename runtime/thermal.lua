@@ -1,6 +1,6 @@
 -- Stationary refrigeration: native electrical accounting and facility ownership.
 -- D4 supplies the collection window and schedules updates.
--- D5/D6 wire registration and removal to the building lifecycle.
+-- Facility-specific entity event wiring remains outside this module.
 local Thermal = require("shared.thermal")
 local M = {}
 
@@ -71,13 +71,20 @@ function M.get(unit_number)
     return storage.thermal_facilities[unit_number]
 end
 
--- Register only the refrigerated containers in Block D. The caller supplies
--- the current research level and collection window, rather than coupling
--- this registry to research prototypes or a scheduling policy.
+-- Stationary facilities supported by the shared thermal/electrical lifecycle.
+-- Build/removal event wiring and scheduling remain separate responsibilities.
+local supported_facilities = {
+    ["cc-refrigerated-shed"] = true,
+    ["cc-refrigerated-storehouse"] = true,
+    ["cc-refrigerated-steel-chest"] = true,
+    ["cc-freezer-steel-chest"] = true
+}
+
+-- The caller supplies the current research level and collection window,
+-- rather than coupling this registry to research prototypes or a scheduler.
 function M.register(entity, tick, research_level, window_ticks)
     assert(entity and entity.valid and entity.unit_number, "Invalid thermal facility")
-    assert(entity.name == "cc-refrigerated-shed" or entity.name == "cc-refrigerated-storehouse",
-        "Unsupported refrigerated facility: " .. entity.name)
+    assert(supported_facilities[entity.name], "Unsupported thermal facility: " .. entity.name)
 
     local id = entity.unit_number
     local existing = M.get(id)

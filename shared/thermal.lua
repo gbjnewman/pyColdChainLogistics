@@ -121,6 +121,8 @@ end
 local equipment = {
     ["cc-refrigerated-shed"] = {targets = refrigeration_targets, watts = 200000},
     ["cc-refrigerated-storehouse"] = {targets = refrigeration_targets, watts = 400000},
+    ["cc-refrigerated-steel-chest"] = {targets = refrigeration_targets, watts = 100000},
+    ["cc-freezer-steel-chest"] = {targets = freezing_targets, watts = 500000},
     ["cc-freezer-warehouse"] = {targets = freezing_targets, watts = 2000000},
     ["cc-packer"] = {targets = freezing_targets, watts = 500000},
     ["cc-unpacker"] = {targets = freezing_targets, watts = 500000}
