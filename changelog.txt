@@ -1,6 +1,7 @@
 ---------------------------------------------------------------------------------------------------
 Version: 2.0.0
-Date: 20. 12. 2026
+Date: 22. 12. 2026
 
   Info:
-    - Unreleased development skeleton; gameplay and migration are not implemented.
+    - Added the vanilla equipment, recipe and capability-research branch alongside the existing Py branch.
+    - Runtime refrigeration/freezing, pod lifecycle and cargo-specific recipe generation remain incomplete.

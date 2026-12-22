@@ -4,13 +4,13 @@
 
 This repository retains the existing `pyColdChainLogistics` mod identity and Mod Portal listing. The next major release is **2.0.0**; this is not a second mod or a new listing.
 
-The gameplay and implementation are being redesigned around local refrigeration, stationary deep freezing and full-load, cargo-specific reusable freezer pods for long-haul logistics. The old implementation is not the design reference. Its perishable eligibility policy is the approved data reuse.
+The gameplay and implementation are being redesigned around local refrigeration, stationary deep freezing and full-load, cargo-specific reusable freezer pods for long-haul logistics in vanilla Factorio and Pyanodons. The old implementation is not the design reference. Its perishable eligibility policy is the approved data reuse.
 
 - [SPEC.md](SPEC.md) — authoritative product and engineering specification.
 - [TODO.md](TODO.md) — implementation worklist and acceptance criteria.
 - [AGENTS.md](AGENTS.md) — repository development instructions.
 
-The new implementation is not yet playable. Static equipment prototypes and recipes are being added in development; powered refrigeration/freezing, pod lifecycle behaviour and cargo-specific full-load recipe generation remain incomplete. Rocket weight will be enforced by the fixed native `weight` property on each filled-pod prototype, not by a custom calculation. Historical-save migration is deliberately deferred until the new 2.0.0 system is complete and verified; it must not constrain the new design.
+The new implementation is not yet playable. Static equipment prototypes and recipes now exist for vanilla and Py configurations; powered refrigeration/freezing, pod lifecycle behaviour and cargo-specific full-load recipe generation remain incomplete. Rocket weight will be enforced by the fixed native `weight` property on each filled-pod prototype, not by a custom calculation. Historical-save migration is deliberately deferred until the new 2.0.0 system is complete and verified; it must not constrain the new design.
 
 ## Development foundation
 
