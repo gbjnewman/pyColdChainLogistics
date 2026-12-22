@@ -1,5 +1,6 @@
 local Perishables = require("shared.perishables")
 local PodRuntime = require("runtime.pods")
+local ThermalRuntime = require("runtime.thermal")
 PodRuntime.register_events()
 
 local function log_runtime_perishable_audit()
@@ -58,6 +59,7 @@ local function log_runtime_perishable_audit()
 end
 
 local function initialise()
+    ThermalRuntime.init()
     PodRuntime.init()
     log_runtime_perishable_audit()
 end
