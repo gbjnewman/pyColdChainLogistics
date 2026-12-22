@@ -3,7 +3,7 @@
 **Authority:** [SPEC.md](SPEC.md)  
 **Identity:** Existing `pyColdChainLogistics` Mod Portal listing and internal ID.  
 **Version target:** 2.0.0 (current released line: 1.4.1).  
-**Status:** Pod API feasibility, Py equipment prototypes and recipes, and dynamic half-Steel-Chest capacity progression established. A vanilla equipment/recipe/research proposal is documented and awaits approval; vanilla implementation, powered preservation, cargo recipe generation, pod energy/research and full configuration verification remain pending.
+**Status:** Pod API feasibility, Py equipment prototypes and recipes, and dynamic half-Steel-Chest capacity progression established. The vanilla equipment design is accepted and its V2 static data-stage branch is implemented; runtime preservation, cargo recipe generation, pod energy/research and full configuration verification remain pending.
 
 Work in cohesive blocks. The new specification is authoritative. Do not use the old implementation as a template. The old perishable eligibility policy is the approved data reuse. Do not implement old-save migration until the new 2.0.0 system is complete and verified.
 
@@ -50,10 +50,10 @@ The standalone feasibility lab established the core API contracts on Factorio 2.
 
 ## V. Vanilla equipment and progression
 
-This block establishes a complete vanilla-only equipment path without changing the Py recipe progression. The vanilla proposal is recorded in SPEC.md §§4, 5.1 and 7.7. Do not implement it until the user accepts the proposed recipe quantities, research costs and initial electrical demands.
+This block establishes a complete vanilla-only equipment path without changing the Py recipe progression. The accepted vanilla design is recorded in SPEC.md §§4, 5.1 and 7.7.
 
-- [x] V1 — Prepare the vanilla equipment, recipe, research and initial electrical-demand proposal in SPEC.md. Documentation only; proposal awaits user review and approval.
-- [ ] V2 — After approval, implement the vanilla data-stage branch: Cooling Unit recipe, Refrigerated Steel Chest, Freezer Steel Chest, vanilla powered inserter counterparts, and vanilla recipe variants for Empty Pod, Packer and Unpacker. Preserve shared output identities where specified. Keep the Py branch intact; do not require Py prototypes in a vanilla installation or load duplicate recipe variants.
+- [x] V1 — Prepare and document the accepted vanilla equipment, recipe, research and initial electrical-demand design in SPEC.md.
+- [x] V2 — Implement the mutually exclusive vanilla data-stage branch: Cooling Unit, Refrigerated Steel Chest, Freezer Steel Chest, base-game powered inserter counterparts, optional Space Age Stack Inserter counterpart, vanilla recipe variants for Empty Pod, Packer and Unpacker, and the hidden native refrigeration electrical interface. Add the agreed Thermal Engineering and Cryogenic Engineering capability unlocks. Preserve shared output identities; keep the Py branch unchanged; do not require Py prototypes in vanilla or register duplicate recipe variants.
 - [ ] V3 — Integrate the vanilla Refrigerated Steel Chest and Freezer Steel Chest into the shared thermal facility lifecycle. Apply the refrigerator/freezer temperature progression and their approved electrical demands. Preserve the native Steel Chest inventory size and behaviour. Do not add per-tick world scans or a separate thermal implementation.
 - [ ] V4 — After V2/V3 establish the complete facility set, perform an explicitly approved read-only loaded-prototype inventory audit for every supported configuration: vanilla without Py, vanilla Space Age, Full Py, PyHardMode and supported Pyanodons Space Age combinations. Report each facility's relevant inventories individually and as an aggregate whole-facility scan cost; do not substitute source-file estimates for final loaded capacities.
 - [ ] V5 — Feed the audit into D4.1. Calculate `B_min = max_f(sum_i S_i)` across all relevant inventories belonging to each facility type. Treat this only as the minimum allowance that can fit one complete facility scan, not as the total scheduler budget or a sustainable-throughput guarantee. Evaluate total facility workload and revisit intervals separately.

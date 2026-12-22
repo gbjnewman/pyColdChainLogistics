@@ -5,7 +5,7 @@
 **Current released version:** 1.4.1  
 **Redesigned release target:** 2.0.0  
 **Date:** 20 December 2026  
-**Status:** Core API feasibility established; pod maximum-capacity rule and five-quality progression agreed. Vanilla equipment and progression are proposed in §5.1 and §7.7 and await approval; cargo-specific recipe quantities and implementation remain pending.
+**Status:** Core API feasibility established; pod maximum-capacity rule and five-quality progression agreed. Vanilla equipment and progression are accepted design and its V2 static data-stage branch is implemented; runtime integration, cargo-specific recipe quantities and verification remain pending.
 
 This document is the product and engineering authority for 2.0.0. The old implementation is not the design reference. The previous perishable eligibility policy is explicitly reused; old code, prototypes, research, architecture and tests are not requirements.
 
@@ -157,10 +157,10 @@ Use electricity only. The agreed baseline thermal demand, independent of cargo q
 | Freezer Warehouse | 4 | 2 MW | 500 kW |
 | Packer | 1 | 500 kW | 125 kW |
 | Unpacker | 1 | 500 kW | 125 kW |
-| Refrigerated Steel Chest (vanilla proposal) | 1 | 100 kW | 25 kW |
-| Freezer Steel Chest (vanilla proposal) | 1 | 500 kW | 125 kW |
+| Refrigerated Steel Chest (vanilla design) | 1 | 100 kW | 25 kW |
+| Freezer Steel Chest (vanilla design) | 1 | 500 kW | 125 kW |
 
-Packer and Unpacker charging demand is additional to cooling demand. Thermal Efficiency scales both active cooling and maintenance demand by the fraction in the progression table; it does not change the cooling or warming rates. The two vanilla chest rows are initial balance proposals pending review; they are not approved values until the vanilla design is accepted.
+Packer and Unpacker charging demand is additional to cooling demand. Thermal Efficiency scales both active cooling and maintenance demand by the fraction in the progression table; it does not change the cooling or warming rates. The two vanilla chest rows are the accepted initial design values for implementation; their gameplay balance remains unmeasured and must be reviewed during V3 integration.
 
 - Full-power cooling rate: 0.5°C per nominal game second (30°C/min).
 - Unpowered warming rate: 1/6°C per nominal game second (10°C/min).
@@ -230,13 +230,13 @@ The following are the agreed, complete science-pack requirements for the Py rese
 | Energy Storage | 4 | Automation + Py1 + Logistic + Military + Py2 + Chemical + Py3 + Production + Py4 |
 | Energy Storage | 5 | Automation + Logistic + Chemical + Py3 + Production + Py4 + Utility |
 
-These are the full pack sets for each Py stage; do not implicitly add packs from earlier stages or substitute later packs. None of these Py research gates requires Space Science or Space Age-only research. A separate vanilla-only research progression is proposed in §5.1; it uses only base-game science packs and does not alter the Py gates.
+These are the full pack sets for each Py stage; do not implicitly add packs from earlier stages or substitute later packs. None of these Py research gates requires Space Science or Space Age-only research. A separate vanilla-only research progression is defined in §5.1; it uses only base-game science packs and does not alter the Py gates.
 
 In the Py branch, the first pod is unlocked by Cryogenic Engineering at early Py1. Thermal Efficiency is split into five linked two-level research stages, and Energy Storage into five linked single-level stages. Each technology stage must have a fixed science-pack list: Factorio does not allow the required pack list to change between levels of one technology. Link the stages in order rather than trying to vary the packs inside a single multi-level technology.
 
-### 5.1 Vanilla science-pack progression (proposal; pending approval)
+### 5.1 Vanilla science-pack progression (accepted design)
 
-This research branch is for vanilla Factorio without Pyanodons modules, including vanilla Space Age. It reuses the same Thermal Efficiency effects and Energy Storage effects defined above; only the science-pack costs and prerequisites differ from the Py branch. These are proposed initial costs for review, not measured balance results.
+This research branch is for vanilla Factorio without Pyanodons modules, including vanilla Space Age. It reuses the same Thermal Efficiency effects and Energy Storage effects defined above; only the science-pack costs and prerequisites differ from the Py branch. These are the accepted initial research costs; gameplay balance has not yet been measured.
 
 **Capability unlocks**
 
@@ -530,7 +530,7 @@ Both unlock through Cryogenic Engineering. One Cooling Unit per machine provides
 
 The earlier draft used Fast Inserters in these machine recipes. Use Burner Inserters instead: Py moves the ordinary inserter recipe to Logistics, so Fast Inserters would risk making the packer/unpacker unavailable at the agreed early-Py1 pod introduction. The burner inserters are consumed as mechanical handling components; the packer and unpacker themselves remain electrically powered.
 
-### 7.7 Vanilla-only equipment recipe variants (proposal; pending approval)
+### 7.7 Vanilla-only equipment recipe variants (accepted design)
 
 The following recipes are selected when the supported configuration is vanilla without Pyanodons equipment prototypes. They use only base-game ingredients and technology. They do not alter the Py recipes above. The shared thermal, electrical, preservation, pod and scheduler mechanics remain the same.
 
@@ -646,7 +646,7 @@ Both machines unlock through Cryogenic Engineering. They remain electrically pow
 
 The vanilla Thermal Engineering and Cryogenic Engineering prerequisites, science-pack sets, unit counts and times are defined in §5.1. Thermal Efficiency and Energy Storage retain the same ten-level and five-level effects and caps as the Py branch, using the vanilla science progression in §5.1. No Py science pack, Space Science or Space Age-specific science pack is required.
 
-The proposed recipe quantities, research costs and vanilla chest power demands above are initial design values for user review. They are not approved balance values and must not be treated as implementation authority until accepted.
+The recipe quantities and research costs above are accepted initial design values. The vanilla chest electrical demands are accepted initial values for V3 integration; all remain subject to gameplay balance review after implementation.
 
 ### 7.8 Research and ingredient progression
 
