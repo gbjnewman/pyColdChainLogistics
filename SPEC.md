@@ -166,7 +166,7 @@ The initial scheduler is deliberately simple. Its first implementation uses a fi
 - **Electrical collection:** Do not configure the next EEI collection window before the scheduler has selected `next_due_tick`. Separate accounting of the completed interval from configuration of the next interval. After the next due tick is known, set the input-flow limit from the current requested watts and size the buffer for the planned interval plus one tick of bounded scheduling slack. If actual service is later than that window, report the overdue/saturation risk and credit only energy actually received. Do not invent energy or add an unbounded reserve to hide sustained backlog. An early visit resets the next collection window from its actual visit tick.
 - **Scope:** Visit registered facilities only. Do not scan the world or unrestricted inventories every tick. Keep scheduler selection, thermal/electrical accounting and native stack preservation as separate responsibilities connected at one facility visit.
 
-### D4.2 proposed scheduler structure
+### D4.2 accepted scheduler structure
 
 Use one indexed binary min-heap containing one entry per registered facility. Order entries by `(next_due_tick, unit_number)`. The facility registry remains keyed by unit number; each facility entry stores its heap position, next due tick, last accounting tick and cached whole-facility scan cost. Update or remove an entry directly through its heap position. Do not create duplicate stale heap entries, split facilities into chunks, or maintain a second scheduling queue.
 
@@ -181,7 +181,7 @@ The historical scheduler is reference material only. Reuse the heap concept if u
 
 The five-candidate selection rule is deliberately bounded. Temporarily inspect candidates in heap order, choose the first complete scan that fits, and restore all skipped entries unchanged. If none of the five fits, stop searching that queue for the tick. Due work always takes priority over early work. The early-visit lead window is derived from remaining slot budget, not a separate fixed cadence.
 
-D4.2 remains a proposal for maintainer review. Do not implement D4.3 until this structure and selection policy are accepted.
+This structure and selection policy were accepted in PR #186. D4.3 implements the scheduler core in `runtime/scheduler.lua`, using the existing `storage.thermal_facilities` registry as the single unit-number-keyed facility registry. D4.4 connects the scheduler's visit callback to thermal/electrical accounting and the one-pass freshness scan.
 
 ### Stationary electrical behaviour
 

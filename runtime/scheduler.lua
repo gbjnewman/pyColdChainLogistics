@@ -1,0 +1,421 @@
+-- Bounded facility scheduler: SPEC.md §4.
+-- storage.thermal_facilities remains the single unit-number-keyed facility registry.
+local Perishables = require("shared.perishables")
+local M = {}
+
+local MAX_CANDIDATES = 5
+local MAX_EARLY_LEAD_TICKS = 4
+local SLOT_BUDGET_MULTIPLIER = 4
+
+local FACILITY_INVENTORIES = {
+    ["cc-refrigerated-shed"] = {defines.inventory.chest},
+    ["cc-refrigerated-storehouse"] = {defines.inventory.chest},
+    ["cc-refrigerated-steel-chest"] = {defines.inventory.chest},
+    ["cc-freezer-steel-chest"] = {defines.inventory.chest},
+    ["cc-freezer-warehouse"] = {defines.inventory.chest},
+    ["cc-packer"] = {defines.inventory.crafter_input, defines.inventory.crafter_output},
+    ["cc-unpacker"] = {defines.inventory.crafter_input, defines.inventory.crafter_output}
+}
+
+local function facilities()
+    storage.thermal_facilities = storage.thermal_facilities or {}
+    return storage.thermal_facilities
+end
+
+local function state()
+    if not storage.facility_scheduler or storage.facility_scheduler.schema ~= 1 then
+        storage.facility_scheduler = {schema = 1, heap = {}}
+    end
+    return storage.facility_scheduler
+end
+
+local function supported_qualities()
+    return Perishables.get_supported_qualities(prototypes.quality)
+end
+
+local function inventory_capacity(prototype, index, qualities)
+    local maximum = 0
+
+    if #qualities == 0 then
+        maximum = prototype.get_inventory_size(index) or 0
+    else
+        for _, quality in ipairs(qualities) do
+            local size = prototype.get_inventory_size(index, quality.prototype) or 0
+            maximum = math.max(maximum, size)
+        end
+    end
+
+    assert(maximum > 0, "Missing scheduled inventory " .. tostring(index)
+        .. " on " .. prototype.name)
+    return maximum
+end
+
+local function build_capacity_cache()
+    local qualities = supported_qualities()
+    local capacities = {}
+    local maximum_scan = 0
+
+    for name, inventory_indices in pairs(FACILITY_INVENTORIES) do
+        local prototype = prototypes.entity[name]
+        if prototype then
+            local scan_cost = 0
+            for _, index in ipairs(inventory_indices) do
+                scan_cost = scan_cost + inventory_capacity(prototype, index, qualities)
+            end
+            capacities[name] = scan_cost
+            maximum_scan = math.max(maximum_scan, scan_cost)
+        end
+    end
+
+    return capacities, maximum_scan
+end
+
+local function minimum_spoil_duration()
+    local qualities = supported_qualities()
+    local active_mods = script.active_mods or {}
+    local minimum = nil
+
+    for _, prototype in pairs(prototypes.item) do
+        if #qualities == 0 then
+            if Perishables.is_eligible(prototype, active_mods) then
+                local ticks = Perishables.get_spoil_ticks(prototype)
+                if ticks > 0 and (not minimum or ticks < minimum) then minimum = ticks end
+            end
+        else
+            for _, quality in ipairs(qualities) do
+                if Perishables.is_eligible(prototype, active_mods, quality.prototype) then
+                    local ticks = Perishables.get_spoil_ticks(prototype, quality.prototype)
+                    if ticks > 0 and (not minimum or ticks < minimum) then minimum = ticks end
+                end
+            end
+        end
+    end
+
+    return minimum
+end
+
+local function next_due_tick(last_accounted_tick, earliest_spoil_tick, minimum_spoil_ticks)
+    local due = earliest_spoil_tick and (earliest_spoil_tick - 1) or nil
+    if minimum_spoil_ticks then
+        local discovery_due = last_accounted_tick + minimum_spoil_ticks - 1
+        if not due or discovery_due < due then due = discovery_due end
+    end
+    return due
+end
+
+local function less(heap_state, left_id, right_id)
+    local registry = facilities()
+    local left = registry[left_id]
+    local right = registry[right_id]
+    if left.next_due_tick ~= right.next_due_tick then
+        return left.next_due_tick < right.next_due_tick
+    end
+    return left_id < right_id
+end
+
+local function swap(heap_state, left, right)
+    local heap = heap_state.heap
+    local registry = facilities()
+    local left_id, right_id = heap[left], heap[right]
+    heap[left], heap[right] = right_id, left_id
+    registry[left_id].heap_index = right
+    registry[right_id].heap_index = left
+end
+
+local function sift_up(heap_state, index)
+    local heap = heap_state.heap
+    while index > 1 do
+        local parent = math.floor(index / 2)
+        if not less(heap_state, heap[index], heap[parent]) then break end
+        swap(heap_state, index, parent)
+        index = parent
+    end
+end
+
+local function sift_down(heap_state, index)
+    local heap = heap_state.heap
+    while index * 2 <= #heap do
+        local left = index * 2
+        local right = left + 1
+        local smallest = left
+        if right <= #heap and less(heap_state, heap[right], heap[left]) then
+            smallest = right
+        end
+        if not less(heap_state, heap[smallest], heap[index]) then break end
+        swap(heap_state, index, smallest)
+        index = smallest
+    end
+end
+
+local function push(heap_state, unit_number, facility)
+    if not facility.next_due_tick then return end
+    assert(not facility.heap_index, "Duplicate scheduler entry: " .. unit_number)
+    local heap = heap_state.heap
+    heap[#heap + 1] = unit_number
+    facility.heap_index = #heap
+    sift_up(heap_state, #heap)
+end
+
+local function pop(heap_state)
+    local heap = heap_state.heap
+    if #heap == 0 then return nil end
+
+    local registry = facilities()
+    local removed_id = heap[1]
+    local last_id = table.remove(heap)
+    local removed = registry[removed_id]
+    if removed then removed.heap_index = nil end
+
+    if #heap > 0 then
+        heap[1] = last_id
+        registry[last_id].heap_index = 1
+        sift_down(heap_state, 1)
+    end
+
+    return removed_id
+end
+
+local function remove_from_heap(heap_state, facility)
+    local index = facility.heap_index
+    if not index then return end
+
+    local heap = heap_state.heap
+    local last_id = table.remove(heap)
+    facility.heap_index = nil
+
+    if index <= #heap then
+        heap[index] = last_id
+        facilities()[last_id].heap_index = index
+        if index > 1 and less(heap_state, last_id, heap[math.floor(index / 2)]) then
+            sift_up(heap_state, index)
+        else
+            sift_down(heap_state, index)
+        end
+    end
+end
+
+local function select_candidate(heap_state, latest_due_tick, remaining_slots)
+    local registry = facilities()
+    local skipped = {}
+    local inspected = 0
+    local selected_id = nil
+
+    while #heap_state.heap > 0 and inspected < MAX_CANDIDATES do
+        local unit_number = heap_state.heap[1]
+        local facility = registry[unit_number]
+
+        if not facility then
+            pop(heap_state)
+        elseif facility.next_due_tick > latest_due_tick then
+            break
+        else
+            pop(heap_state)
+            inspected = inspected + 1
+            if facility.scan_cost <= remaining_slots then
+                selected_id = unit_number
+                break
+            end
+            skipped[#skipped + 1] = unit_number
+        end
+    end
+
+    for _, unit_number in ipairs(skipped) do
+        local facility = registry[unit_number]
+        if facility and facility.scheduler_registered then
+            push(heap_state, unit_number, facility)
+        end
+    end
+
+    return selected_id, selected_id and registry[selected_id] or nil
+end
+
+local function due_work_pending(heap_state, tick, visited)
+    local registry = facilities()
+    local first = heap_state.heap[1]
+    if first and registry[first].next_due_tick <= tick then return true end
+
+    for _, entry in ipairs(visited) do
+        local facility = entry.facility
+        if registry[entry.unit_number] == facility
+            and facility.scheduler_registered
+            and facility.next_due_tick
+            and facility.next_due_tick <= tick then
+            return true
+        end
+    end
+
+    return false
+end
+
+function M.init()
+    local heap_state = state()
+    local registry = facilities()
+    local capacities, maximum_scan = build_capacity_cache()
+
+    heap_state.heap = {}
+    heap_state.capacity_by_entity = capacities
+    heap_state.max_scan_slots = maximum_scan
+    heap_state.slots_per_tick = maximum_scan * SLOT_BUDGET_MULTIPLIER
+    heap_state.minimum_spoil_ticks = minimum_spoil_duration()
+    heap_state.last_run_tick = nil
+
+    for unit_number, facility in pairs(registry) do
+        facility.heap_index = nil
+        local entity = facility.entity
+        local cost = entity and entity.valid and capacities[entity.name] or nil
+
+        if cost then
+            facility.scan_cost = cost
+            facility.scheduler_registered = true
+            facility.last_accounted_tick = facility.last_accounted_tick or game.tick
+            facility.next_due_tick = next_due_tick(
+                facility.last_accounted_tick,
+                facility.earliest_spoil_tick,
+                heap_state.minimum_spoil_ticks
+            )
+            push(heap_state, unit_number, facility)
+        else
+            facility.scan_cost = nil
+            facility.scheduler_registered = nil
+            facility.next_due_tick = nil
+        end
+    end
+end
+
+-- Call after the thermal owner adds its record to storage.thermal_facilities.
+function M.register(unit_number, tick)
+    local heap_state = state()
+    local facility = assert(facilities()[unit_number],
+        "Facility must be registered before scheduling: " .. tostring(unit_number))
+    local entity = assert(facility.entity and facility.entity.valid and facility.entity,
+        "Cannot schedule an invalid facility: " .. tostring(unit_number))
+    local cost = assert(heap_state.capacity_by_entity[entity.name],
+        "No inventory capacity cached for: " .. entity.name)
+
+    if facility.scheduler_registered and facility.scan_cost == cost then return facility end
+    remove_from_heap(heap_state, facility)
+
+    facility.scan_cost = cost
+    facility.scheduler_registered = true
+    facility.last_accounted_tick = facility.last_accounted_tick or tick or game.tick
+    facility.earliest_spoil_tick = nil
+    facility.next_due_tick = next_due_tick(
+        facility.last_accounted_tick,
+        nil,
+        heap_state.minimum_spoil_ticks
+    )
+    push(heap_state, unit_number, facility)
+    return facility
+end
+
+-- Removes scheduler membership only; the thermal owner removes the registry record.
+function M.remove(unit_number)
+    local facility = facilities()[unit_number]
+    if not facility then return false end
+
+    remove_from_heap(state(), facility)
+    facility.heap_index = nil
+    facility.scan_cost = nil
+    facility.scheduler_registered = nil
+    facility.next_due_tick = nil
+    facility.earliest_spoil_tick = nil
+    return true
+end
+
+function M.get_scan_cost(entity_name)
+    return state().capacity_by_entity and state().capacity_by_entity[entity_name]
+end
+
+function M.get_slot_budget()
+    return state().slots_per_tick or 0
+end
+
+-- visit(unit_number, facility_state, tick) applies the elapsed preservation
+-- credit in one inventory pass and returns the earliest future native spoil_tick.
+-- Return nil if no eligible stack remains, or false if the facility was removed.
+function M.run(tick, visit)
+    assert(type(tick) == "number" and tick >= 0, "Invalid scheduler tick")
+    assert(type(visit) == "function", "Scheduler visit callback is required")
+
+    local heap_state = state()
+    local registry = facilities()
+    if heap_state.last_run_tick == tick then return 0 end
+    heap_state.last_run_tick = tick
+
+    local remaining = heap_state.slots_per_tick or 0
+    local used = 0
+    local visited = {}
+
+    local function service(unit_number, facility)
+        visited[#visited + 1] = {unit_number = unit_number, facility = facility}
+        local cost = facility.scan_cost
+        local earliest = visit(unit_number, facility, tick)
+
+        if registry[unit_number] ~= facility or not facility.scheduler_registered then
+            return
+        end
+        if earliest == false then
+            M.remove(unit_number)
+            return
+        end
+        assert(earliest == nil or (type(earliest) == "number" and earliest > tick),
+            "Visit must return a future spoil_tick or nil")
+
+        facility.last_accounted_tick = tick
+        facility.earliest_spoil_tick = earliest
+        facility.next_due_tick = next_due_tick(
+            tick,
+            earliest,
+            heap_state.minimum_spoil_ticks
+        )
+        remaining = remaining - cost
+        used = used + cost
+    end
+
+    local ok, err = pcall(function()
+        -- Due facilities always take priority.
+        while remaining > 0 do
+            local unit_number, facility = select_candidate(heap_state, tick, remaining)
+            if not unit_number then break end
+            service(unit_number, facility)
+        end
+
+        -- Only use residual capacity early when no due work remains.
+        while remaining > 0 and not due_work_pending(heap_state, tick, visited) do
+            local lead = math.min(
+                math.ceil(remaining / heap_state.max_scan_slots),
+                MAX_EARLY_LEAD_TICKS
+            )
+            if lead <= 0 then break end
+
+            local unit_number, facility = select_candidate(
+                heap_state,
+                tick + lead,
+                remaining
+            )
+            if not unit_number then break end
+            if facility.next_due_tick <= tick then
+                push(heap_state, unit_number, facility)
+                break
+            end
+
+            service(unit_number, facility)
+        end
+    end)
+
+    -- Selected facilities stay out of the heap until this tick ends.
+    for _, entry in ipairs(visited) do
+        local facility = entry.facility
+        if registry[entry.unit_number] == facility
+            and facility.scheduler_registered
+            and facility.next_due_tick
+            and not facility.heap_index then
+            push(heap_state, entry.unit_number, facility)
+        end
+    end
+
+    if not ok then error(err, 0) end
+    return used, remaining
+end
+
+return M
