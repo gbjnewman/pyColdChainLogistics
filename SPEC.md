@@ -232,7 +232,7 @@ The following are the agreed, complete science-pack requirements for each resear
 
 These are the full pack sets for each Py stage; do not implicitly add packs from earlier stages or substitute later packs. None of these Py research gates requires Space Science or Space Age-only research. A separate vanilla-only research progression is proposed in §5.1; it uses only base-game science packs and does not alter the Py gates.
 
-The first pod is unlocked by Cryogenic Engineering at early Py1. Thermal Efficiency is split into five linked two-level research stages, and Energy Storage into five linked single-level stages. Each technology stage must have a fixed science-pack list: Factorio does not allow the required pack list to change between levels of one technology. Link the stages in order rather than trying to vary the packs inside a single multi-level technology.
+In the Py branch, the first pod is unlocked by Cryogenic Engineering at early Py1. Thermal Efficiency is split into five linked two-level research stages, and Energy Storage into five linked single-level stages. Each technology stage must have a fixed science-pack list: Factorio does not allow the required pack list to change between levels of one technology. Link the stages in order rather than trying to vary the packs inside a single multi-level technology.
 
 ### 5.1 Vanilla science-pack progression (proposal; pending approval)
 
@@ -255,7 +255,7 @@ This research branch is for vanilla Factorio without Pyanodons modules, includin
 | Thermal Efficiency 7 | 7–8 | 250 | 30 s | Automation + Logistic + Chemical + Production + Utility |
 | Thermal Efficiency 9 | 9–10 | 300 | 30 s | Automation + Logistic + Chemical + Production + Utility |
 
-The first Thermal Efficiency stage requires Thermal Engineering. The second stage also requires Cryogenic Engineering; each later stage requires the preceding stage. This allows early refrigeration improvement before deep freezing is unlocked, while later research improves both capabilities.
+The shared technology identities are `cc-thermal-efficiency-1`, `cc-thermal-efficiency-3`, `cc-thermal-efficiency-5`, `cc-thermal-efficiency-7` and `cc-thermal-efficiency-9`, in both Py and vanilla branches. The first stage requires `cc-thermal-engineering`. The second stage also requires `cc-cryogenic-engineering`; each later stage requires the preceding stage. This allows early refrigeration improvement before deep freezing is unlocked, while later research improves both capabilities.
 
 **Energy Storage** uses five linked single-level technologies. Unit counts are per level.
 
@@ -267,7 +267,7 @@ The first Thermal Efficiency stage requires Thermal Engineering. The second stag
 | Energy Storage 4 | 4 | 250 | 30 s | Automation + Logistic + Chemical + Production + Utility |
 | Energy Storage 5 | 5 | 300 | 30 s | Automation + Logistic + Chemical + Production + Utility |
 
-Energy Storage 1 requires Cryogenic Engineering; each later level requires the preceding level. The existing reserve effect remains unchanged: each level adds 20% of base reserve, reaching 2× at level 5.
+The shared technology identities are `cc-energy-storage-1` through `cc-energy-storage-5`, in both Py and vanilla branches. Energy Storage 1 requires `cc-cryogenic-engineering`; each later level requires the preceding level. The existing reserve effect remains unchanged: each level adds 20% of base reserve, reaching 2× at level 5.
 
 The vanilla progression deliberately uses the ordinary base-game production science sequence. It does not require Military Science, Space Science or any Space Age-specific science pack. The final two stages of each research line use the same pack types but higher unit counts; Space Science is intentionally not introduced merely to distinguish the final stage.
 
@@ -397,7 +397,7 @@ Cargo quality must survive packing, transit and unpacking. Each pod contains exa
 
 ## 7. Equipment and recipes
 
-This section defines the equipment recipes only. Full-load cargo-specific pod packing and unpacking recipes are deliberately excluded and remain in the separate pod-capacity design block. Sections 7.1–7.7 describe the Py recipe branch unless stated otherwise. The vanilla alternatives in §7.8 use the same shared equipment identities where applicable; load exactly one supported recipe branch, never both variants for the same output.
+This section defines the equipment recipes only. Full-load cargo-specific pod packing and unpacking recipes are deliberately excluded and remain in the separate pod-capacity design block. Sections 7.1–7.7 describe the Py recipe branch unless stated otherwise. The vanilla alternatives in §7.7 use the same shared equipment identities where applicable; load exactly one supported recipe branch, never both variants for the same output.
 
 There is exactly one shared **Cooling Unit**. It is a component used by equipment that actually performs refrigeration. There are no Cooling Unit tiers or MK variants.
 
@@ -442,7 +442,7 @@ These recipes produce new refrigerated counterparts by consuming the correspondi
 
 Both recipes are unlocked by Thermal Engineering. The one-unit/two-unit distinction is a fixed equipment-size choice: a shed is the smaller facility; a storehouse is the larger one. These counts are not calculated from inventory slots and do not change with PyHardMode's inventory-size setting.
 
-This Py recipe set covers the basic shed and basic storehouse only. Vanilla steel-chest counterparts are specified in §7.8. PyIndustry deposit and logistic-role variants remain excluded. The latter are a separate design decision; PyIndustry's logistic-container research itself requires Automation, Logistic and Chemical science, so including those variants here would pull the local refrigeration equipment into a substantially later progression stage.
+This Py recipe set covers the basic shed and basic storehouse only. Vanilla steel-chest counterparts are specified in §7.7. PyIndustry deposit and logistic-role variants remain excluded. The latter are a separate design decision; PyIndustry's logistic-container research itself requires Automation, Logistic and Chemical science, so including those variants here would pull the local refrigeration equipment into a substantially later progression stage.
 
 ### 7.3 Cold-chain inserters
 
@@ -457,7 +457,7 @@ Each supported powered inserter counterpart consumes its corresponding ordinary 
 | Copper cable | 5 |
 | Cooling Unit | 1 |
 
-Apply this Py recipe to the supported source prototypes: `inserter`, `long-handed-inserter`, `fast-inserter`, `bulk-inserter`, and `py-stack-inserter` where that Py prototype is present. The vanilla counterpart list and recipe variant are specified in §7.8. Each gets one Cooling Unit; do not scale the component count by inserter throughput. The source inserter remains an ingredient, so its existing recipe and technology progression are preserved.
+Apply this Py recipe to the supported source prototypes: `inserter`, `long-handed-inserter`, `fast-inserter`, `bulk-inserter`, and `py-stack-inserter` where that Py prototype is present. The vanilla counterpart list and recipe variant are specified in §7.7. Each gets one Cooling Unit; do not scale the component count by inserter throughput. The source inserter remains an ingredient, so its existing recipe and technology progression are preserved.
 
 Thermal Engineering unlocks the cold-chain recipes. A recipe cannot be crafted until its corresponding ordinary inserter is also available. Do not create a burner-inserter counterpart; burner inserters have no electrical supply for active refrigeration.
 
@@ -530,15 +530,15 @@ Both unlock through Cryogenic Engineering. One Cooling Unit per machine provides
 
 The earlier draft used Fast Inserters in these machine recipes. Use Burner Inserters instead: Py moves the ordinary inserter recipe to Logistics, so Fast Inserters would risk making the packer/unpacker unavailable at the agreed early-Py1 pod introduction. The burner inserters are consumed as mechanical handling components; the packer and unpacker themselves remain electrically powered.
 
-### 7.8 Vanilla-only equipment recipe variants (proposal; pending approval)
+### 7.7 Vanilla-only equipment recipe variants (proposal; pending approval)
 
 The following recipes are selected when the supported configuration is vanilla without Pyanodons equipment prototypes. They use only base-game ingredients and technology. They do not alter the Py recipes above. The shared thermal, electrical, preservation, pod and scheduler mechanics remain the same.
 
 If PyIndustry's required basic facility prototypes are present in a supported Full Py/PyHardMode configuration, use the Py recipe branch. If no PyIndustry content is installed, use this vanilla branch. If PyIndustry is active but its required supported facility prototypes are incomplete, report the unsupported partial configuration rather than silently substituting vanilla recipes into a partial Py installation. Never register two recipe variants for the same output.
 
-#### 7.8.1 Cooling Unit — vanilla recipe
+#### 7.7.1 Cooling Unit — vanilla recipe
 
-The output remains \`cc-cooling-unit\`; only the recipe ingredients differ from the Py variant.
+The output remains `cc-cooling-unit`; only the recipe ingredients differ from the Py variant.
 
 | Ingredient | Quantity |
 |---|---:|
@@ -549,9 +549,9 @@ The output remains \`cc-cooling-unit\`; only the recipe ingredients differ from 
 
 One recipe produces one Cooling Unit in 5 seconds. Thermal Engineering unlocks it.
 
-#### 7.8.2 Vanilla stationary storage
+#### 7.7.2 Vanilla stationary storage
 
-**Refrigerated Steel Chest** — prototype \`cc-refrigerated-steel-chest\`.
+**Refrigerated Steel Chest** — prototype `cc-refrigerated-steel-chest`.
 
 Clone the vanilla Steel Chest's storage capacity and native container behaviour. Change only the prototype identity, localisation, recipe and cold-chain thermal role.
 
@@ -565,7 +565,7 @@ Clone the vanilla Steel Chest's storage capacity and native container behaviour.
 
 Unlock: Thermal Engineering. It uses the refrigerator temperature progression in §4 and the proposed 100 kW active / 25 kW maintenance demand in §4.
 
-**Freezer Steel Chest** — prototype \`cc-freezer-steel-chest\`.
+**Freezer Steel Chest** — prototype `cc-freezer-steel-chest`.
 
 Clone the vanilla Steel Chest's storage capacity and native container behaviour. Change only the prototype identity, localisation, recipe and cold-chain thermal role.
 
@@ -581,9 +581,9 @@ Clone the vanilla Steel Chest's storage capacity and native container behaviour.
 
 Unlock: Cryogenic Engineering. It uses the freezer temperature progression in §4 and the proposed 500 kW active / 125 kW maintenance demand in §4. Both chest variants inherit the final loaded Steel Chest inventory size; do not hardcode a slot count or create a different capacity progression.
 
-#### 7.8.3 Vanilla cold-chain inserters
+#### 7.7.3 Vanilla cold-chain inserters
 
-Create counterparts for the base-game powered inserters \`inserter\`, \`long-handed-inserter\`, \`fast-inserter\` and \`bulk-inserter\`. If the Space Age \`stack-inserter\` prototype is present, create its counterpart too. Do not require Space Age for the vanilla base-game branch. Do not create a burner-inserter counterpart.
+Create counterparts for the base-game powered inserters `inserter`, `long-handed-inserter`, `fast-inserter` and `bulk-inserter`. If the Space Age `stack-inserter` prototype is present, create its counterpart too. Do not require Space Age for the vanilla base-game branch. Do not create a burner-inserter counterpart.
 
 Each counterpart recipe consumes:
 
@@ -595,11 +595,11 @@ Each counterpart recipe consumes:
 | Copper cable | 5 |
 | Cooling Unit | 1 |
 
-Thermal Engineering unlocks these recipes. Since each ordinary inserter remains an ingredient, its existing recipe and technology availability remain prerequisites in practice. The vanilla \`bulk-inserter\` is a base-game source; the separate \`stack-inserter\` is conditional on Space Age.
+Thermal Engineering unlocks these recipes. Since each ordinary inserter remains an ingredient, its existing recipe and technology availability remain prerequisites in practice. The vanilla `bulk-inserter` is a base-game source; the separate `stack-inserter` is conditional on Space Age.
 
-#### 7.8.4 Vanilla Empty Pod, Packer and Unpacker
+#### 7.7.4 Vanilla Empty Pod, Packer and Unpacker
 
-These outputs retain the shared identities \`cc-empty-pod\`, \`cc-packer\` and \`cc-unpacker\`. Battery replaces Py's Capacitor 1 as the vanilla recipe component representing onboard or machine electrical storage; it is a recipe ingredient, not a separate runtime energy simulation.
+These outputs retain the shared identities `cc-empty-pod`, `cc-packer` and `cc-unpacker`. Battery replaces Py's Capacitor 1 as the vanilla recipe component representing onboard or machine electrical storage; it is a recipe ingredient, not a separate runtime energy simulation.
 
 **Empty Pod**
 
@@ -642,13 +642,13 @@ Unlock: Cryogenic Engineering.
 
 Both machines unlock through Cryogenic Engineering. They remain electrically powered machines; burner inserters are consumed as mechanical components only. Their runtime freezing and pod charging behaviour is identical to the Py branch.
 
-#### 7.8.5 Vanilla research and unlock summary
+#### 7.7.5 Vanilla research and unlock summary
 
 The vanilla Thermal Engineering and Cryogenic Engineering prerequisites, science-pack sets, unit counts and times are defined in §5.1. Thermal Efficiency and Energy Storage retain the same ten-level and five-level effects and caps as the Py branch, using the vanilla science progression in §5.1. No Py science pack, Space Science or Space Age-specific science pack is required.
 
 The proposed recipe quantities, research costs and vanilla chest power demands above are initial design values for user review. They are not approved balance values and must not be treated as implementation authority until accepted.
 
-### 7.7 Research and ingredient progression
+### 7.8 Research and ingredient progression
 
 The science-pack gates remain exactly as agreed in §5.
 
@@ -671,7 +671,7 @@ This makes the first usable pod and both machines available at early Py1. Their 
 
 PyHardMode changes PyIndustry container inventory sizes through its setting, but does not change these basic building recipes. Keep the Cooling Unit counts fixed by equipment type; do not derive them from configured inventory capacity.
 
-### 7.8 Explicit scope
+### 7.9 Explicit scope
 
 - One Cooling Unit item and one recipe; no tiers or upgrades.
 - Equipment recipes in this section only. Do not generate cargo-specific full-load pod packing/unpacking recipes here.
