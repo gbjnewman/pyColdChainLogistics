@@ -25,7 +25,7 @@ The new implementation is greenfield in design. Reuse proven game data or API fa
 
 ### Refrigeration — local production
 
-Refrigeration extends the useful life of eligible goods in factory buffers and local handling chains. It applies to appropriate stationary storage roles, PyIndustry storage and cold-chain inserters. Optional AAI Loader counterparts may be added where the native loader type supports the behaviour.
+Refrigeration extends the useful life of eligible goods in factory buffers and local handling chains. It applies to the vanilla Refrigerated Steel Chest, appropriate PyIndustry storage roles and supported cold-chain inserters. Optional AAI Loader counterparts may be added where the native loader type supports the behaviour.
 
 Refrigeration is not deep freezing. Its target temperature remains above 0°C at every research level, with fully cooled shelf life increasing from 5× to 20×. It is for production buffers and local handling, not indefinite storage or long-haul transport.
 
@@ -33,7 +33,7 @@ Refrigeration is not deep freezing. Its target temperature remains above 0°C at
 
 Deep freezing is a separate capability for specialised stationary storage and long-distance transport. Initial fully cooled freezing gives 100× shelf life; cryogenic stasis is the final Thermal Efficiency achievement, not an immediate unlock.
 
-- One powered stationary freezer role provides local deep storage.
+- One powered stationary freezer role provides local deep storage: the Freezer Steel Chest in vanilla configurations and the Freezer Warehouse in the Py configuration.
 - Portable freezer pods are the long-haul solution.
 - Pods use ordinary belts, chests, trains, rockets and Space Age platform logistics.
 - **Refrigerated cargo wagons are removed from the design.**
@@ -135,11 +135,11 @@ The scheduler must balance thermal/electrical accounting and native inventory fr
 
 - **Simulation-time determinism:** All due times, elapsed intervals, work ordering and scheduling decisions use `game.tick`. Never use wall-clock time, measured UPS, `game.speed` or CPU timing to change scheduling decisions. Lower achieved UPS or a player's game-speed setting changes real-time progress, not the simulation-tick duration represented by the mechanic.
 - **No engine-time feedback:** A mod cannot query how much of Factorio's current tick-time budget remains. Do not build a runtime CPU governor or attempt to increase the slot allowance based on apparent engine idle time. Factorio performance diagnostics and explicitly authorised benchmarks may be used offline to calibrate a suitable default; they are not runtime scheduling inputs.
-- **Deterministic work allowance:** Budget work in inventory slots examined, not merely facilities visited. Empty slots count because they are still inspected. Establish a deterministic per-tick slot-work allowance. If an allowance is ever varied, it may depend only on deterministic simulation state and must produce the same decisions in multiplayer; it must never depend on hardware speed, wall-clock measurements, achieved UPS or engine timing. The numeric allowance and whether a fixed ceiling is sufficient remain D4 decisions.
+- **Deterministic work allowance:** Budget work in inventory slots examined, not merely facilities visited. Empty slots count because they are still inspected. Establish a deterministic per-tick slot-work allowance. If an allowance is ever varied, it may depend only on deterministic simulation state and must produce the same decisions in multiplayer; it must never depend on hardware speed, wall-clock measurements, achieved UPS or engine timing. The numeric allowance and whether a fixed ceiling is sufficient remain D4 decisions. The minimum allowance needed to guarantee that one indivisible whole-facility scan can fit is `B_min = max_f(sum_i S_i)`, where `S_i` is the slot count of each relevant inventory on facility type `f`. This is a lower bound for one complete facility visit, not the total scheduler budget or a sustainable-throughput calculation.
 - **Due-work priority:** Overdue and currently due facility visits take precedence over opportunistic early visits. Early work must never delay work that is due. The precise treatment of a due whole-inventory scan that does not fit the remaining allowance is to be settled in D4.1.
 - **Work-conserving early visits:** When due work has been serviced and deterministic slot budget remains, the scheduler may bring future facility visits forward to use that capacity. This is bounded look-ahead, not unrestricted pre-processing: select only facilities within a maximum lead window, and only start an early whole-inventory visit when its scan fits the available allowance. The maximum lead window remains a D4.1 decision.
 - **Early-visit accounting and phase:** An early visit accounts only for the actual elapsed ticks since that facility's previous accounting visit; it never grants preservation credit for future time. After an early visit, schedule the next visit from the actual visit tick using the selected normal interval. The facility's scheduling phase therefore moves with the early visit. Keep electrical collection-window accounting aligned with the actual interval.
-- **Prefer whole-inventory scans:** Prefer one complete scan of a facility's relevant native inventory per visit. Before introducing resumable/chunked scans, inspect actual loaded inventory capacities for the supported Full Py and PyHardMode configurations and estimate the resulting work. Add resumable processing only if those real capacities make whole-inventory visits unsuitable; its cursor and inventory-mutation semantics must then be specified explicitly. Do not add per-slot history, item identity tracking or transfer detection.
+- **Prefer whole-inventory scans:** Prefer one complete scan of a facility's relevant native inventories per visit. Before introducing resumable/chunked scans, inspect actual loaded capacities in every supported configuration: vanilla without Py, vanilla Space Age, Full Py, PyHardMode and supported Pyanodons Space Age combinations. Sum all relevant inventories belonging to each facility when calculating its indivisible scan cost; a machine with input and output inventories is not represented by its largest single inventory. Add resumable processing only if those real capacities make whole-inventory visits unsuitable; its cursor and inventory-mutation semantics must then be specified explicitly. Do not add per-slot history, item identity tracking or transfer detection.
 - **Fairness and overload:** A facility must not monopolise the work allowance or starve other due facilities. Define deterministic tie-breaking and fair service under sustained backlog. Never run unlimited catch-up or replay every missed nominal visit. When a delayed facility is eventually visited, account for the full actual elapsed interval once, apply the agreed per-visit freshness credit without truncating it, and schedule its next visit from the actual visit tick. Items that have already spoiled cannot be restored. D4.1 must define how a growing backlog and any indivisible scan overrun are handled.
 - **Electrical collection window:** Coordinate each facility's revisit interval and any early-visit rescheduling with the EEI input-flow limit and buffer capacity. A late visit can allow the buffer to saturate and lose potential energy delivery; credit only the energy actually received, never infer or invent missing supply. The overdue indication is a warning of saturation risk, not proof that energy was lost. Avoid unnecessarily large reserve buffers, but include justified bounded slack if the selected workload policy needs it. Early visits shorten the actual collection interval and must not leave the next accounting window based on an obsolete due time.
 - **Scope:** Visit registered facilities only. Do not scan the world or unrestricted inventories every tick. Keep scheduler selection, thermal/electrical accounting and native stack preservation as separate responsibilities connected at one facility visit.
@@ -157,8 +157,10 @@ Use electricity only. The agreed baseline thermal demand, independent of cargo q
 | Freezer Warehouse | 4 | 2 MW | 500 kW |
 | Packer | 1 | 500 kW | 125 kW |
 | Unpacker | 1 | 500 kW | 125 kW |
+| Refrigerated Steel Chest (vanilla proposal) | 1 | 100 kW | 25 kW |
+| Freezer Steel Chest (vanilla proposal) | 1 | 500 kW | 125 kW |
 
-Packer and Unpacker charging demand is additional to cooling demand. Thermal Efficiency scales both active cooling and maintenance demand by the fraction in the progression table; it does not change the cooling or warming rates.
+Packer and Unpacker charging demand is additional to cooling demand. Thermal Efficiency scales both active cooling and maintenance demand by the fraction in the progression table; it does not change the cooling or warming rates. The two vanilla chest rows are initial balance proposals pending review; they are not approved values until the vanilla design is accepted.
 
 - Full-power cooling rate: 0.5°C per nominal game second (30°C/min).
 - Unpowered warming rate: 1/6°C per nominal game second (10°C/min).
@@ -228,9 +230,46 @@ The following are the agreed, complete science-pack requirements for each resear
 | Energy Storage | 4 | Automation + Py1 + Logistic + Military + Py2 + Chemical + Py3 + Production + Py4 |
 | Energy Storage | 5 | Automation + Logistic + Chemical + Py3 + Production + Py4 + Utility |
 
-These are the full pack sets for each stage; do not implicitly add packs from earlier stages or substitute later packs. None of these research gates requires Space Science or Space Age-only research.
+These are the full pack sets for each Py stage; do not implicitly add packs from earlier stages or substitute later packs. None of these Py research gates requires Space Science or Space Age-only research. A separate vanilla-only research progression is proposed in §5.1; it uses only base-game science packs and does not alter the Py gates.
 
 The first pod is unlocked by Cryogenic Engineering at early Py1. Thermal Efficiency is split into five linked two-level research stages, and Energy Storage into five linked single-level stages. Each technology stage must have a fixed science-pack list: Factorio does not allow the required pack list to change between levels of one technology. Link the stages in order rather than trying to vary the packs inside a single multi-level technology.
+
+### 5.1 Vanilla science-pack progression (proposal; pending approval)
+
+This research branch is for vanilla Factorio without Pyanodons modules, including vanilla Space Age. It reuses the same Thermal Efficiency effects and Energy Storage effects defined above; only the science-pack costs and prerequisites differ from the Py branch. These are proposed initial costs for review, not measured balance results.
+
+**Capability unlocks**
+
+| Research | Prerequisites | Unit count | Unit time | Science packs | Unlocks |
+|---|---|---:|---:|---|---|
+| Thermal Engineering | Steel Processing, Electronics | 50 | 15 s | Automation | Cooling Unit, Refrigerated Steel Chest and available vanilla cold-chain inserters |
+| Cryogenic Engineering | Thermal Engineering, Battery, Chemical Science Pack | 100 | 30 s | Automation + Logistic + Chemical | Freezer Steel Chest, Empty Pod, Packer and Unpacker |
+
+**Thermal Efficiency** uses five linked technologies, each granting two levels. Unit counts are per level.
+
+| Technology | Thermal Efficiency levels | Unit count | Unit time | Science packs |
+|---|---:|---:|---:|---|
+| Thermal Efficiency 1 | 1–2 | 100 | 30 s | Automation + Logistic |
+| Thermal Efficiency 3 | 3–4 | 150 | 30 s | Automation + Logistic + Chemical |
+| Thermal Efficiency 5 | 5–6 | 200 | 30 s | Automation + Logistic + Chemical + Production |
+| Thermal Efficiency 7 | 7–8 | 250 | 30 s | Automation + Logistic + Chemical + Production + Utility |
+| Thermal Efficiency 9 | 9–10 | 300 | 30 s | Automation + Logistic + Chemical + Production + Utility |
+
+The first Thermal Efficiency stage requires Thermal Engineering. The second stage also requires Cryogenic Engineering; each later stage requires the preceding stage. This allows early refrigeration improvement before deep freezing is unlocked, while later research improves both capabilities.
+
+**Energy Storage** uses five linked single-level technologies. Unit counts are per level.
+
+| Technology | Energy Storage level | Unit count | Unit time | Science packs |
+|---|---:|---:|---:|---|
+| Energy Storage 1 | 1 | 100 | 30 s | Automation + Logistic |
+| Energy Storage 2 | 2 | 150 | 30 s | Automation + Logistic + Chemical |
+| Energy Storage 3 | 3 | 200 | 30 s | Automation + Logistic + Chemical + Production |
+| Energy Storage 4 | 4 | 250 | 30 s | Automation + Logistic + Chemical + Production + Utility |
+| Energy Storage 5 | 5 | 300 | 30 s | Automation + Logistic + Chemical + Production + Utility |
+
+Energy Storage 1 requires Cryogenic Engineering; each later level requires the preceding level. The existing reserve effect remains unchanged: each level adds 20% of base reserve, reaching 2× at level 5.
+
+The vanilla progression deliberately uses the ordinary base-game production science sequence. It does not require Military Science, Space Science or any Space Age-specific science pack. The final two stages of each research line use the same pack types but higher unit counts; Space Science is intentionally not introduced merely to distinguish the final stage.
 
 ### Proposed pod energy progression
 
@@ -358,7 +397,7 @@ Cargo quality must survive packing, transit and unpacking. Each pod contains exa
 
 ## 7. Equipment and recipes
 
-This section defines the equipment recipes only. Full-load cargo-specific pod packing and unpacking recipes are deliberately excluded and remain in the separate pod-capacity design block.
+This section defines the equipment recipes only. Full-load cargo-specific pod packing and unpacking recipes are deliberately excluded and remain in the separate pod-capacity design block. Sections 7.1–7.7 describe the Py recipe branch unless stated otherwise. The vanilla alternatives in §7.8 use the same shared equipment identities where applicable; load exactly one supported recipe branch, never both variants for the same output.
 
 There is exactly one shared **Cooling Unit**. It is a component used by equipment that actually performs refrigeration. There are no Cooling Unit tiers or MK variants.
 
@@ -403,7 +442,7 @@ These recipes produce new refrigerated counterparts by consuming the correspondi
 
 Both recipes are unlocked by Thermal Engineering. The one-unit/two-unit distinction is a fixed equipment-size choice: a shed is the smaller facility; a storehouse is the larger one. These counts are not calculated from inventory slots and do not change with PyHardMode's inventory-size setting.
 
-This recipe set covers the basic shed and basic storehouse only. It does not add vanilla storage-chest, PyIndustry deposit or PyIndustry logistic-role variants. The latter are a separate design decision; PyIndustry's logistic-container research itself requires Automation, Logistic and Chemical science, so including those variants here would pull the local refrigeration equipment into a substantially later progression stage.
+This Py recipe set covers the basic shed and basic storehouse only. Vanilla steel-chest counterparts are specified in §7.8. PyIndustry deposit and logistic-role variants remain excluded. The latter are a separate design decision; PyIndustry's logistic-container research itself requires Automation, Logistic and Chemical science, so including those variants here would pull the local refrigeration equipment into a substantially later progression stage.
 
 ### 7.3 Cold-chain inserters
 
@@ -418,7 +457,7 @@ Each supported powered inserter counterpart consumes its corresponding ordinary 
 | Copper cable | 5 |
 | Cooling Unit | 1 |
 
-Apply this recipe to the supported source prototypes: `inserter`, `long-handed-inserter`, `fast-inserter`, `bulk-inserter`, and `py-stack-inserter` where that Py prototype is present. Each gets one Cooling Unit; do not scale the component count by inserter throughput. The source inserter remains an ingredient, so its existing recipe and technology progression are preserved.
+Apply this Py recipe to the supported source prototypes: `inserter`, `long-handed-inserter`, `fast-inserter`, `bulk-inserter`, and `py-stack-inserter` where that Py prototype is present. The vanilla counterpart list and recipe variant are specified in §7.8. Each gets one Cooling Unit; do not scale the component count by inserter throughput. The source inserter remains an ingredient, so its existing recipe and technology progression are preserved.
 
 Thermal Engineering unlocks the cold-chain recipes. A recipe cannot be crafted until its corresponding ordinary inserter is also available. Do not create a burner-inserter counterpart; burner inserters have no electrical supply for active refrigeration.
 
@@ -490,6 +529,124 @@ Both machines are powered deep-freezing facilities and pod charging stations, no
 Both unlock through Cryogenic Engineering. One Cooling Unit per machine provides its own deep-freezing capability; the pod's Cooling Unit remains a separate onboard component. The Packer's larger electrical/control component allowance is retained from the original recipe; both machines support pod charging, so this recipe difference does not imply different charging eligibility.
 
 The earlier draft used Fast Inserters in these machine recipes. Use Burner Inserters instead: Py moves the ordinary inserter recipe to Logistics, so Fast Inserters would risk making the packer/unpacker unavailable at the agreed early-Py1 pod introduction. The burner inserters are consumed as mechanical handling components; the packer and unpacker themselves remain electrically powered.
+
+### 7.8 Vanilla-only equipment recipe variants (proposal; pending approval)
+
+The following recipes are selected when the supported configuration is vanilla without Pyanodons equipment prototypes. They use only base-game ingredients and technology. They do not alter the Py recipes above. The shared thermal, electrical, preservation, pod and scheduler mechanics remain the same.
+
+If PyIndustry's required basic facility prototypes are present in a supported Full Py/PyHardMode configuration, use the Py recipe branch. If no PyIndustry content is installed, use this vanilla branch. If PyIndustry is active but its required supported facility prototypes are incomplete, report the unsupported partial configuration rather than silently substituting vanilla recipes into a partial Py installation. Never register two recipe variants for the same output.
+
+#### 7.8.1 Cooling Unit — vanilla recipe
+
+The output remains \`cc-cooling-unit\`; only the recipe ingredients differ from the Py variant.
+
+| Ingredient | Quantity |
+|---|---:|
+| Steel plate | 2 |
+| Electronic circuit | 2 |
+| Iron gear wheel | 2 |
+| Copper cable | 5 |
+
+One recipe produces one Cooling Unit in 5 seconds. Thermal Engineering unlocks it.
+
+#### 7.8.2 Vanilla stationary storage
+
+**Refrigerated Steel Chest** — prototype \`cc-refrigerated-steel-chest\`.
+
+Clone the vanilla Steel Chest's storage capacity and native container behaviour. Change only the prototype identity, localisation, recipe and cold-chain thermal role.
+
+| Ingredient | Quantity |
+|---|---:|
+| Steel chest | 1 |
+| Steel plate | 5 |
+| Electronic circuit | 2 |
+| Copper cable | 10 |
+| Cooling Unit | 1 |
+
+Unlock: Thermal Engineering. It uses the refrigerator temperature progression in §4 and the proposed 100 kW active / 25 kW maintenance demand in §4.
+
+**Freezer Steel Chest** — prototype \`cc-freezer-steel-chest\`.
+
+Clone the vanilla Steel Chest's storage capacity and native container behaviour. Change only the prototype identity, localisation, recipe and cold-chain thermal role.
+
+| Ingredient | Quantity |
+|---|---:|
+| Steel chest | 1 |
+| Steel plate | 10 |
+| Electronic circuit | 4 |
+| Battery | 2 |
+| Copper cable | 20 |
+| Iron gear wheel | 5 |
+| Cooling Unit | 1 |
+
+Unlock: Cryogenic Engineering. It uses the freezer temperature progression in §4 and the proposed 500 kW active / 125 kW maintenance demand in §4. Both chest variants inherit the final loaded Steel Chest inventory size; do not hardcode a slot count or create a different capacity progression.
+
+#### 7.8.3 Vanilla cold-chain inserters
+
+Create counterparts for the base-game powered inserters \`inserter\`, \`long-handed-inserter\`, \`fast-inserter\` and \`bulk-inserter\`. If the Space Age \`stack-inserter\` prototype is present, create its counterpart too. Do not require Space Age for the vanilla base-game branch. Do not create a burner-inserter counterpart.
+
+Each counterpart recipe consumes:
+
+| Ingredient | Quantity |
+|---|---:|
+| Corresponding ordinary inserter | 1 |
+| Steel plate | 2 |
+| Electronic circuit | 1 |
+| Copper cable | 5 |
+| Cooling Unit | 1 |
+
+Thermal Engineering unlocks these recipes. Since each ordinary inserter remains an ingredient, its existing recipe and technology availability remain prerequisites in practice. The vanilla \`bulk-inserter\` is a base-game source; the separate \`stack-inserter\` is conditional on Space Age.
+
+#### 7.8.4 Vanilla Empty Pod, Packer and Unpacker
+
+These outputs retain the shared identities \`cc-empty-pod\`, \`cc-packer\` and \`cc-unpacker\`. Battery replaces Py's Capacitor 1 as the vanilla recipe component representing onboard or machine electrical storage; it is a recipe ingredient, not a separate runtime energy simulation.
+
+**Empty Pod**
+
+| Ingredient | Quantity |
+|---|---:|
+| Steel chest | 1 |
+| Steel plate | 10 |
+| Electronic circuit | 5 |
+| Battery | 5 |
+| Copper cable | 10 |
+| Cooling Unit | 1 |
+
+Unlock: Cryogenic Engineering.
+
+**Packer**
+
+| Ingredient | Quantity |
+|---|---:|
+| Assembling machine 1 | 1 |
+| Burner inserter | 2 |
+| Steel plate | 10 |
+| Electronic circuit | 10 |
+| Battery | 5 |
+| Copper cable | 20 |
+| Iron gear wheel | 10 |
+| Cooling Unit | 1 |
+
+**Unpacker**
+
+| Ingredient | Quantity |
+|---|---:|
+| Assembling machine 1 | 1 |
+| Burner inserter | 2 |
+| Steel plate | 10 |
+| Electronic circuit | 8 |
+| Battery | 3 |
+| Copper cable | 15 |
+| Iron gear wheel | 10 |
+| Cooling Unit | 1 |
+
+Both machines unlock through Cryogenic Engineering. They remain electrically powered machines; burner inserters are consumed as mechanical components only. Their runtime freezing and pod charging behaviour is identical to the Py branch.
+
+#### 7.8.5 Vanilla research and unlock summary
+
+The vanilla Thermal Engineering and Cryogenic Engineering prerequisites, science-pack sets, unit counts and times are defined in §5.1. Thermal Efficiency and Energy Storage retain the same ten-level and five-level effects and caps as the Py branch, using the vanilla science progression in §5.1. No Py science pack, Space Science or Space Age-specific science pack is required.
+
+The proposed recipe quantities, research costs and vanilla chest power demands above are initial design values for user review. They are not approved balance values and must not be treated as implementation authority until accepted.
 
 ### 7.7 Research and ingredient progression
 
