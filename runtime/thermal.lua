@@ -30,16 +30,17 @@ function M.start_accounting(state, tick, research_level, window_ticks)
     configure(state, target, cooling_watts, research_level, tick, window_ticks)
 end
 
--- Consume the previous interval's actual delivered joules and configure
--- the next interval. Return received joules and whether the visit exceeded
--- the configured collection window. No credit for power the EEI did not
--- actually receive, even if a delayed visit left the buffer full.
+-- Consume the previous interval's actual delivered joules, calculate its
+-- preservation credit, and configure the next interval. The third result is
+-- fractional preservation ticks for the caller's immediate inventory pass.
+-- No credit for power the EEI did not actually receive, even if a delayed
+-- visit left the buffer full.
 function M.account(state, tick, research_level, window_ticks)
     assert(window_ticks > 0, "Thermal collection window must be positive")
     local elapsed = tick - state.last_accounted_tick
     assert(elapsed >= 0, "Thermal accounting tick moved backwards")
     if elapsed == 0 then
-        return 0, false
+        return 0, false, 0
     end
 
     local name = state.entity.name
@@ -51,13 +52,13 @@ function M.account(state, tick, research_level, window_ticks)
 
     -- One read and one deduction. The buffer is empty before each new
     -- interval, so it cannot carry an artificial reserve between visits.
-    local temperature = Thermal.advance_temperature(
+    local temperature, preservation_credit = Thermal.advance_temperature_and_preservation(
         state.temperature, previous_target, previous_watts, received, elapsed)
     interface.energy = 0
     state.temperature = temperature
     configure(state, next_target, next_watts, research_level, tick, window_ticks)
 
-    return received, overdue
+    return received, overdue, preservation_credit
 end
 
 -- Initialise only missing state. Never reset temperatures, accounting
