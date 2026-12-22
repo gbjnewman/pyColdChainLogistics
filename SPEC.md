@@ -5,7 +5,7 @@
 **Current released version:** 1.4.1  
 **Redesigned release target:** 2.0.0  
 **Date:** 20 December 2026  
-**Status:** Core API feasibility established; pod maximum-capacity rule and five-quality progression agreed; cargo-specific recipe quantities and implementation remain pending.
+**Status:** Core API feasibility established; pod maximum-capacity rule and five-quality progression agreed. Vanilla equipment and progression are proposed in §5.1 and §7.7 and await approval; cargo-specific recipe quantities and implementation remain pending.
 
 This document is the product and engineering authority for 2.0.0. The old implementation is not the design reference. The previous perishable eligibility policy is explicitly reused; old code, prototypes, research, architecture and tests are not requirements.
 
@@ -397,7 +397,7 @@ Cargo quality must survive packing, transit and unpacking. Each pod contains exa
 
 ## 7. Equipment and recipes
 
-This section defines the equipment recipes only. Full-load cargo-specific pod packing and unpacking recipes are deliberately excluded and remain in the separate pod-capacity design block. Sections 7.1–7.7 describe the Py recipe branch unless stated otherwise. The vanilla alternatives in §7.7 use the same shared equipment identities where applicable; load exactly one supported recipe branch, never both variants for the same output.
+This section defines the equipment recipes only. Full-load cargo-specific pod packing and unpacking recipes are deliberately excluded and remain in the separate pod-capacity design block. Sections 7.1–7.6 describe the Py recipe branch unless stated otherwise. The vanilla alternatives in §7.7 use the same shared equipment identities where applicable; §7.8 records the Py research and ingredient progression. Load exactly one supported recipe branch, never both variants for the same output.
 
 There is exactly one shared **Cooling Unit**. It is a component used by equipment that actually performs refrigeration. There are no Cooling Unit tiers or MK variants.
 
@@ -650,7 +650,7 @@ The proposed recipe quantities, research costs and vanilla chest power demands a
 
 ### 7.8 Research and ingredient progression
 
-The science-pack gates remain exactly as agreed in §5.
+The Py science-pack gates remain exactly as agreed in §5.
 
 **Thermal Engineering**
 - Science packs: Automation Science only.
@@ -673,7 +673,7 @@ PyHardMode changes PyIndustry container inventory sizes through its setting, but
 
 ### 7.9 Explicit scope
 
-- One Cooling Unit item and one recipe; no tiers or upgrades.
+- One Cooling Unit item and one active recipe variant per supported configuration; no tiers or upgrades.
 - Equipment recipes in this section only. Do not generate cargo-specific full-load pod packing/unpacking recipes here.
 - No refrigerated cargo wagons, Transport Drones integration, platform-specific freezer facilities, heat systems or migration work.
 - Optional AAI Loader compatibility remains a separate later decision.
