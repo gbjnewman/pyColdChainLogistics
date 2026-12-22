@@ -200,9 +200,9 @@ Research changes capabilities and operating economics, not equipment tiers.
 | Thermal Efficiency | Lower target temperatures, improve preservation and reduce power draw | 10 finite levels; refrigeration 5°C to 1°C, freezing −18°C to −150°C, final draw 25% of baseline; see §4 |
 | Energy Storage | Increase pod reserve | 5 finite levels; +20% base reserve per level, reaching 2× |
 
-### Science-pack gates
+### Py science-pack gates
 
-The following are the agreed, complete science-pack requirements for each research stage. Pack abbreviations:
+The following are the agreed, complete science-pack requirements for the Py research branch. Pack abbreviations:
 
 - Automation = `automation-science-pack`
 - Py1 = `py-science-pack-1`
@@ -242,8 +242,8 @@ This research branch is for vanilla Factorio without Pyanodons modules, includin
 
 | Research | Prerequisites | Unit count | Unit time | Science packs | Unlocks |
 |---|---|---:|---:|---|---|
-| Thermal Engineering | Steel Processing, Electronics | 50 | 15 s | Automation | Cooling Unit, Refrigerated Steel Chest and available vanilla cold-chain inserters |
-| Cryogenic Engineering | Thermal Engineering, Battery, Chemical Science Pack | 100 | 30 s | Automation + Logistic + Chemical | Freezer Steel Chest, Empty Pod, Packer and Unpacker |
+| Thermal Engineering (`cc-thermal-engineering`) | Steel Processing (`steel-processing`), Electronics (`electronics`) | 50 | 15 s | Automation | Cooling Unit, Refrigerated Steel Chest and available vanilla cold-chain inserters |
+| Cryogenic Engineering (`cc-cryogenic-engineering`) | Thermal Engineering, Battery (`battery`), Chemical Science Pack (`chemical-science-pack`) | 100 | 30 s | Automation + Logistic + Chemical | Freezer Steel Chest, Empty Pod, Packer and Unpacker |
 
 **Thermal Efficiency** uses five linked technologies, each granting two levels. Unit counts are per level.
 

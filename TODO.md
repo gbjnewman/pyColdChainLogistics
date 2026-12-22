@@ -50,7 +50,7 @@ The standalone feasibility lab established the core API contracts on Factorio 2.
 
 ## V. Vanilla equipment and progression
 
-This block establishes a complete vanilla-only equipment path without changing the Py recipe progression. The vanilla proposal is recorded in SPEC.md §§4, 5.1 and 7.8. Do not implement it until the user accepts the proposed recipe quantities, research costs and initial electrical demands.
+This block establishes a complete vanilla-only equipment path without changing the Py recipe progression. The vanilla proposal is recorded in SPEC.md §§4, 5.1 and 7.7. Do not implement it until the user accepts the proposed recipe quantities, research costs and initial electrical demands.
 
 - [x] V1 — Prepare the vanilla equipment, recipe, research and initial electrical-demand proposal in SPEC.md. Documentation only; proposal awaits user review and approval.
 - [ ] V2 — After approval, implement the vanilla data-stage branch: Cooling Unit recipe, Refrigerated Steel Chest, Freezer Steel Chest, vanilla powered inserter counterparts, and vanilla recipe variants for Empty Pod, Packer and Unpacker. Preserve shared output identities where specified. Keep the Py branch intact; do not require Py prototypes in a vanilla installation or load duplicate recipe variants.
