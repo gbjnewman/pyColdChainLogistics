@@ -107,10 +107,10 @@ effective_age_ticks = integral(relative_ageing(T(t)), elapsed_ticks)
 
 Prioritise UPS performance over exact item residence-time accounting. Factorio's native spoilage and inventory behaviour remain authoritative; do not replace ordinary items or control their transfers.
 
-For each scheduled facility visit, account for actual supplied electricity and elapsed temperature evolution first. Calculate a single preservation credit for the facility over the credited portion of the elapsed interval:
+For each scheduled facility visit, account for actual supplied electricity and elapsed temperature evolution first. Calculate a single preservation credit for the facility over the entire elapsed interval:
 
 ```
-prevented_age_ticks = integral(1 - relative_ageing(T(t)), credited_interval)
+prevented_age_ticks = integral(1 - relative_ageing(T(t)), elapsed_interval)
 ```
 
 Integrate the shared piecewise-linear ageing rate along the temperature trajectory represented by the electrical accounting model, including time spent at a temperature limit. Do not assume that the final temperature applied throughout the interval.
@@ -119,8 +119,8 @@ Integrate the shared piecewise-linear ageing rate along the temperature trajecto
 - Deliberately accept visit-resolution approximation: recently inserted stacks may receive credit for time before entry; stacks removed between visits may miss credit. The initial nominal visit cadence is 60 ticks (one game second). Minor errors caused by this approximation are acceptable; exact residence-time accounting is not a requirement.
 - Do not maintain historical inventory snapshots, per-slot or item identity records, or transfer-detection machinery to resolve this approximation.
 - Use the item's native quality-specific spoilage duration and cap the extended deadline at the deadline for a completely fresh stack at the current tick. Never reverse a completed spoil transformation, reset freshness independently of the credit, or apply the same facility interval twice. Account for whole-tick rounding without introducing persistent per-slot state.
-- Bound the credited interval so a late visit cannot grant an arbitrarily large retrospective bonus to newly arrived goods. D4 must select the maximum credit window and overload policy; the nominal 60-tick interval is the starting design target. Until that is settled, accept the maximum credited duration as an explicit input. The cap limits a single visit's credit, not cumulative error from repeated transfers.
-- Keep electricity accounting based on the actual full elapsed interval; limiting freshness credit must not discard or invent electrical energy.
+- Apply the calculated preservation credit over the full elapsed interval, even when a visit is late. We deliberately accept the resulting additional over-preservation for items inserted during the interval; this is preferable to per-item residence tracking or an arbitrary credit cap. The full-freshness deadline ceiling still prevents an item from becoming fresher than new, and each facility interval must be applied only once.
+- Keep electricity and freshness accounting based on the same actual elapsed interval. D4 must still manage late visits and electrical buffer saturation, but must not truncate freshness credit merely because the visit was delayed.
 - Review native spoilage deadlines in D4: items may spoil before the next inspection, and cannot be restored afterward. Assess the simplest viable scheduling response to short remaining lifetimes without sacrificing the agreed UPS priority.
 
 This policy governs ordinary perishable stacks in stationary refrigerated and frozen inventories, including the packer/unpacker input and output inventories when integrated. It does not change sealed-pod manifest accounting, exact pack/unpack metadata preservation, or the separate handling-equipment design.
