@@ -15,6 +15,8 @@ function M.apply(inventory, preservation_credit, current_tick, active_mods)
         return 0
     end
 
+    assert(type(preservation_credit) == "number" and preservation_credit >= 0,
+        "Preservation credit must be a non-negative number")
     assert(type(current_tick) == "number" and current_tick >= 0,
         "Current simulation tick must be a non-negative number")
 
