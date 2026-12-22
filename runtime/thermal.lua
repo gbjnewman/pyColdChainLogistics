@@ -1,6 +1,6 @@
--- Native electrical accounting for stationary refrigeration.
--- D2.4 owns facility registration and the lifetime of its hidden EEI.
--- D4 supplies the collection window and calls account; no events here.
+-- Stationary refrigeration: native electrical accounting and facility ownership.
+-- D4 supplies the collection window and schedules updates.
+-- D5/D6 wire registration and removal to the building lifecycle.
 local Thermal = require("shared.thermal")
 local M = {}
 
@@ -58,6 +58,84 @@ function M.account(state, tick, research_level, window_ticks)
     configure(state, next_target, next_watts, research_level, tick, window_ticks)
 
     return received, overdue
+end
+
+-- Initialise only missing state. Never reset temperatures, accounting
+-- timestamps or collected energy on configuration changes or save/load.
+function M.init()
+    storage.thermal_facilities = storage.thermal_facilities or {}
+end
+
+function M.get(unit_number)
+    return storage.thermal_facilities[unit_number]
+end
+
+-- Register only the refrigerated containers in Block D. The caller supplies
+-- the current research level and collection window, rather than coupling
+-- this registry to research prototypes or a scheduling policy.
+function M.register(entity, tick, research_level, window_ticks)
+    assert(entity and entity.valid and entity.unit_number, "Invalid thermal facility")
+    assert(entity.name == "cc-refrigerated-shed" or entity.name == "cc-refrigerated-storehouse",
+        "Unsupported refrigerated facility: " .. entity.name)
+
+    local id = entity.unit_number
+    local existing = M.get(id)
+    if existing then
+        assert(existing.entity == entity and existing.interface.valid,
+            "Invalid existing thermal facility: " .. id)
+        return existing
+    end
+
+    -- Check accounting parameters before creating the native consumer.
+    assert(window_ticks > 0, "Thermal collection window must be positive")
+    Thermal.parameters(entity.name, research_level)
+
+    local interface = entity.surface.create_entity({
+        name = "cc-refrigeration-power",
+        position = entity.position,
+        force = entity.force,
+        raise_built = false
+    })
+    assert(interface and interface.valid, "Could not create refrigeration power interface")
+
+    local state = {entity = entity, interface = interface, temperature = Thermal.warm_temperature}
+
+    -- If initialisation fails, do not leave an unregistered power consumer.
+    local ok, err = pcall(function()
+        interface.destructible = false
+        M.start_accounting(state, tick, research_level, window_ticks)
+    end)
+    if not ok then
+        if interface.valid then interface.destroy() end
+        error(err, 0)
+    end
+
+    storage.thermal_facilities[id] = state
+    return state
+end
+
+-- Use the saved unit number: the parent may already have been destroyed.
+-- Idempotent removal also handles an already-invalid interface reference.
+function M.remove(unit_number)
+    local state = M.get(unit_number)
+    if not state then return false end
+    if state.interface.valid then state.interface.destroy() end
+    storage.thermal_facilities[unit_number] = nil
+    return true
+end
+
+-- Scheduler-facing update. Missing/removed parents return nil; callers
+-- must discard their pending work. An unexpectedly missing interface on
+-- a live parent is an error, not permission to reset its thermal state.
+function M.update(unit_number, tick, research_level, window_ticks)
+    local state = M.get(unit_number)
+    if not state then return nil end
+    if not state.entity.valid then
+        M.remove(unit_number)
+        return nil
+    end
+    assert(state.interface.valid, "Missing refrigeration power interface for facility " .. unit_number)
+    return M.account(state, tick, research_level, window_ticks)
 end
 
 return M
