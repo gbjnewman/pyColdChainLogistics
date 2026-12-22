@@ -64,7 +64,7 @@ Run a fresh read-only spoilage audit against current Full Py and PyHardMode data
 
 ### State and units
 
-- Time is Factorio ticks; 60 ticks = one nominal game second at 60 UPS.
+- Time is Factorio ticks; 60 ticks = one nominal game second at 60 UPS. This is a unit conversion only; it does not prescribe a facility update interval or scheduler cadence.
 - Power is watts; stored energy is joules.
 - Use a simplified gameplay temperature in degrees Celsius, not the former abstract 0 to −100 scale. Fahrenheit equivalents may be displayed using the ordinary conversion; the underlying mechanic is unchanged. Do not imply real-world thermodynamic or biological accuracy.
 - Stationary equipment starts at 28°C and warms towards that fixed temperature without sufficient electricity. No ambient-temperature simulation.
@@ -116,7 +116,7 @@ prevented_age_ticks = integral(1 - relative_ageing(T(t)), elapsed_interval)
 Integrate the shared piecewise-linear ageing rate along the temperature trajectory represented by the electrical accounting model, including time spent at a temperature limit. Do not assume that the final temperature applied throughout the interval.
 
 - Apply that common credit once to every currently occupied eligible stack in the facility's relevant native inventory, by extending its native spoilage deadline. Excluded items continue ageing normally.
-- Deliberately accept visit-resolution approximation: recently inserted stacks may receive credit for time before entry; stacks removed between visits may miss credit. The initial nominal visit cadence is 60 ticks (one game second). Minor errors caused by this approximation are acceptable; exact residence-time accounting is not a requirement.
+- Deliberately accept visit-resolution approximation: recently inserted stacks may receive credit for time before entry; stacks removed between visits may miss credit. Minor errors caused by this approximation are acceptable; exact residence-time accounting is not a requirement. This specification does not prescribe a facility visit cadence; D4 determines the scheduling policy after comparing workload, spoilage deadlines and electrical collection constraints.
 - Do not maintain historical inventory snapshots, per-slot or item identity records, or transfer-detection machinery to resolve this approximation.
 - Use the item's native quality-specific spoilage duration and cap the extended deadline at the deadline for a completely fresh stack at the current tick. Never reverse a completed spoil transformation, reset freshness independently of the credit, or apply the same facility interval twice. Account for whole-tick rounding without introducing persistent per-slot state.
 - Apply the calculated preservation credit over the full elapsed interval, even when a visit is late. We deliberately accept the resulting additional over-preservation for items inserted during the interval; this is preferable to per-item residence tracking or an arbitrary credit cap. The full-freshness deadline ceiling still prevents an item from becoming fresher than new, and each facility interval must be applied only once.
