@@ -64,7 +64,9 @@ Run a fresh read-only spoilage audit against current Full Py and PyHardMode data
 
 ### State and units
 
-- Time is Factorio ticks; 60 ticks = one nominal game second at 60 UPS. This is a unit conversion only; it does not prescribe a facility update interval or scheduler cadence.
+- Time is Factorio simulation ticks; 60 ticks = one nominal in-game second at 60 UPS. This is a unit conversion only; it does not prescribe a facility update interval or scheduler cadence.
+- All gameplay timing uses simulation ticks exclusively. Measure elapsed time from differences between `game.tick` values. Do not use wall-clock time, measured UPS or `game.speed` to alter thermal, electrical, freshness or scheduling calculations. A lower achieved UPS or deliberately reduced game speed changes how quickly simulation ticks pass in real time; it does not change the in-game duration represented by those ticks. Express rates per simulation tick, or convert documented per-second rates using 60 ticks per nominal in-game second. Never multiply or divide those rates by `game.speed`.
+- Any scheduler deadlines and elapsed-time decisions must use simulation ticks. The scheduler data structure, visit cadence and workload policy remain undecided until D4.
 - Power is watts; stored energy is joules.
 - Use a simplified gameplay temperature in degrees Celsius, not the former abstract 0 to −100 scale. Fahrenheit equivalents may be displayed using the ordinary conversion; the underlying mechanic is unchanged. Do not imply real-world thermodynamic or biological accuracy.
 - Stationary equipment starts at 28°C and warms towards that fixed temperature without sufficient electricity. No ambient-temperature simulation.
