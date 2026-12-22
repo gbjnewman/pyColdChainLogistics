@@ -7,7 +7,8 @@ local function get_preserved_spoil_percent(current_spoil_percent, preservation_c
     return math.max(0, current_spoil_percent - preservation_credit / spoil_ticks)
 end
 
--- Returns the number of stacks whose native spoil percentage was reduced.
+-- Returns the number of stacks whose spoil percentage was reduced and the
+-- earliest future eligible native spoil_tick (nil if no eligible stack remains).
 -- The caller supplies the inventory and accounting tick; scheduling and
 -- building/inventory selection deliberately remain outside this module.
 function M.apply(inventory, preservation_credit, current_tick, active_mods)
@@ -20,12 +21,9 @@ function M.apply(inventory, preservation_credit, current_tick, active_mods)
     assert(type(current_tick) == "number" and current_tick >= 0,
         "Current simulation tick must be a non-negative number")
 
-    if preservation_credit == 0 then
-        return 0
-    end
-
     active_mods = active_mods or script.active_mods or {}
     local preserved_stacks = 0
+    local earliest_spoil_tick
 
     for i = 1, #inventory do
         local stack = inventory[i]
@@ -38,27 +36,26 @@ function M.apply(inventory, preservation_credit, current_tick, active_mods)
                 local quality = stack.quality
 
                 if Perishables.is_eligible(prototype, active_mods, quality) then
-                    local spoil_ticks = Perishables.get_spoil_ticks(prototype, quality)
-                    local current_spoil_percent = stack.spoil_percent
-                    local preserved_spoil_percent = get_preserved_spoil_percent(
-                        current_spoil_percent,
-                        preservation_credit,
-                        spoil_ticks
-                    )
-
-                    -- Fractional spoil percentage avoids rounding small credits
-                    -- up to a full tick on every short-interval visit. Zero is
-                    -- the full-freshness ceiling.
-                    if preserved_spoil_percent ~= current_spoil_percent then
-                        stack.spoil_percent = preserved_spoil_percent
-                        preserved_stacks = preserved_stacks + 1
+                    if preservation_credit > 0 then
+                        local spoil_ticks = Perishables.get_spoil_ticks(prototype, quality)
+                        local current = stack.spoil_percent
+                        local preserved = get_preserved_spoil_percent(current, preservation_credit, spoil_ticks)
+                        if preserved < current then
+                            stack.spoil_percent = preserved
+                            preserved_stacks = preserved_stacks + 1
+                            current_spoil_tick = stack.spoil_tick
+                        end
+                    end
+                    if current_spoil_tick > current_tick
+                        and (not earliest_spoil_tick or current_spoil_tick < earliest_spoil_tick) then
+                        earliest_spoil_tick = current_spoil_tick
                     end
                 end
             end
         end
     end
 
-    return preserved_stacks
+    return preserved_stacks, earliest_spoil_tick
 end
 
 return M
