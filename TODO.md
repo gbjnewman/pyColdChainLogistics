@@ -3,7 +3,7 @@
 **Authority:** [SPEC.md](SPEC.md)  
 **Identity:** Existing `pyColdChainLogistics` Mod Portal listing and internal ID.  
 **Version target:** 2.0.0 (current released line: 1.4.1).  
-**Status:** Pod API feasibility, equipment prototypes and recipes, dynamic half-Steel-Chest capacity progression, shared thermal model, fractional runtime preservation and the D4.3 scheduler core are implemented. D4.4 shared thermal/electrical integration is implemented; building lifecycle wiring, cargo recipe generation, pod energy/research and full configuration verification remain pending.
+**Status:** Pod API feasibility, equipment prototypes and recipes, dynamic half-Steel-Chest capacity progression, shared thermal model, fractional runtime preservation, D4 scheduler and D5 Refrigerated Shed runtime lifecycle are implemented. D6 Storehouse integration, D7 research integration, remaining building lifecycle wiring, cargo recipe generation, pod energy/research and full configuration verification remain pending.
 
 Work in cohesive blocks. The new specification is authoritative. Do not use the old implementation as a template. The old perishable eligibility policy is the approved data reuse. Do not implement old-save migration until the new 2.0.0 system is complete and verified.
 
@@ -85,7 +85,13 @@ Work through these steps in order, reviewing each before proceeding. SPEC.md gov
   - [x] D4.4 — Connect the scheduler to the existing stationary container registry, electrical accounting and fractional preservation. Split completed-interval accounting from next-window configuration. Return the earliest eligible native spoil deadline after any preservation write, including zero-credit visits. Register the shared on_tick handler; initialise prototype caches and rebuild heap membership on configuration changes, preserving thermal state and collected energy. Register/remove scheduler membership with the thermal owner. Use the existing five two-level Thermal Efficiency technology identities (levels 1, 3, 5, 7, 9); absent technologies mean level 0. Configure the next EEI window only after scheduling, with one tick of slack. Log entry into an overdue collection-window condition; account only received energy. No additional inventory pass, item history or world polling. D5/D6/V4 still own actual building placement/removal wiring; Block E owns freezer warehouse and machine integration. No gameplay tests or benchmarks run.
 
   **D4 limitations:** A newly registered facility receives its first budgeted scan on the next tick. In configurations with no eligible spoilable prototypes, use the full-power warm-to-target cooling duration as a thermal-only interval rather than leaving an EEI permanently unserviced. If a crafting-machine prototype lacks a complete positive base inventory size, omit it from the capacity cache until Block E/G establishes a recipe-aware complete scan bound. Existing container costs remain conservative maximum-quality costs; scripted inventory resizing is not supported by this initial contract. Research and the cooling-to-maintenance transition take effect at the next visit, not at the exact intervening tick. The interval-average power model, fractional native spoilage behaviour, actual energy delivery, queue congestion and gameplay performance remain unverified. Recently inserted near-expiry items may spoil before discovery. Save/load retains the heap and accounting state; do not mutate storage in on_load.
-- [ ] D5 — Integrate the Refrigerated Shed from SPEC.md §7 using native/Py storage semantics.
+- [x] D5 — Integrate the Refrigerated Shed from SPEC.md §7 using native/Py storage semantics.
+  - [x] Reuse the existing PyIndustry container clone and its native chest inventory, inherited capacity, filters and inventory bar; do not hardcode storage dimensions or add a second inventory.
+  - [x] Dispatch the Shed's player, robot, script, revive, clone and Space Platform build events through the existing pod build handler without registering a competing handler for those events.
+  - [x] Register the parent with Factorio's object-destruction notification and remove its EEI, scheduler entry and thermal registry record when destroyed.
+  - [x] Reconcile the hidden EEI's position/surface and force with its parent; script-raised teleports reconcile immediately, while other changes are reconciled at the next scheduled visit.
+  - [x] Reconcile already-placed sheds and existing thermal records on init/configuration change, without resetting saved thermal state or unaccounted energy.
+  - [x] Reuse the existing whole-container scheduler visit and fractional native preservation pass.
 - [ ] D6 — Integrate the Refrigerated Storehouse using the same mechanic and native/Py storage semantics.
 - [ ] D7 — Complete recipe and research integration for both buildings, including Thermal Engineering with the Automation-only science gate and ingredient prerequisites in SPEC.md §7.
 - [ ] D8 — Measure production buffers and shelf life; balance cooling rates, electrical consumption and refrigeration effectiveness through gameplay, not inherited multipliers.
@@ -93,6 +99,8 @@ Work through these steps in order, reviewing each before proceeding. SPEC.md gov
 **Scope constraint:** This D block's refrigerated storage recipes cover only basic PyIndustry shed/storehouse; no PyIndustry deposit or logistic-role variants unless separately approved. Vanilla chest counterparts are handled separately in Block V.
 
 **Acceptance:** Useful local preservation, no complete freezing, correct power behaviour and no changes to ordinary equipment.
+
+**D5 limitations:** No tests, benchmarks or gameplay validation were run, as required by AGENTS.md. Factorio delivers object-destruction notifications at the end of the current or following tick. Script teleport handling depends on the teleporting mod raising the documented event; otherwise position and force are reconciled at the next scheduled facility visit. The Storehouse and other facility roles remain deliberately unwired until their own blocks.
 
 ## E. Stationary deep freezing
 

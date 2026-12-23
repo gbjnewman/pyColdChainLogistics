@@ -10,11 +10,11 @@ The gameplay and implementation are being redesigned around local refrigeration,
 - [TODO.md](TODO.md) — implementation worklist and acceptance criteria.
 - [AGENTS.md](AGENTS.md) — repository development instructions.
 
-The new implementation is not yet playable. Static equipment prototypes and recipes now exist for vanilla and Py configurations; powered refrigeration/freezing, pod lifecycle behaviour and cargo-specific full-load recipe generation remain incomplete. Rocket weight will be enforced by the fixed native `weight` property on each filled-pod prototype, not by a custom calculation. Historical-save migration is deliberately deferred until the new 2.0.0 system is complete and verified; it must not constrain the new design.
+The new implementation is not yet playable. Static equipment prototypes and recipes now exist for vanilla and Py configurations. The Refrigerated Shed is integrated with the shared refrigeration runtime; Storehouse integration, remaining building lifecycles, stationary deep-freezing and pod behaviour, and cargo-specific full-load recipe generation remain incomplete. Rocket weight will be enforced by the fixed native `weight` property on each filled-pod prototype, not by a custom calculation. Historical-save migration is deliberately deferred until the new 2.0.0 system is complete and verified; it must not constrain the new design.
 
 ## Development foundation
 
-Factorio 2.1.25 is the initial minimum. The root is the mod root. Pod capacity and cargo recipe generation are not currently implemented. Equipment prototypes and recipes are present in the development implementation; powered preservation behaviour and final loaded Full Py/PyHardMode verification remain pending. This is not a playable release.
+Factorio 2.1.25 is the initial minimum. The root is the mod root. Pod capacity and cargo recipe generation are not currently implemented. Equipment prototypes and recipes are present; the Refrigerated Shed runtime integration is implemented, while Storehouse integration, deep-freezing/pod behaviour and final loaded Full Py/PyHardMode verification remain pending. This is not a playable release.
 
 Run locally with Python 3.10+ and Lua 5.2:
 
