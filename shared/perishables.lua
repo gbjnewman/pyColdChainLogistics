@@ -56,17 +56,23 @@ function M.get_supported_qualities(quality_prototypes)
     return supported
 end
 
-function M.is_eligible(prototype, active_mods, quality)
+-- Return the duration used for eligibility so preservation can reuse it.
+function M.get_eligible_spoil_ticks(prototype, active_mods, quality)
     if not prototype or type(prototype.stack_size) ~= "number" or prototype.stack_size <= 0 then
-        return false
+        return nil
     end
 
     local spoil_ticks = get_spoil_ticks(prototype, quality)
     if type(spoil_ticks) ~= "number" or spoil_ticks <= 0 then
-        return false
+        return nil
     end
 
-    return exclusion_reason(prototype, active_mods) == nil
+    if exclusion_reason(prototype, active_mods) then return nil end
+    return spoil_ticks
+end
+
+function M.is_eligible(prototype, active_mods, quality)
+    return M.get_eligible_spoil_ticks(prototype, active_mods, quality) ~= nil
 end
 
 function M.collect(data_raw, active_mods)
@@ -113,36 +119,6 @@ function M.collect(data_raw, active_mods)
     end)
 
     return eligible, excluded
-end
-
-function M.log_audit(eligible, excluded, active_mods)
-    local py_ae_active = active_mods and active_mods["pyalternativeenergy"] ~= nil
-    log(string.format(
-        "[Py Cold Chain] Perishable prototype audit: %d eligible, %d excluded (pyalternativeenergy=%s)",
-        #eligible,
-        #excluded,
-        tostring(py_ae_active)
-    ))
-
-    for _, item in ipairs(eligible) do
-        log(string.format(
-            "[Py Cold Chain] eligible: %s type=%s stack=%s spoil_ticks=%s subgroup=%s spoil_result=%s",
-            item.name,
-            item.prototype_type,
-            tostring(item.stack_size),
-            tostring(item.spoil_ticks),
-            tostring(item.subgroup),
-            tostring(item.spoil_result)
-        ))
-    end
-
-    for _, item in ipairs(excluded) do
-        log(string.format(
-            "[Py Cold Chain] excluded: %s reason=%s",
-            item.name,
-            item.reason
-        ))
-    end
 end
 
 return M

@@ -1,6 +1,7 @@
 local Pods = require("shared.pods")
+local Equipment = require("prototypes.equipment_common")
 
-local EQUIPMENT_SUBGROUP = "cc-equipment"
+local EQUIPMENT_SUBGROUP = Equipment.subgroup
 local THERMAL_TECHNOLOGY = "cc-thermal-engineering"
 local CRYOGENIC_TECHNOLOGY = "cc-cryogenic-engineering"
 
@@ -102,50 +103,9 @@ local function recipe(name, result, ingredients, technology, order, energy_requi
     end
 end
 
-local function clone_container(source_name, target_name, order)
-    local entity = table.deepcopy(data.raw.container[source_name])
-    entity.name = target_name
-    entity.localised_name = {"entity-name." .. target_name}
-    entity.minable = entity.minable or {mining_time = 2}
-    entity.minable.result = target_name
-    entity.fast_replaceable_group = nil
-    entity.next_upgrade = nil
-
-    local item = table.deepcopy(data.raw.item[source_name])
-    item.name = target_name
-    item.localised_name = {"item-name." .. target_name}
-    item.place_result = target_name
-    item.subgroup = EQUIPMENT_SUBGROUP
-    item.order = order
-
-    add(entity)
-    add(item)
-end
-
 local function clone_inserter(source_name, target_name, order)
-    local source_entity = data.raw.inserter[source_name]
-    local source_item = data.raw.item[source_name]
-    if not source_entity or not source_item then
-        return false
-    end
-
-    local entity = table.deepcopy(source_entity)
-    entity.name = target_name
-    entity.localised_name = {"entity-name." .. target_name}
-    entity.minable = entity.minable or {mining_time = 0.2}
-    entity.minable.result = target_name
-    entity.fast_replaceable_group = nil
-    entity.next_upgrade = nil
-
-    local item = table.deepcopy(source_item)
-    item.name = target_name
-    item.localised_name = {"item-name." .. target_name}
-    item.place_result = target_name
-    item.subgroup = EQUIPMENT_SUBGROUP
-    item.order = order
-
-    add(entity)
-    add(item)
+    if not has("inserter", source_name) or not has("item", source_name) then return end
+    Equipment.clone(add, "inserter", source_name, target_name, order)
     recipe(target_name, target_name, {
         {type = "item", name = source_name, amount = 1},
         {type = "item", name = "steel-plate", amount = 2},
@@ -154,7 +114,6 @@ local function clone_inserter(source_name, target_name, order)
         {type = "item", name = "copper-cable", amount = 5},
         {type = "item", name = "cc-cooling-unit", amount = 1}
     }, "thermal", order)
-    return true
 end
 
 -- One shared, non-tiered Cooling Unit.
@@ -176,43 +135,10 @@ recipe("cc-cooling-unit", "cc-cooling-unit", {
     {type = "item", name = "copper-plate", amount = 4}
 }, "thermal", "a[cc-cooling-unit]", 5)
 
--- Hidden native electrical consumer for refrigerated containers.
--- D2.3 configures the buffer and input flow for each accounting interval,
--- then consumes the collected joules in script. No automatic drain or draw.
-add({
-    type = "electric-energy-interface",
-    name = "cc-refrigeration-power",
-    localised_name = {"item-name.cc-cooling-unit"},
-    icon = "__base__/graphics/icons/accumulator.png",
-    icon_size = 64,
-    hidden = true,
-    hidden_in_factoriopedia = true,
-    flags = {
-        "placeable-off-grid", "not-on-map", "not-blueprintable",
-        "not-deconstructable", "not-selectable-in-game"
-    },
-    collision_mask = {layers = {}},
-    collision_box = {{-0.1, -0.1}, {0.1, 0.1}},
-    selection_box = {{-0.1, -0.1}, {0.1, 0.1}},
-    create_ghost_on_death = false,
-    is_military_target = false,
-    gui_mode = "none",
-    energy_source = {
-        type = "electric",
-        usage_priority = "secondary-input",
-        buffer_capacity = "1J",
-        input_flow_limit = "0W",
-        output_flow_limit = "0W",
-        drain = "0W",
-        render_no_power_icon = false,
-        render_no_network_icon = false
-    },
-    energy_usage = "0W",
-    energy_production = "0W"
-})
+add(Equipment.power_interface)
 
 -- Refrigerated storage keeps the basic PyIndustry storage role and inventory.
-clone_container("py-shed-basic", "cc-refrigerated-shed", "b[cc-refrigerated-shed]")
+Equipment.clone(add, "container", "py-shed-basic", "cc-refrigerated-shed", "b[cc-refrigerated-shed]")
 recipe("cc-refrigerated-shed", "cc-refrigerated-shed", {
     {type = "item", name = "py-shed-basic", amount = 1},
     {type = "item", name = "steel-plate", amount = 5},
@@ -222,7 +148,7 @@ recipe("cc-refrigerated-shed", "cc-refrigerated-shed", {
     {type = "item", name = "cc-cooling-unit", amount = 1}
 }, "thermal", "b[cc-refrigerated-shed]")
 
-clone_container("py-storehouse-basic", "cc-refrigerated-storehouse", "c[cc-refrigerated-storehouse]")
+Equipment.clone(add, "container", "py-storehouse-basic", "cc-refrigerated-storehouse", "c[cc-refrigerated-storehouse]")
 recipe("cc-refrigerated-storehouse", "cc-refrigerated-storehouse", {
     {type = "item", name = "py-storehouse-basic", amount = 1},
     {type = "item", name = "steel-plate", amount = 10},
@@ -247,7 +173,7 @@ for index, pair in ipairs(inserters) do
 end
 
 -- The warehouse and the pod/machine equipment unlock with Cryogenic Engineering.
-clone_container("py-warehouse-basic", "cc-freezer-warehouse", "e[cc-freezer-warehouse]")
+Equipment.clone(add, "container", "py-warehouse-basic", "cc-freezer-warehouse", "e[cc-freezer-warehouse]")
 recipe("cc-freezer-warehouse", "cc-freezer-warehouse", {
     {type = "item", name = "py-warehouse-basic", amount = 1},
     {type = "item", name = "steel-plate", amount = 20},

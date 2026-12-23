@@ -81,23 +81,28 @@ local function minimum_spoil_duration()
     local qualities = supported_qualities()
     local active_mods = script.active_mods or {}
     local minimum = nil
+    local eligible_count = 0
 
-    for _, prototype in pairs(prototypes.item) do
-        if #qualities == 0 then
-            if Perishables.is_eligible(prototype, active_mods) then
-                local ticks = Perishables.get_spoil_ticks(prototype)
-                if ticks > 0 and (not minimum or ticks < minimum) then minimum = ticks end
-            end
-        else
-            for _, quality in ipairs(qualities) do
-                if Perishables.is_eligible(prototype, active_mods, quality.prototype) then
-                    local ticks = Perishables.get_spoil_ticks(prototype, quality.prototype)
-                    if ticks > 0 and (not minimum or ticks < minimum) then minimum = ticks end
-                end
-            end
-        end
+    local function consider(prototype, quality)
+        local ticks = Perishables.get_eligible_spoil_ticks(prototype, active_mods, quality)
+        if ticks and (not minimum or ticks < minimum) then minimum = ticks end
+        return ticks
     end
 
+    for _, prototype in pairs(prototypes.item) do
+        local eligible = false
+        if #qualities == 0 then
+            eligible = consider(prototype)
+        else
+            for _, quality in ipairs(qualities) do
+                if consider(prototype, quality.prototype) then eligible = true end
+            end
+        end
+        if eligible then eligible_count = eligible_count + 1 end
+    end
+
+    log(string.format("[Py Cold Chain] Runtime perishable prototype audit: %d eligible across %d qualities",
+        eligible_count, #qualities))
     return minimum
 end
 
@@ -269,11 +274,16 @@ function M.init()
             facility.scan_cost = cost
             facility.scheduler_registered = true
             facility.last_accounted_tick = facility.last_accounted_tick or game.tick
-            facility.next_due_tick = next_due_tick(
+            local due = next_due_tick(
                 facility,
                 facility.earliest_spoil_tick,
                 heap_state.minimum_spoil_ticks
             )
+            -- The current EEI buffer was sized for the saved deadline, including
+            -- the first scan after placement. Only a visit can extend that window.
+            if due and (not facility.next_due_tick or due < facility.next_due_tick) then
+                facility.next_due_tick = due
+            end
             push(heap_state, unit_number, facility)
         else
             facility.scan_cost = nil

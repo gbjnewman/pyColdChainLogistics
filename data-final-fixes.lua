@@ -1,7 +1,11 @@
 local Perishables = require("shared.perishables")
 
 local eligible, excluded = Perishables.collect(data.raw, mods)
-Perishables.log_audit(eligible, excluded, mods)
+log(string.format("[Py Cold Chain] Perishable prototype audit: %d eligible, %d excluded",
+    #eligible, #excluded))
+if mods["pyalternativeenergy"] and settings.startup["py-enable-decay"] then
+    log("[Py Cold Chain] py-enable-decay=" .. tostring(settings.startup["py-enable-decay"].value))
+end
 
 require("prototypes.pods")
 

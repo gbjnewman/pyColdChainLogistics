@@ -253,12 +253,14 @@ function M.visit(unit_number, state, tick)
         "Missing stationary container inventory")
     local _, earliest = Preservation.apply(inventory, credit, tick)
     reconcile_interface(state)
-    set_thermal_interval(state, M.research_level(entity.force))
+    -- The previous interval is settled. Use one level for the new deadline and draw.
+    state.research_level = M.research_level(entity.force)
+    set_thermal_interval(state, state.research_level)
     return earliest
 end
 
 function M.after_visit(unit_number, state, tick)
-    M.configure_next(state, tick, M.research_level(state.entity.force))
+    M.configure_next(state, tick, state.research_level)
 end
 
 function M.on_tick(event)
