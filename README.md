@@ -10,7 +10,9 @@ The gameplay and implementation are being redesigned around local refrigeration,
 - [TODO.md](TODO.md) — implementation worklist and acceptance criteria.
 - [AGENTS.md](AGENTS.md) — repository development instructions.
 
-The new implementation is not yet playable. Static equipment prototypes and recipes now exist for vanilla and Py configurations. The Refrigerated Shed is integrated with the shared refrigeration runtime; Storehouse integration, remaining building lifecycles, stationary deep-freezing and pod behaviour, and cargo-specific full-load recipe generation remain incomplete. Rocket weight will be enforced by the fixed native `weight` property on each filled-pod prototype, not by a custom calculation. Historical-save migration is deliberately deferred until the new 2.0.0 system is complete and verified; it must not constrain the new design.
+The 2.0.0 build is still in development. The Refrigerated Shed and Refrigerated Storehouse use the same refrigeration system and retain the inventory capacity, slot filters and bar of their PyIndustry counterparts. At base efficiency, the Storehouse draws 400 kW while cooling and 100 kW to maintain 5°C. The Shed draws 200 kW and 50 kW respectively.
+
+Research progression, vanilla chest integration, stationary deep freezing and full-load pod recipes remain unfinished. Each filled-pod prototype will have a fixed native `weight` for rocket cargo restrictions. Historical-save migration is deferred until the new system is complete and verified.
 
 ## Py spoilage
 
@@ -20,9 +22,9 @@ To enable decay, open **Settings → Mod settings → Startup**, enable decay un
 
 ## Development foundation
 
-Factorio 2.1.25 is the initial minimum. The root is the mod root. Pod capacity and cargo recipe generation are not currently implemented. Equipment prototypes and recipes are present; the Refrigerated Shed runtime integration is implemented, while Storehouse integration, deep-freezing/pod behaviour and final loaded Full Py/PyHardMode verification remain pending. This is not a playable release.
+Factorio 2.1.25 is the initial minimum. The repository root is the mod root. This development build is for testing on fresh maps only.
 
-GitHub Actions downloads the pinned headless engine. [Loading compatibility](.github/workflows/loading-compatibility.yml) installs the locked Py dependencies on the runners and reports map loading and Shed gameplay separately. No local game installation is needed for these checks.
+GitHub Actions downloads the pinned headless engine. [Loading compatibility](.github/workflows/loading-compatibility.yml) installs the locked Py dependencies on the runners and reports map loading separately from Shed and Storehouse gameplay in Full Py and PyHardMode. No local game installation is needed for these checks.
 
 Optional local checks with Python 3.10+ and Lua 5.2
 

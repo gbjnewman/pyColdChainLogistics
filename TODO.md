@@ -3,9 +3,9 @@
 **Authority:** [SPEC.md](SPEC.md)  
 **Identity:** Existing `pyColdChainLogistics` Mod Portal listing and internal ID.  
 **Version target:** 2.0.0 (current released line: 1.4.1).  
-**Status:** D5.1–D5.5 cover the Refrigerated Shed fixes and focused checks on Factorio 2.1.25. The pod feasibility lab established the core APIs. The capacity rule is agreed, with implementation and cargo recipe generation pending in Block G.
+**Status:** D6 connects the Refrigerated Storehouse to the Shed's refrigeration system. The pod feasibility lab established the core APIs. The capacity rule is agreed, with implementation and cargo recipe generation pending in Block G.
 
-**Next steps** — Review the measured D5 behaviour before extending the lifecycle to the Storehouse (D6) and vanilla chests (V4). Keep the remaining pod work in Blocks G and H.
+**Next steps** — Review D6 before tackling the Py recipes and research in D7. Vanilla chest integration remains separate in V4. Keep the remaining pod work in Blocks G and H.
 
 Work in cohesive blocks. The new specification is authoritative. Do not use the old implementation as a template. The old perishable eligibility policy is the approved data reuse. Do not implement old-save migration until the new 2.0.0 system is complete and verified.
 
@@ -105,7 +105,9 @@ Work through these steps in order, reviewing each before proceeding. SPEC.md gov
   - [x] Compare eligible and excluded stacks with an ordinary shed under full power, partial power, outage and recovery. Measure delivered joules, temperature and fractional freshness during cooling, maintenance and save/load. Check the level 0 targets of 5°C, 200 kW cooling, 50 kW maintenance and 5× shelf life once cooled. Include near-expiry stacks and short visits.
   - [x] Check an in-engine configuration change before the first scan. Use the [Lua scheduler test](tests/test_scheduler.lua) to simulate shorter, longer and overdue intervals during collection and check preservation of the original deadline, stored joules and accounting state.
   - [x] Compare inserter-fed stacks that leave between visits, arrive just before a visit or stay for several visits. Record the spread in freshness at exit against an ordinary shed. Retain the §4 scheduling policy and visit-resolution approximation while assessing the results.
-- [ ] D6 — Integrate the Refrigerated Storehouse using the verified Shed mechanic and native/Py storage semantics. Use one list of active container roles for build events and configuration reconciliation.
+- [x] D6 — Integrate the Refrigerated Storehouse using the verified Shed mechanic and native/Py storage semantics. Use one list of active container roles for build events and configuration reconciliation.
+  - [x] Reuse the scheduler, removal handling and preservation pass. At base efficiency the Storehouse draws 400 kW while cooling and 100 kW at 5°C.
+  - [x] Extend the hosted Full Py and PyHardMode checks to compare both buildings with ordinary Py storage at the same quality. Cover capacity, the inventory bar, a filtered slot near the end of the inventory, power, freshness, expiry, reload, configuration changes, mining and robot deconstruction.
 - [ ] D7 — Complete recipe and research integration for both buildings, including Thermal Engineering with the Automation-only science gate and ingredient prerequisites in SPEC.md §7.
 - [ ] D8 — Measure production buffers and shelf life; balance cooling rates, electrical consumption and refrigeration effectiveness through gameplay, not inherited multipliers.
   - [x] Reuse each eligible stack’s quality-specific spoil duration and each facility’s research level within a visit. The scheduler test checks lookup counts, fractional credit, deadlines and electrical demand. Workload measurements remain part of D8.
@@ -118,7 +120,7 @@ Work through these steps in order, reviewing each before proceeding. SPEC.md gov
 
 The [electrical comparison](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/51251386562) showed a connected, fixed-priority interface collecting zero joules despite a positive runtime limit. The dynamic interface configured as a secondary consumer delivered 200 kW for cooling, 100 kW on a half-powered network and 50 kW at 5°C. Outage and recovery checks passed.
 
-**D5 limitations** — At 5°C the Shed credited 1,437 ticks over a 1,795-tick interval. A separate 1,149.6-tick request read back as 1,149 ticks. Native fractional writes do not guarantee sub-tick precision. Inserter-fed agar gained 0, 1,437 or 4,308 ticks relative to the ordinary shed in the three D5.5 cases. Timing can therefore restore nearly 24 seconds of freshness to a recent arrival. Evaluate this trade-off during D8. The reload checks cover a newly placed facility. Mid-collection configuration changes use simulated inputs. Storehouse and vanilla chest gameplay remain pending.
+**D5 limitations** — At 5°C the Shed credited 1,437 ticks over a 1,795-tick interval. A separate 1,149.6-tick request read back as 1,149 ticks. Native fractional writes do not guarantee sub-tick precision. Inserter-fed agar gained 0, 1,437 or 4,308 ticks relative to the ordinary shed in the three D5.5 cases. Timing can therefore restore nearly 24 seconds of freshness to a recent arrival. Evaluate this trade-off during D8. The reload checks cover a newly placed facility. Mid-collection configuration changes use simulated inputs. The D5 gameplay measurements cover the Shed only.
 
 ## E. Stationary deep freezing
 

@@ -1,40 +1,39 @@
--- Two independent removal paths on a private Py construction network.
+-- Run both removal paths for each building on the same Py construction network.
 local rig = require("rig")
 local M = {}
-local shed_name = "cc-refrigerated-shed"
+local shed = "cc-refrigerated-shed"
+local storehouse = "cc-refrigerated-storehouse"
 local interface_name = "cc-refrigeration-power"
 
-local function check_drop(inventory)
-    assert(inventory.get_item_count() == 1 and inventory.get_item_count(shed_name) == 1,
-        "Mining must return exactly one Refrigerated Shed")
+local function check_drop(inventory, name)
+    assert(inventory.get_item_count() == 1 and inventory.get_item_count(name) == 1,
+        "Mining must return exactly one " .. name)
 end
 
-local function place(surface, force, x)
-    local shed = assert(surface.create_entity{
-        name = shed_name, position = {x, 0}, force = force, raise_built = true
-    })
-    local interfaces = surface.find_entities_filtered{
-        name = interface_name, position = shed.position, radius = 1
+local function place(state, x)
+    local entity = rig.place(state.surface, state.force, state.name, x, 0)
+    local interfaces = state.surface.find_entities_filtered{
+        name = interface_name, position = entity.position, radius = 1
     }
     assert(#interfaces == 1 and interfaces[1].prototype.selectable_in_game == false,
-        "Expected exactly one non-selectable shed interface")
-    local state = remote.call("cc-shed-test", "get", shed.unit_number)
-    assert(state and state.next_due_tick, "New shed was not scheduled")
-    return {entity = shed, id = shed.unit_number, interface = interfaces[1], position = shed.position}
+        "Expected exactly one non-selectable interface for " .. state.name)
+    local record = rig.state(entity)
+    assert(record.next_due_tick and record.interface == interfaces[1], "Incorrect registration for " .. state.name)
+    return {entity = entity, id = entity.unit_number, interface = interfaces[1], position = entity.position}
 end
 
-local function check_removed(surface, shed)
-    assert(not shed.entity.valid and not shed.interface.valid, "Shed or interface survived removal")
-    assert(surface.count_entities_filtered{
-        name = interface_name, position = shed.position, radius = 1
-    } == 0, "Orphaned shed interface")
-    assert(not remote.call("cc-shed-test", "get", shed.id), "Removed shed still registered")
+local function check_removed(state, building)
+    assert(not building.entity.valid and not building.interface.valid, "Incomplete removal of " .. state.name)
+    assert(state.surface.count_entities_filtered{
+        name = interface_name, position = building.position, radius = 1
+    } == 0, "Orphaned interface for " .. state.name)
+    assert(not remote.call("cc-shed-test", "get", building.id), "Still registered after removal of " .. state.name)
 end
 
 script.on_event(defines.events.on_robot_mined_entity, function(event)
     local state = storage.lifecycle
     if state and state.robot and event.entity.unit_number == state.robot.id then
-        check_drop(event.buffer)
+        check_drop(event.buffer, state.name)
         state.robot_mined_tick = event.tick
     end
 end)
@@ -47,31 +46,42 @@ function M.init(surface, force)
     local port = build("py-roboport-mk01", 60, 4)
     local robots = port.get_inventory(defines.inventory.roboport_robot)
     assert(robots.insert{name = "py-construction-robot-mk01", count = 1} == 1)
-    storage.lifecycle = {surface = surface, force = force, chest = build("storage-chest", 64, 4)}
+    storage.lifecycle = {
+        surface = surface, force = force, chest = build("storage-chest", 64, 4), name = shed, start = 10
+    }
 end
 
 function M.tick(elapsed)
     local state = storage.lifecycle
     if not state or state.done then return end
-    if elapsed == 10 then
-        state.mined = place(state.surface, state.force, 52)
-        state.robot = place(state.surface, state.force, 72)
-    elseif elapsed == 12 then
+    local age = elapsed - state.start
+    if age == 0 then
+        state.mined = place(state, 52)
+        state.robot = place(state, 72)
+    elseif age == 2 then
         local inventory = game.create_inventory(2)
-        assert(state.mined.entity.mine{inventory = inventory, raise_destroyed = true}, "Shed mining failed")
-        check_drop(inventory)
+        assert(state.mined.entity.mine{inventory = inventory, raise_destroyed = true}, "Could not mine " .. state.name)
+        check_drop(inventory, state.name)
         inventory.destroy()
-        assert(state.robot.entity.order_deconstruction(state.force), "Could not mark shed for robots")
-    elseif elapsed == 15 then
-        check_removed(state.surface, state.mined)
+        assert(state.robot.entity.order_deconstruction(state.force), "Could not mark " .. state.name .. " for robots")
+    elseif age == 5 then
+        check_removed(state, state.mined)
     elseif state.robot_mined_tick and game.tick >= state.robot_mined_tick + 3
-        and state.chest.get_item_count(shed_name) > 0 then
-        check_drop(state.chest.get_inventory(defines.inventory.chest))
-        check_removed(state.surface, state.robot)
+        and state.chest.get_item_count(state.name) > 0 then
+        local inventory = state.chest.get_inventory(defines.inventory.chest)
+        check_drop(inventory, state.name)
+        check_removed(state, state.robot)
+        if state.name == shed then
+            inventory.clear()
+            state.name, state.start, state.robot_mined_tick = storehouse, elapsed + 1, nil
+            return
+        end
         state.done = true
+        log("[CC-SHED] PASS storehouse removal")
         log("[CC-SHED] PASS lifecycle")
     elseif elapsed >= 15000 then
-        error(state.robot_mined_tick and "Robot failed to deliver shed" or "Robot failed to deconstruct shed")
+        local action = state.robot_mined_tick and "deliver" or "deconstruct"
+        error("Robot failed to " .. action .. " " .. state.name)
     end
 end
 
