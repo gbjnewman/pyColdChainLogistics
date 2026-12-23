@@ -66,7 +66,7 @@ Run a fresh read-only spoilage audit against current Full Py and PyHardMode data
 
 - Time is Factorio simulation ticks; 60 ticks = one nominal in-game second at 60 UPS. This is a unit conversion only; it does not prescribe a facility update interval or scheduler cadence.
 - All gameplay timing uses simulation ticks exclusively. Measure elapsed time from differences between `game.tick` values. Do not use wall-clock time, measured UPS or `game.speed` to alter thermal, electrical, freshness or scheduling calculations. A lower achieved UPS or deliberately reduced game speed changes how quickly simulation ticks pass in real time; it does not change the in-game duration represented by those ticks. Express rates per simulation tick, or convert documented per-second rates using 60 ticks per nominal in-game second. Never multiply or divide those rates by `game.speed`.
-- Any scheduler deadlines and elapsed-time decisions must use simulation ticks. The high-level scheduling contract is defined in §4, “Facility scheduling and workload”. D4.1 establishes the fixed per-tick slot budget; D4.2 proposes the indexed binary min-heap and visit-selection policy for review; D4.3 implements it after acceptance.
+- “Facility scheduling and workload” below describes the D4 scheduler and the changes planned in [Block S](TODO.md#s-scheduler-review).
 - Power is watts; stored energy is joules.
 - Use a simplified gameplay temperature in degrees Celsius, not the former abstract 0 to −100 scale. Fahrenheit equivalents may be displayed using the ordinary conversion; the underlying mechanic is unchanged. Do not imply real-world thermodynamic or biological accuracy.
 - Stationary equipment starts at 28°C and warms towards that fixed temperature without sufficient electricity. No ambient-temperature simulation.
@@ -128,7 +128,7 @@ For this model, derive one interval-average thermal power fraction as `received_
   new_spoil_percent = max(0, current_spoil_percent - preservation_credit / spoil_ticks)
   ```
 
-  `spoil_percent` is a native writable double; using it avoids rounding a sub-tick preservation credit up to a whole tick on every visit. Zero is the full-freshness ceiling. Do not round the shared credit, write `spoil_tick` to apply preservation, or persist fractional remainders. The current `spoil_tick` remains the native absolute deadline used by D4 to schedule the next visit. Confirm writable fractional `spoil_percent` behaviour against the minimum supported Factorio version (2.1.25) before marking this work complete; the [LuaItemStack runtime API](https://lua-api.factorio.com/latest/classes/LuaItemStack.html) documents it as a read/write double.
+  Write the fractional credit through [`spoil_percent`](https://lua-api.factorio.com/latest/classes/LuaItemStack.html). Zero is the full-freshness ceiling. Do not round the shared credit, write `spoil_tick` to apply preservation, or persist fractional remainders. Read the resulting native `spoil_tick` for scheduling. Factorio 2.1.25 accepted a fractional write in D5 but the observed credit differed from the requested credit by part of a tick. S6 must establish cumulative ageing at freezer temperatures before relying on sub-tick precision.
 - Skip empty, non-perishable and already-spoiled stacks. Never reverse a completed spoil transformation, set freshness below zero, or apply the same facility interval twice.
 - Apply the calculated preservation credit over the full elapsed interval, even when a visit is late. We deliberately accept the resulting additional over-preservation for items inserted during the interval; this is preferable to per-item residence tracking or an arbitrary credit cap. The zero-spoil-percent ceiling prevents an item from becoming fresher than new.
 - Keep electricity and freshness accounting based on the same actual elapsed interval. D4 must manage late visits and electrical buffer saturation, but must not truncate freshness credit merely because the visit was delayed.
@@ -137,19 +137,20 @@ This policy governs ordinary perishable stacks in stationary refrigerated and fr
 
 ### Facility scheduling and workload (D4)
 
-The initial scheduler is deliberately simple. Its first implementation uses a fixed, deterministic inventory-slot budget per simulation tick. This is an initial engineering choice that may be adjusted after the system is working and its actual gameplay/performance behaviour can be observed.
+D4 is implemented. The S1 and S2 changes below are planned for separate implementation PRs. The current runtime charges the maximum supported quality for each building type and changes from cooling to maintenance at the next scheduled visit.
 
 - **Simulation-time determinism:** All due times, elapsed intervals, work ordering and scheduling decisions use `game.tick`. Never use wall-clock time, measured UPS, `game.speed`, CPU timing or supposed remaining Factorio engine tick-time as runtime inputs.
 - **Fixed slot budget:** Set the per-tick allowance to exactly four times the largest complete facility scan:
 
   ```
-  S_max = max_f(sum_i S[f, i])
+  scan_cost(f, q) = sum_i S[f, i, q]
+  S_max = max_(f, q) scan_cost(f, q)
   slots_per_tick = 4 * S_max
   ```
 
-  Here, `S[f, i]` is the capacity of each relevant inventory that the preservation pass scans on facility type `f`. Sum all relevant inventories belonging to one facility; for example, count a machine's cargo input and output inventories separately. Do not include unrelated inventories that the preservation pass does not scan. Empty slots count as work.
+  Under **S1**, sum the capacities of all relevant inventories `i` for each loaded facility type `f` at each supported building quality `q`. Count empty and barred slots. Charge each visit the cached cost for the placed building's quality, regardless of cargo quality or occupancy. Keep the global maximum for both the tick budget and the early-visit lead.
 - **Discover and cache capacities:** Calculate `S_max` from the final loaded entity prototypes during startup, using the largest supported quality-specific capacity where quality changes inventory size. Cache the resulting per-facility capacities and slot budget; do not hard-code building sizes or repeatedly query prototypes during scheduler operation. Refresh the cache when Factorio rebuilds the mod configuration. A crafting machine without a complete positive prototype inventory size is not schedulable yet; Block E/G must establish a complete recipe-aware bound before enabling its visits. This runtime calculation is the source of truth: no separate diagnostic mod, CI capacity audit or manually maintained capacity table is required.
-- **Whole-facility visits:** Scan all relevant inventories of a facility in one visit. With a budget of four times the largest complete scan, any one facility scan fits when a tick's budget is reset. Do not introduce resumable/chunked inventory scans in the initial implementation.
+- **Whole-facility visits:** Scan all relevant inventories of a facility in one visit. Any one complete scan fits a fresh budget. S1 may skip inventory access when the loaded configuration has no eligible perishable prototypes. Still charge the scan cost to bound thermal work and account for actual electricity.
 - **Due-work priority:** Order due facilities by due tick, then unit number. To use residual capacity without allowing one oversized scan to waste it, inspect at most the next five due candidates in that order and process the first whose complete scan fits the remaining budget. Leave skipped candidates' due ticks unchanged. After a visit, restart selection from the heap. If none of the five candidates fits, stop due processing for that tick. Do not perform early visits while any due facilities remain pending.
 - **Bounded early visits:** Only after all due work has been serviced, use remaining capacity for early visits. Derive the lead window from the remaining budget: `lead_window_ticks = ceil(remaining_slots / S_max)`, giving a maximum of four ticks and no extra cadence constant. Inspect at most the next five future candidates in heap order within that lead window; process the first complete scan that fits, leave skipped candidates unchanged, and repeat. If none of the five fits, stop early visits for that tick. Visit each facility at most once per simulation tick.
 - **Actual-visit accounting:** An early visit accounts only for ticks elapsed since that facility's previous accounting visit, never future time. Set its next scheduling phase from the actual visit tick. Due visits use the same rule. Do not replay missed nominal visits.
@@ -157,10 +158,20 @@ The initial scheduler is deliberately simple. Its first implementation uses a fi
   ```
   deadline_due_tick = earliest_future_spoil_tick - 1
   discovery_due_tick = last_visit_tick + minimum_positive_spoil_ticks - 1
-  next_due_tick = min(deadline_due_tick, discovery_due_tick)
+  ordinary_due_tick = min(deadline_due_tick, discovery_due_tick)
   ```
 
-  `minimum_positive_spoil_ticks` is derived from the shortest positive spoil duration across all eligible loaded item prototypes and supported qualities. The discovery deadline ensures that an eligible item inserted at full freshness immediately after a visit is discovered at least one tick before the shortest native spoil deadline, assuming the scheduler can meet its due work. If no eligible stack is present, use the discovery deadline. If no eligible positive spoil duration exists, there is no freshness-discovery deadline. Thermal-only visits then use the facility's full-power warm-to-target cooling duration so its electrical interface is not left permanently unserviced. Items inserted already partially spoiled may have less time than this discovery interval and can spoil before discovery; without transfer detection, that limitation cannot be eliminated.
+  Use the earliest available deadline. Derive `minimum_positive_spoil_ticks` from all eligible loaded items and supported qualities. The discovery deadline covers a fully fresh insertion just after a visit if the scheduler meets its deadlines. Partly spoiled arrivals can expire sooner. With no eligible prototypes, set `ordinary_due_tick` to the last visit tick plus the full-power duration from 28°C to target.
+- **Cooling to maintenance (S2)** — Normally set `next_due_tick = ordinary_due_tick`. While above target, also consider the earliest tick at which full power could reach the target. At 0.5°C per second, cooling one degree takes 120 ticks.
+
+  ```
+  cooling_due_tick = last_visit_tick + max(1, ceil((temperature - target) * 120))
+  next_due_tick = min(ordinary_due_tick, cooling_due_tick)
+  ```
+
+  If the cooling deadline is earlier than or equal to the ordinary deadline, wait until it is due. Skip that facility during early selection while counting it towards the five candidates. Use the same heap, budget, inventory pass and electrical window. Switch to maintenance only when the energy actually collected brings the facility to target.
+
+  Allow at most one extra cooling check before the pending ordinary deadline. If power falls short at that check, keep requesting cooling power. Retain the pending ordinary deadline or any earlier deadline found during the visit. This prevents repeated one-tick cooling retries on a weak grid. If service was delayed past both deadlines, settle the elapsed interval once and schedule from the actual visit.
 - **Near-expiry behaviour:** A facility may legitimately become due on successive ticks while its earliest stack approaches its effective spoil time. This is not an arbitrary cadence or a reason to add a fixed interval clamp: with fractional `spoil_percent` accounting, the stack continues ageing and eventually spoils. The per-tick slot budget bounds work. If too many facilities become due, some work will be delayed and already-spoiled items cannot be restored. Never run a second visit to the same facility in one tick.
 - **Backlog:** If due work exceeds the per-tick allowance, leave the remaining facilities due and process them on following ticks. Do not replay every missed nominal visit or perform unbounded catch-up. When a delayed facility is visited, account for its full actual elapsed interval once. A scan that is no larger than `S_max` fits within a fresh tick budget; sustained overload can still delay deadlines.
 - **Electrical collection:** Do not configure the next EEI collection window before the scheduler has selected `next_due_tick`. Separate accounting of the completed interval from configuration of the next interval. After the next due tick is known, set the input-flow limit from the current requested watts and size the buffer for the planned interval plus one tick of bounded scheduling slack. If actual service is later than that window, report the overdue/saturation risk and credit only energy actually received. Do not invent energy or add an unbounded reserve to hide sustained backlog. An early visit resets the next collection window from its actual visit tick.
@@ -181,7 +192,7 @@ The historical scheduler is reference material only. Reuse the heap concept if u
 
 The five-candidate selection rule is deliberately bounded. Temporarily inspect candidates in heap order, choose the first complete scan that fits, and restore all skipped entries unchanged. If none of the five fits, stop searching that queue for the tick. Due work always takes priority over early work. The early-visit lead window is derived from remaining slot budget, not a separate fixed cadence.
 
-This structure and selection policy were accepted in PR #186. D4.3 implements the scheduler core in `runtime/scheduler.lua`, using the existing `storage.thermal_facilities` registry as the single unit-number-keyed facility registry. D4.4 connects the scheduler's visit callback to thermal/electrical accounting and the one-pass freshness scan. New registrations receive their first budgeted scan on the next tick; normal save/load preserves the saved heap, while configuration changes rebuild it. Building-specific lifecycle events remain in D5/D6/V4/E.
+PR #186 established this structure. The first scan is due one tick after registration and can be delayed by backlog. Save/load preserves the heap. Do not mutate `storage` in `on_load`. Configuration changes rebuild the heap using the earlier of the saved and recalculated deadlines. Keep collected energy, the last accounting tick and the current electrical window intact until the next visit.
 
 ### Stationary electrical behaviour
 

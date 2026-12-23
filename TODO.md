@@ -3,9 +3,9 @@
 **Authority:** [SPEC.md](SPEC.md)  
 **Identity:** Existing `pyColdChainLogistics` Mod Portal listing and internal ID.  
 **Version target:** 2.0.0 (current released line: 1.4.1).  
-**Status:** D6 connects the Refrigerated Storehouse to the Shed's refrigeration system. The pod feasibility lab established the core APIs. The capacity rule is agreed, with implementation and cargo recipe generation pending in Block G.
+**Status** — [D6](https://github.com/gbjnewman/pyColdChainLogistics/pull/193) is merged. The Shed and Storehouse share the refrigeration system. The pod capacity rule is agreed, with implementation and cargo recipe generation pending in Block G.
 
-**Next steps** — Review D6 before tackling the Py recipes and research in D7. Vanilla chest integration remains separate in V4. Keep the remaining pod work in Blocks G and H.
+**Next steps** — Pause D7 for [Block S](#s-scheduler-review). Review the scheduler changes and hosted results before resuming Py recipes and research. Vanilla chest integration remains in V4.
 
 Work in cohesive blocks. The new specification is authoritative. Do not use the old implementation as a template. The old perishable eligibility policy is the approved data reuse. Do not implement old-save migration until the new 2.0.0 system is complete and verified.
 
@@ -87,7 +87,7 @@ Work through these steps in order, reviewing each before proceeding. SPEC.md gov
   - [x] D4.3 — Implement the scheduler core in `runtime/scheduler.lua`. Use the existing `storage.thermal_facilities` registry keyed by unit number; add one indexed binary min-heap entry per scheduled facility. Derive each facility's complete scan cost from loaded entity prototypes across supported qualities, sum all relevant inventories (including Packer/Unpacker input and output for their later integration), and set the per-tick budget to exactly `4 × S_max`. Derive the shortest eligible positive spoil duration across loaded item prototypes and supported qualities. Implement deterministic `(due_tick, unit_number)` ordering, the five-candidate fit search, due-work priority, budget-derived early-visit lead capped at four ticks, and at most one visit per facility per tick. Reschedule from the earliest future spoil deadline and discovery deadline. No chunking, per-slot state, duplicate heap entries, fixed cadence, CPU-time feedback or unbounded catch-up. D4.4 owns the shared tick handler and visit callback; building lifecycle events remain D5/D6/V4/E. No tests or benchmarks run.
   - [x] D4.4 — Connect the scheduler to the existing stationary container registry, electrical accounting and fractional preservation. Split completed-interval accounting from next-window configuration. Return the earliest eligible native spoil deadline after any preservation write, including zero-credit visits. Register the shared on_tick handler; initialise prototype caches and rebuild heap membership on configuration changes, preserving thermal state and collected energy. Register/remove scheduler membership with the thermal owner. Use the existing five two-level Thermal Efficiency technology identities (levels 1, 3, 5, 7, 9); absent technologies mean level 0. Configure the next EEI window only after scheduling, with one tick of slack. Log entry into an overdue collection-window condition; account only received energy. No additional inventory pass, item history or world polling. D5/D6/V4 still own actual building placement/removal wiring; Block E owns freezer warehouse and machine integration. No gameplay tests or benchmarks run.
 
-  **D4 limitations:** A newly registered facility receives its first budgeted scan on the next tick. In configurations with no eligible spoilable prototypes, use the full-power warm-to-target cooling duration as a thermal-only interval rather than leaving an EEI permanently unserviced. If a crafting-machine prototype lacks a complete positive base inventory size, omit it from the capacity cache until Block E/G establishes a recipe-aware complete scan bound. Existing container costs remain conservative maximum-quality costs; scripted inventory resizing is not supported by this initial contract. Research and the cooling-to-maintenance transition take effect at the next visit, not at the exact intervening tick. D5 exercises energy delivery and freshness on small networks. Queue congestion and large-factory performance remain unverified. Recently inserted near-expiry items may spoil before discovery. Save/load retains the heap and accounting state; do not mutate storage in on_load.
+  **D4 limitations** — The first scan is due one tick after placement. Backlog can delay it. D4 charges the maximum supported quality for each container type and changes power demand at the next visit. With no eligible timers it schedules visits a full warm-to-target cooling duration apart. S1–S3 address these costs and timing. Recently inserted near-expiry items may spoil before discovery. Scripted resizing remains unsupported. Block E/G must establish a complete scan bound for crafting inventories that depend on recipes.
 - [x] D5 — Integrate the Refrigerated Shed from SPEC.md §7 using native/Py storage semantics.
   - [x] Reuse the existing PyIndustry container clone and its native chest inventory, inherited capacity, filters and inventory bar; do not hardcode storage dimensions or add a second inventory.
   - [x] Dispatch the Shed's player, robot, script, revive, clone and Space Platform build events through the existing pod build handler without registering a competing handler for those events.
@@ -108,9 +108,9 @@ Work through these steps in order, reviewing each before proceeding. SPEC.md gov
 - [x] D6 — Integrate the Refrigerated Storehouse using the verified Shed mechanic and native/Py storage semantics. Use one list of active container roles for build events and configuration reconciliation.
   - [x] Reuse the scheduler, removal handling and preservation pass. At base efficiency the Storehouse draws 400 kW while cooling and 100 kW at 5°C.
   - [x] Extend the hosted Full Py and PyHardMode checks to compare both buildings with ordinary Py storage at the same quality. Cover capacity, the inventory bar, a filtered slot near the end of the inventory, power, freshness, expiry, reload, configuration changes, mining and robot deconstruction.
-- [ ] D7 — Complete recipe and research integration for both buildings, including Thermal Engineering with the Automation-only science gate and ingredient prerequisites in SPEC.md §7.
+- [ ] D7 — After [Block S](#s-scheduler-review), complete recipe and research integration for both buildings, including Thermal Engineering with the Automation-only science gate and ingredient prerequisites in SPEC.md §7.
 - [ ] D8 — Measure production buffers and shelf life; balance cooling rates, electrical consumption and refrigeration effectiveness through gameplay, not inherited multipliers.
-  - [x] Reuse each eligible stack’s quality-specific spoil duration and each facility’s research level within a visit. The scheduler test checks lookup counts, fractional credit, deadlines and electrical demand. Workload measurements remain part of D8.
+  - [x] Reuse each eligible stack’s quality-specific spoil duration and each facility’s research level within a visit. The scheduler test checks lookup counts, fractional credit, deadlines and electrical demand. Use the S4 and S5 results when assessing production buffers.
 
 **Scope constraint:** This D block's refrigerated storage recipes cover only basic PyIndustry shed/storehouse; no PyIndustry deposit or logistic-role variants unless separately approved. Vanilla chest counterparts are handled separately in Block V.
 
@@ -122,11 +122,40 @@ The [electrical comparison](https://github.com/gbjnewman/pyColdChainLogistics/ac
 
 **D5 limitations** — At 5°C the Shed credited 1,437 ticks over a 1,795-tick interval. A separate 1,149.6-tick request read back as 1,149 ticks. Native fractional writes do not guarantee sub-tick precision. Inserter-fed agar gained 0, 1,437 or 4,308 ticks relative to the ordinary shed in the three D5.5 cases. Timing can therefore restore nearly 24 seconds of freshness to a recent arrival. Evaluate this trade-off during D8. The reload checks cover a newly placed facility. Mid-collection configuration changes use simulated inputs. The D5 gameplay measurements cover the Shed only.
 
+## S. Scheduler review
+
+Work in separate PRs against [SPEC.md §4](SPEC.md#facility-scheduling-and-workload-d4). Keep one indexed heap, deterministic ordering by due tick and unit number, whole-facility visits, due work first, the five-candidate search and one visit per facility per tick.
+
+**Baseline** — [D6 gameplay checks](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/51264770564) covered small networks. Normal and legendary Storehouses held 150 and 375 slots in Full Py, 80 and 200 in PyHardMode. Both buildings saved 1,437 ticks of ageing over 1,795 ticks at 5°C. These runs did not measure a congested queue or circulating cargo.
+
+### Implementation
+
+- [ ] **S1 — Reduce scheduler overhead.** Return before allocating visit lists when the first deadline is more than four ticks away. Initialise the registry once and allocate a skipped list only on a skip. Cache eligibility and spoil duration by item and cargo quality during the existing prototype pass. Refresh caches on configuration changes. Skip preservation when no eligible timers exist. Charge the building's actual quality-specific scan cost while retaining the global `4 × S_max` budget.
+- [ ] **S2 — Switch to maintenance on time.** Include the predicted full-power arrival at target in deadline selection. Keep the check bounded under partial power as specified in §4. Preserve the first placement deadline, one tick of electrical slack and the existing window across configuration changes.
+
+### GitHub Actions checks and experiments
+
+Use GitHub-hosted runners to fetch Factorio 2.1.25 and the locked Full Py and PyHardMode profiles. Include Quality off and on for gameplay checks. Keep fixtures, saves and diagnostics outside the packaged mod. Link runs and record failures, skips and limits separately from measured results.
+
+- [ ] **S1 checks** — Compare visit order and deadlines before and after the idle optimisation. Separately exercise mixed building qualities, empty and barred slots, cache rebuilds, excluded cargo and decay disabled. Check that every complete visit fits the budget.
+- [ ] **S2 checks** — Measure the transition tick, total joules and draw over several maintenance windows with decay enabled and disabled. At full supply and no backlog, expect 28°C to 5°C in 2,760 ticks. Check the drop from 200 to 50 kW for the Shed and 400 to 100 kW for the Storehouse.
+  - Exercise a grid supplying 25% of cooling demand just above target, half power, outage, recovery and reload. Check for unwanted returns to full power due to rounding. Use observed visit times to keep the D5 transfer cases meaningful when the schedule changes.
+- [ ] **S3 — Congestion and electrical saturation.** Extend the single-Shed Lua test with mixed costs, ties, removal of skipped buildings and successive near-expiry deadlines. When only the fifth candidate fits, visit it. When only the sixth fits, stop. Check skipped deadlines, due-work priority, one visit per tick per facility and the budget.
+  - In a fresh powered map, place `2Q + 1` identical buildings together where `Q = floor(slots_per_tick / scan_cost)`. With no other work and long discovery intervals, the last building gets its first visit three ticks after placement. Verify the two-tick buffer limit, overdue reporting, full elapsed accounting, eventual service and save/load during backlog.
+- [ ] **S4 — Circulating cargo.** Compare identical starting cargo in ordinary storage, one cooled building and a loop between two cooled buildings with staggered visits. Two full credits could exceed elapsed ageing. Record transfer times, freshness over repeated cycles and spoilage or survival over a stated observation period.
+  - Establish whether the loop can repeatedly restore freshness. Report the evidence before revising §4's transfer approximation. Keep per-slot history, transfer tracking and credit caps out of the runtime.
+- [ ] **S5 — Factory workload.** Compare the D6 baseline (`a5a591a`) with the revised scheduler using reproducible scenarios at 100, 1,000 and 10,000 facilities. Cover simultaneous and staggered builds, mixed sizes, empty, partial and full inventories, synchronised expiry, power loss and recovery.
+  - Report update time including the worst tick, budget use, overdue counts, maximum delay and preservation outcomes. Record runner variability and any scale limits. Timings are diagnostic only. D8 covers gameplay balance and K covers integrated factories.
+- [ ] **S6 — Freezer precision.** Use a diagnostic fixture to compare cumulative native ageing with the expected curve across repeated long and short visits. Include refrigeration, the 100× to 5,000× freezer progression and −150°C stasis. At 5,000×, 1,795 ticks should age cargo by 0.359 ticks. Measure long enough to distinguish slow ageing from stasis. Report any engine limitation before relying on these rates in E.
+
+**Review before D7** — Record the S1–S6 outcomes and any unresolved decisions. S4 and S6 investigate risks. Changes to the preservation law require separate review.
+
 ## E. Stationary deep freezing
 
 - [ ] Add one dedicated powered freezer warehouse role using an appropriate Py warehouse.
 - [ ] Extend the shared temperature and electrical model from D to freezing equipment, using the −18°C to −150°C research targets and stationary power requirements in SPEC.md §4.
 - [ ] Implement the same powered deep-freezing behaviour for the Packer and Unpacker.
+- [ ] Bound Packer and Unpacker processing when integrating their inventories. Replace the current scan of every pod machine every 15 ticks and measure machine work alongside thermal visits.
 - [ ] Freeze eligible perishable items in both machines' input and output inventories, including partial Packer loads and unpacked Unpacker output waiting for collection.
 - [ ] Apply freshness accounting to filled-pod cargo manifests while pods are inside either machine; do not consume pod reserve there.
 - [ ] Verify network draw and energy accounting; machine freezing and pod charging must not be double-counted.
