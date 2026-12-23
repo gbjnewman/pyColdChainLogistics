@@ -2,6 +2,7 @@ local Perishables = require("shared.perishables")
 local PodRuntime = require("runtime.pods")
 local ThermalRuntime = require("runtime.thermal")
 PodRuntime.register_events()
+script.on_event(defines.events.on_tick, ThermalRuntime.on_tick)
 
 local function log_runtime_perishable_audit()
     if not prototypes.quality or not prototypes.quality.normal then
