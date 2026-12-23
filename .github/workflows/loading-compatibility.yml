@@ -67,7 +67,7 @@ jobs:
         run: python tests/compatibility.py load
       - name: Inspect equipment, unlocks and explicit decay settings
         run: python tests/compatibility.py prototypes
-      - name: Exercise refrigerated sheds in saved maps
+      - name: Exercise refrigerated sheds and storehouses in saved maps
         if: matrix.profile != 'vanilla'
         run: python tests/compatibility.py gameplay
       - name: Upload loading and gameplay logs

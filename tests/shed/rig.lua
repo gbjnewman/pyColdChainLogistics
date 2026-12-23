@@ -21,7 +21,7 @@ function M.grid(surface, force, x, y, watts)
 end
 
 function M.state(entity)
-    return assert(remote.call("cc-shed-test", "get", entity.unit_number), "Shed was not registered")
+    return assert(remote.call("cc-shed-test", "get", entity.unit_number), entity.name .. " was not registered")
 end
 
 return M

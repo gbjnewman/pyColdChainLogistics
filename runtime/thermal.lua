@@ -1,20 +1,16 @@
 -- Stationary refrigeration: native electrical accounting and facility ownership.
--- D5 wires the Refrigerated Shed lifecycle; remaining building wiring is D6/V4/E.
 local Thermal = require("shared.thermal")
 local Scheduler = require("runtime.scheduler")
 local Preservation = require("runtime.preservation")
 local M = {}
 
-local supported_facilities = {
+-- A false entry supports direct registration but leaves automatic placement
+-- and discovery disabled until the vanilla chest lifecycle is enabled in V4.
+local container_lifecycle = {
     ["cc-refrigerated-shed"] = true,
     ["cc-refrigerated-storehouse"] = true,
-    ["cc-refrigerated-steel-chest"] = true,
-    ["cc-freezer-steel-chest"] = true
-}
-
--- D5 deliberately wires only the Shed. D6 and V4 add their own building roles.
-local d5_facilities = {
-    ["cc-refrigerated-shed"] = true
+    ["cc-refrigerated-steel-chest"] = false,
+    ["cc-freezer-steel-chest"] = false
 }
 
 -- SPEC.md defines five linked two-level technologies, not ten single levels.
@@ -120,16 +116,16 @@ function M.init()
 
     Scheduler.init()
 
-    -- One-time reconciliation handles sheds placed before this lifecycle
-    -- integration was added; this is not a per-tick world scan.
-    -- Py-specific entities are absent in vanilla and vanilla Space Age.
-    if prototypes.entity["cc-refrigerated-shed"] then
-        for _, surface in pairs(game.surfaces) do
-            for _, entity in pairs(surface.find_entities_filtered{name = "cc-refrigerated-shed"}) do
-                if not M.get(entity.unit_number) then
-                    M.register(entity, game.tick)
-                end
-            end
+    -- One filtered search per surface at init/configuration change. Never pass
+    -- an absent Py prototype or an empty name filter to the engine.
+    local names = {}
+    for name, active in pairs(container_lifecycle) do
+        if active and prototypes.entity[name] then names[#names + 1] = name end
+    end
+    if #names == 0 then return end
+    for _, surface in pairs(game.surfaces) do
+        for _, entity in pairs(surface.find_entities_filtered{name = names}) do
+            if not M.get(entity.unit_number) then M.register(entity, game.tick) end
         end
     end
 end
@@ -142,7 +138,7 @@ end
 -- The first inventory scan is budgeted by the scheduler, not done here.
 function M.register(entity, tick)
     assert(entity and entity.valid and entity.unit_number, "Invalid thermal facility")
-    assert(supported_facilities[entity.name], "Unsupported thermal facility: " .. entity.name)
+    assert(container_lifecycle[entity.name] ~= nil, "Unsupported thermal facility: " .. entity.name)
 
     local id = entity.unit_number
     local existing = M.get(id)
@@ -189,10 +185,8 @@ function M.register(entity, tick)
     return state
 end
 
--- D5 lifecycle callback. The shared thermal model already knows other facility
--- prototypes, but their placement wiring belongs to D6/V4/E.
 function M.on_entity_built(entity, tick)
-    if entity and entity.valid and d5_facilities[entity.name] then
+    if entity and entity.valid and container_lifecycle[entity.name] then
         return M.register(entity, tick)
     end
 end
