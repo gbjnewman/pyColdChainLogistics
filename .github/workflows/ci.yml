@@ -45,6 +45,9 @@ jobs:
       - name: Test shared perishable eligibility policy
         run: lua5.2 tests/test_perishables.lua
 
+      - name: Test scheduler rebuilds and electrical collection windows
+        run: lua5.2 tests/test_scheduler.lua
+
       - name: Build and validate Factorio package
         run: python tools/package_mod.py
 

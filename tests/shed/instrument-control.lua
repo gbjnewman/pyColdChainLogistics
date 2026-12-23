@@ -1,0 +1,23 @@
+-- Factorio's --instrument-mod loads this file in each mod's Lua state.
+-- Inspect the installed ZIP without including a diagnostic API in the mod.
+if script.mod_name == "pyColdChainLogistics" then
+    remote.add_interface("cc-shed-test", {
+        get = function(id)
+            local state = storage.thermal_facilities[id]
+            local heap = storage.facility_scheduler.heap
+            if not state then
+                for _, scheduled in ipairs(heap) do
+                    assert(scheduled ~= id, "Removed shed is still scheduled")
+                end
+                return nil
+            end
+            assert(heap[state.heap_index] == id, "Missing shed scheduler entry")
+            return {
+                temperature = state.temperature,
+                last_accounted_tick = state.last_accounted_tick,
+                next_due_tick = state.next_due_tick,
+                interface = state.interface
+            }
+        end
+    })
+end

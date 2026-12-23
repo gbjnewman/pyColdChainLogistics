@@ -44,6 +44,9 @@ local function reconcile_interface(state)
     local entity = state.entity
     local interface = state.interface
 
+    if interface.electric_interface_mode ~= defines.electric_interface_mode.secondary_input then
+        interface.electric_interface_mode = defines.electric_interface_mode.secondary_input
+    end
     if interface.force ~= entity.force then
         interface.force = entity.force
     end
@@ -172,6 +175,7 @@ function M.register(entity, tick)
         state.destruction_registration_number = script.register_on_object_destroyed(entity)
         storage.thermal_destroyed_objects[state.destruction_registration_number] = id
         interface.destructible = false
+        interface.electric_interface_mode = defines.electric_interface_mode.secondary_input
         interface.energy = 0
         set_thermal_interval(state, research_level)
         Scheduler.register(id, tick)
@@ -253,12 +257,14 @@ function M.visit(unit_number, state, tick)
         "Missing stationary container inventory")
     local _, earliest = Preservation.apply(inventory, credit, tick)
     reconcile_interface(state)
-    set_thermal_interval(state, M.research_level(entity.force))
+    -- The previous interval is settled. Use one level for the new deadline and draw.
+    state.research_level = M.research_level(entity.force)
+    set_thermal_interval(state, state.research_level)
     return earliest
 end
 
 function M.after_visit(unit_number, state, tick)
-    M.configure_next(state, tick, M.research_level(state.entity.force))
+    M.configure_next(state, tick, state.research_level)
 end
 
 function M.on_tick(event)

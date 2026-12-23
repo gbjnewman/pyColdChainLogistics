@@ -12,15 +12,24 @@ The gameplay and implementation are being redesigned around local refrigeration,
 
 The new implementation is not yet playable. Static equipment prototypes and recipes now exist for vanilla and Py configurations. The Refrigerated Shed is integrated with the shared refrigeration runtime; Storehouse integration, remaining building lifecycles, stationary deep-freezing and pod behaviour, and cargo-specific full-load recipe generation remain incomplete. Rocket weight will be enforced by the fixed native `weight` property on each filled-pod prototype, not by a custom calculation. Historical-save migration is deliberately deferred until the new 2.0.0 system is complete and verified; it must not constrain the new design.
 
+## Py spoilage
+
+With Py Alternative Energy installed, this mod sets the default for `py-enable-decay` to on. Factorio still uses your saved choice. The engine's spoilage feature alone does not activate Py's decay recipes and timers.
+
+To enable decay, open **Settings → Mod settings → Startup**, enable decay under **Pyanodons Alternative Energy** and restart Factorio when prompted. The Factorio log reports the effective value as `[Py Cold Chain] py-enable-decay=true` or `false`.
+
 ## Development foundation
 
 Factorio 2.1.25 is the initial minimum. The root is the mod root. Pod capacity and cargo recipe generation are not currently implemented. Equipment prototypes and recipes are present; the Refrigerated Shed runtime integration is implemented, while Storehouse integration, deep-freezing/pod behaviour and final loaded Full Py/PyHardMode verification remain pending. This is not a playable release.
 
-Run locally with Python 3.10+ and Lua 5.2:
+GitHub Actions downloads the pinned headless engine. [Loading compatibility](.github/workflows/loading-compatibility.yml) installs the locked Py dependencies on the runners and reports map loading and Shed gameplay separately. No local game installation is needed for these checks.
+
+Optional local checks with Python 3.10+ and Lua 5.2
 
 ```sh
 find . -type f -name '*.lua' -not -path './.git/*' -print0 | xargs -0 -r -n 1 luac5.2 -p
-python3 -m unittest discover -s tests -p 'test_*.py' -v
+lua5.2 tests/test_perishables.lua
+lua5.2 tests/test_scheduler.lua
 python3 tools/package_mod.py
 ```
 

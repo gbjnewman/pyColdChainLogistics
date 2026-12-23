@@ -32,12 +32,9 @@ function M.apply(inventory, preservation_credit, current_tick, active_mods)
 
             -- Zero means non-perishable. An expired stack is left to Factorio.
             if current_spoil_tick > current_tick then
-                local prototype = stack.prototype
-                local quality = stack.quality
-
-                if Perishables.is_eligible(prototype, active_mods, quality) then
+                local spoil_ticks = Perishables.get_eligible_spoil_ticks(stack.prototype, active_mods, stack.quality)
+                if spoil_ticks then
                     if preservation_credit > 0 then
-                        local spoil_ticks = Perishables.get_spoil_ticks(prototype, quality)
                         local current = stack.spoil_percent
                         local preserved = get_preserved_spoil_percent(current, preservation_credit, spoil_ticks)
                         if preserved < current then

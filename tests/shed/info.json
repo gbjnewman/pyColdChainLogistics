@@ -1,0 +1,8 @@
+{
+  "name": "cc-shed-test",
+  "version": "1.0.0",
+  "title": "Cold Chain Shed Diagnostics",
+  "author": "Py Cold Chain Logistics contributors",
+  "factorio_version": "2.1",
+  "dependencies": ["base", "pyColdChainLogistics"]
+}

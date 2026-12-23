@@ -1,6 +1,7 @@
 local Pods = require("shared.pods")
+local Equipment = require("prototypes.equipment_common")
 
-local EQUIPMENT_SUBGROUP = "cc-equipment"
+local EQUIPMENT_SUBGROUP = Equipment.subgroup
 local THERMAL_TECHNOLOGY = "cc-thermal-engineering"
 local CRYOGENIC_TECHNOLOGY = "cc-cryogenic-engineering"
 
@@ -98,44 +99,8 @@ local function recipe(name, result, ingredients, technology, order, energy_requi
     end
 end
 
-local function clone_container(source_name, target_name, order)
-    local entity = table.deepcopy(data.raw.container[source_name])
-    entity.name = target_name
-    entity.localised_name = {"entity-name." .. target_name}
-    entity.minable = entity.minable or {mining_time = 2}
-    entity.minable.result = target_name
-    entity.fast_replaceable_group = nil
-    entity.next_upgrade = nil
-
-    local item = table.deepcopy(data.raw.item[source_name])
-    item.name = target_name
-    item.localised_name = {"item-name." .. target_name}
-    item.place_result = target_name
-    item.subgroup = EQUIPMENT_SUBGROUP
-    item.order = order
-
-    add(entity)
-    add(item)
-end
-
 local function clone_inserter(source_name, target_name, order)
-    local entity = table.deepcopy(data.raw.inserter[source_name])
-    entity.name = target_name
-    entity.localised_name = {"entity-name." .. target_name}
-    entity.minable = entity.minable or {mining_time = 0.2}
-    entity.minable.result = target_name
-    entity.fast_replaceable_group = nil
-    entity.next_upgrade = nil
-
-    local item = table.deepcopy(data.raw.item[source_name])
-    item.name = target_name
-    item.localised_name = {"item-name." .. target_name}
-    item.place_result = target_name
-    item.subgroup = EQUIPMENT_SUBGROUP
-    item.order = order
-
-    add(entity)
-    add(item)
+    Equipment.clone(add, "inserter", source_name, target_name, order)
     recipe(target_name, target_name, {
         {type = "item", name = source_name, amount = 1},
         {type = "item", name = "steel-plate", amount = 2},
@@ -164,43 +129,11 @@ recipe("cc-cooling-unit", "cc-cooling-unit", {
     {type = "item", name = "copper-cable", amount = 5}
 }, "thermal", "a[cc-cooling-unit]", 5)
 
--- Hidden native electrical consumer. D2.3 configures its bounded buffer
--- and input flow at runtime; no automatic drain or consumption is added.
-add({
-    type = "electric-energy-interface",
-    name = "cc-refrigeration-power",
-    localised_name = {"item-name.cc-cooling-unit"},
-    icon = "__base__/graphics/icons/accumulator.png",
-    icon_size = 64,
-    hidden = true,
-    hidden_in_factoriopedia = true,
-    flags = {
-        "placeable-off-grid", "not-on-map", "not-blueprintable",
-        "not-deconstructable", "not-selectable-in-game"
-    },
-    collision_mask = {layers = {}},
-    collision_box = {{-0.1, -0.1}, {0.1, 0.1}},
-    selection_box = {{-0.1, -0.1}, {0.1, 0.1}},
-    create_ghost_on_death = false,
-    is_military_target = false,
-    gui_mode = "none",
-    energy_source = {
-        type = "electric",
-        usage_priority = "secondary-input",
-        buffer_capacity = "1J",
-        input_flow_limit = "0W",
-        output_flow_limit = "0W",
-        drain = "0W",
-        render_no_power_icon = false,
-        render_no_network_icon = false
-    },
-    energy_usage = "0W",
-    energy_production = "0W"
-})
+add(Equipment.power_interface)
 
 -- Clone the final loaded Steel Chest prototype so inventory capacity,
 -- quality scaling and native container behaviour are inherited.
-clone_container("steel-chest", "cc-refrigerated-steel-chest", "b[cc-refrigerated-steel-chest]")
+Equipment.clone(add, "container", "steel-chest", "cc-refrigerated-steel-chest", "b[cc-refrigerated-steel-chest]")
 recipe("cc-refrigerated-steel-chest", "cc-refrigerated-steel-chest", {
     {type = "item", name = "steel-chest", amount = 1},
     {type = "item", name = "steel-plate", amount = 5},
@@ -209,7 +142,7 @@ recipe("cc-refrigerated-steel-chest", "cc-refrigerated-steel-chest", {
     {type = "item", name = "cc-cooling-unit", amount = 1}
 }, "thermal", "b[cc-refrigerated-steel-chest]")
 
-clone_container("steel-chest", "cc-freezer-steel-chest", "c[cc-freezer-steel-chest]")
+Equipment.clone(add, "container", "steel-chest", "cc-freezer-steel-chest", "c[cc-freezer-steel-chest]")
 recipe("cc-freezer-steel-chest", "cc-freezer-steel-chest", {
     {type = "item", name = "steel-chest", amount = 1},
     {type = "item", name = "steel-plate", amount = 10},
