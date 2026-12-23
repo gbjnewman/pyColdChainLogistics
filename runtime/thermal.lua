@@ -44,6 +44,9 @@ local function reconcile_interface(state)
     local entity = state.entity
     local interface = state.interface
 
+    if interface.electric_interface_mode ~= defines.electric_interface_mode.secondary_input then
+        interface.electric_interface_mode = defines.electric_interface_mode.secondary_input
+    end
     if interface.force ~= entity.force then
         interface.force = entity.force
     end
@@ -172,6 +175,7 @@ function M.register(entity, tick)
         state.destruction_registration_number = script.register_on_object_destroyed(entity)
         storage.thermal_destroyed_objects[state.destruction_registration_number] = id
         interface.destructible = false
+        interface.electric_interface_mode = defines.electric_interface_mode.secondary_input
         interface.energy = 0
         set_thermal_interval(state, research_level)
         Scheduler.register(id, tick)

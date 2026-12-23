@@ -3,7 +3,6 @@ local checks = require("prototypes")
 local lifecycle = require("lifecycle")
 local power = require("power")
 local transfers = require("transfers")
-local probe = require("probe")
 local reloaded = false
 
 script.on_init(function()
@@ -24,10 +23,18 @@ script.on_init(function()
     lifecycle.init(surface, force)
     power.init(surface, force)
     transfers.init(surface, force)
-    probe.init(surface, force)
 end)
 
 script.on_load(function() reloaded = true end)
+script.on_configuration_changed(function(event)
+    if not storage.power or not event.mod_changes[script.mod_name] then return end
+    local p = storage.power
+    local state = remote.call("cc-shed-test", "get", p.shed.unit_number)
+    assert(state.interface == p.interface and state.next_due_tick == p.deadline,
+        "Configuration change lost the initial collection window")
+    log("[CC-SHED] PASS configuration")
+end)
+
 script.on_event(defines.events.on_tick, function(event)
     if not storage.start then return end
     local elapsed = event.tick - storage.start
@@ -36,7 +43,6 @@ script.on_event(defines.events.on_tick, function(event)
         log("[CC-SHED] PASS reload")
     end
     lifecycle.tick(elapsed)
-    probe.tick(elapsed)
     power.tick(elapsed)
     transfers.tick(elapsed)
 end)

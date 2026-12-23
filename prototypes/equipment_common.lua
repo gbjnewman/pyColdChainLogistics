@@ -45,7 +45,9 @@ M.power_interface = {
     gui_mode = "none",
     energy_source = {
         type = "electric",
-        usage_priority = "secondary-input",
+        -- Fixed priorities use the prototype flow limit even when Lua reports
+        -- a different limit. Runtime selects secondary input on the dynamic EEI.
+        usage_priority = "dynamic",
         buffer_capacity = "1J",
         input_flow_limit = "0W",
         output_flow_limit = "0W",

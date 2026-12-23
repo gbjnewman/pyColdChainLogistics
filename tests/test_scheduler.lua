@@ -1,6 +1,9 @@
 -- Exercise the production scheduler, thermal owner and preservation pass with
 -- a single shed. Supply joules and stack values explicitly between visits.
-defines = {inventory = {chest = 1, crafter_input = 2, crafter_output = 3}}
+defines = {
+    inventory = {chest = 1, crafter_input = 2, crafter_output = 3},
+    electric_interface_mode = {secondary_input = 5}
+}
 storage = {}
 game = {tick = 0, surfaces = {}}
 script = {active_mods = {}, register_on_object_destroyed = function() return 1 end}
@@ -47,6 +50,7 @@ local Runtime = require("runtime.thermal")
 Runtime.init()
 local state = Runtime.on_entity_built(entity, game.tick)
 local interface = state.interface
+assert(interface.electric_interface_mode == defines.electric_interface_mode.secondary_input)
 local function close(actual, expected)
     assert(math.abs(actual - expected) < 1e-8, string.format("expected %.12g, got %.12g", expected, actual))
 end
