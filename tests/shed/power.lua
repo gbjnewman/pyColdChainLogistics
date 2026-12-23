@@ -111,6 +111,26 @@ function M.tick(t)
         log(string.format("[CC-SHED] native credit %.6f, requested %.6f ticks", actual, interval * 0.8))
         near("fractional credit readback", actual, interval * 0.8, 1)
         log("[CC-SHED] PASS power")
+    elseif t > 15950 and not p.expired then
+        -- Follow the same stack through the final one-tick visits. Rounding
+        -- must not turn refrigerated storage into permanent stasis.
+        local slot = p.cold[3]
+        if slot.valid_for_read and slot.name == "petri-dish" then
+            p.expired = true
+            log(string.format("[CC-SHED] PASS expiry tick=%d, short visits=%d", t, p.short_visits or 0))
+        elseif slot.valid_for_read and slot.name == "petri-dish-bacteria" then
+            local state = rig.state(p.shed)
+            if state.last_accounted_tick == game.tick and p.last_visit == game.tick - 1 then
+                p.short_visits = (p.short_visits or 0) + 1
+            end
+            p.last_visit = state.last_accounted_tick
+            if t == 24950 then
+                error(string.format("Bacteria still live after %d one-tick visits, %d ticks remaining",
+                    p.short_visits or 0, slot.spoil_tick - game.tick))
+            end
+        else
+            error("Expected petri-dish-bacteria to spoil into petri-dish")
+        end
     end
 end
 

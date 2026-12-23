@@ -82,7 +82,7 @@ def check(phase, quality, case, decay=None):
     directory = ROOT / f"{case}-quality-{'on' if quality else 'off'}"
     save = directory / "map.zip"
     if phase == "gameplay":
-        cases = ["reload", "lifecycle", "power", "transfers"]
+        cases = ["reload", "lifecycle", "power", "transfers", "expiry"]
         if quality:
             # Reload one map normally and trigger a real configuration change
             # before the first scheduler tick on the other, changing only the test mod.
@@ -92,7 +92,7 @@ def check(phase, quality, case, decay=None):
             (fixture / "info.json").write_text(json.dumps(info))
             fixture.rename(fixture.with_name(f"{DIAGNOSTIC}_1.0.1"))
             cases.append("configuration")
-        run(directory, phase, ["--benchmark", str(save), "--benchmark-ticks", "16000",
+        run(directory, phase, ["--benchmark", str(save), "--benchmark-ticks", "25000",
                                "--benchmark-runs", "1"],
             ["[CC-SHED] PASS " + name for name in cases])
         return
