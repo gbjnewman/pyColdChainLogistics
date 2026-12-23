@@ -1,7 +1,9 @@
 local Perishables = require("shared.perishables")
 local PodRuntime = require("runtime.pods")
 local ThermalRuntime = require("runtime.thermal")
-PodRuntime.register_events()
+PodRuntime.register_events(ThermalRuntime.on_entity_built)
+script.on_event(defines.events.on_object_destroyed, ThermalRuntime.on_object_destroyed)
+script.on_event(defines.events.script_raised_teleported, ThermalRuntime.on_script_raised_teleported)
 script.on_event(defines.events.on_tick, ThermalRuntime.on_tick)
 
 local function log_runtime_perishable_audit()

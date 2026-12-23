@@ -129,7 +129,7 @@ local function process(entity)
     else unpack(entity, input, output, cargo, pod_quality, cargo_quality, count, filled) end
 end
 
-function M.register_events()
+function M.register_events(on_entity_built)
     local built = {defines.events.on_built_entity, defines.events.on_robot_built_entity,
         defines.events.script_raised_built, defines.events.script_raised_revive,
         defines.events.on_entity_cloned}
@@ -137,7 +137,9 @@ function M.register_events()
         built[#built + 1] = defines.events.on_space_platform_built_entity
     end
     script.on_event(built, function(event)
-        register(event.destination or event.entity or event.created_entity)
+        local entity = event.destination or event.entity or event.created_entity
+        register(entity)
+        if on_entity_built then on_entity_built(entity, event.tick) end
     end)
     script.on_nth_tick(15, function()
         for id, entity in pairs(storage.pod_machines or {}) do

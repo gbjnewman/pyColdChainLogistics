@@ -1,5 +1,5 @@
 -- Stationary refrigeration: native electrical accounting and facility ownership.
--- Building-specific event wiring remains in D5/D6/V4/E.
+-- D5 wires the Refrigerated Shed lifecycle; remaining building wiring is D6/V4/E.
 local Thermal = require("shared.thermal")
 local Scheduler = require("runtime.scheduler")
 local Preservation = require("runtime.preservation")
@@ -10,6 +10,11 @@ local supported_facilities = {
     ["cc-refrigerated-storehouse"] = true,
     ["cc-refrigerated-steel-chest"] = true,
     ["cc-freezer-steel-chest"] = true
+}
+
+-- D5 deliberately wires only the Shed. D6 and V4 add their own building roles.
+local d5_facilities = {
+    ["cc-refrigerated-shed"] = true
 }
 
 -- SPEC.md defines five linked two-level technologies, not ten single levels.
@@ -33,6 +38,24 @@ local function set_thermal_interval(state, research_level)
     -- At full power cooling is 0.5 degrees per nominal second.
     -- Used only if no eligible positive spoil duration exists at all.
     state.thermal_interval_ticks = math.ceil((Thermal.warm_temperature - target) * 120)
+end
+
+local function reconcile_interface(state)
+    local entity = state.entity
+    local interface = state.interface
+
+    if interface.force ~= entity.force then
+        interface.force = entity.force
+    end
+
+    local position = entity.position
+    local interface_position = interface.position
+    if interface.surface_index ~= entity.surface_index
+        or interface_position.x ~= position.x
+        or interface_position.y ~= position.y then
+        assert(interface.teleport(position, entity.surface),
+            "Could not align refrigeration power interface for facility " .. entity.unit_number)
+    end
 end
 
 -- Only called once the next due tick is known. A due tick equal to the
@@ -73,17 +96,36 @@ end
 
 function M.init()
     storage.thermal_facilities = storage.thermal_facilities or {}
+    storage.thermal_destroyed_objects = {}
+
     -- Configuration changes rebuild prototype caches and heap membership, not
-    -- saved thermal state or unaccounted energy. Invalid parents are removed.
+    -- saved thermal state, destruction registrations or unaccounted energy.
     for id, state in pairs(storage.thermal_facilities) do
-        if not state.entity.valid then
-            if state.interface.valid then state.interface.destroy() end
+        if not state.entity or not state.entity.valid then
+            if state.interface and state.interface.valid then state.interface.destroy() end
             storage.thermal_facilities[id] = nil
         else
+            state.destruction_registration_number = state.destruction_registration_number
+                or script.register_on_object_destroyed(state.entity)
+            storage.thermal_destroyed_objects[state.destruction_registration_number] = id
+            if state.interface and state.interface.valid then
+                reconcile_interface(state)
+            end
             set_thermal_interval(state, M.research_level(state.entity.force))
         end
     end
+
     Scheduler.init()
+
+    -- One-time reconciliation handles sheds placed before this lifecycle
+    -- integration was added; this is not a per-tick world scan.
+    for _, surface in pairs(game.surfaces) do
+        for _, entity in pairs(surface.find_entities_filtered{name = "cc-refrigerated-shed"}) do
+            if not M.get(entity.unit_number) then
+                M.register(entity, game.tick)
+            end
+        end
+    end
 end
 
 function M.get(unit_number)
@@ -121,7 +163,11 @@ function M.register(entity, tick)
     }
     storage.thermal_facilities[id] = state
 
+    storage.thermal_destroyed_objects = storage.thermal_destroyed_objects or {}
+
     local ok, err = pcall(function()
+        state.destruction_registration_number = script.register_on_object_destroyed(entity)
+        storage.thermal_destroyed_objects[state.destruction_registration_number] = id
         interface.destructible = false
         interface.energy = 0
         set_thermal_interval(state, research_level)
@@ -136,12 +182,48 @@ function M.register(entity, tick)
     return state
 end
 
+-- D5 lifecycle callback. The shared thermal model already knows other facility
+-- prototypes, but their placement wiring belongs to D6/V4/E.
+function M.on_entity_built(entity, tick)
+    if entity and entity.valid and d5_facilities[entity.name] then
+        return M.register(entity, tick)
+    end
+end
+
+-- Object-destruction registration covers mining, death and script destruction
+-- without competing with the pod module's existing build-event handler.
+function M.on_object_destroyed(event)
+    local registrations = storage.thermal_destroyed_objects
+    local unit_number = registrations and registrations[event.registration_number]
+    if unit_number then
+        M.remove(unit_number)
+    end
+end
+
+-- Script teleports can move the hidden EEI immediately. Other position or force
+-- changes are reconciled at the facility's next scheduled visit.
+function M.on_script_raised_teleported(event)
+    local entity = event.entity
+    if not entity or not entity.valid then return end
+
+    local state = M.get(entity.unit_number)
+    if not state then return end
+    assert(state.interface and state.interface.valid,
+        "Missing refrigeration power interface for facility " .. entity.unit_number)
+    reconcile_interface(state)
+end
+
 -- Remove from the heap before deleting the single shared registry record.
 function M.remove(unit_number)
     local state = M.get(unit_number)
     if not state then return false end
+    local registration_number = state.destruction_registration_number
+    if registration_number and storage.thermal_destroyed_objects then
+        storage.thermal_destroyed_objects[registration_number] = nil
+    end
+
     Scheduler.remove(unit_number)
-    if state.interface.valid then state.interface.destroy() end
+    if state.interface and state.interface.valid then state.interface.destroy() end
     storage.thermal_facilities[unit_number] = nil
     return true
 end
@@ -154,7 +236,8 @@ function M.visit(unit_number, state, tick)
         M.remove(unit_number)
         return false
     end
-    assert(state.interface.valid, "Missing refrigeration power interface for facility " .. unit_number)
+    assert(state.interface and state.interface.valid,
+        "Missing refrigeration power interface for facility " .. unit_number)
 
     local _, overdue, credit = M.account(state, tick)
     if overdue and not state.collection_overdue then
@@ -166,6 +249,7 @@ function M.visit(unit_number, state, tick)
     local inventory = assert(entity.get_inventory(defines.inventory.chest),
         "Missing stationary container inventory")
     local _, earliest = Preservation.apply(inventory, credit, tick)
+    reconcile_interface(state)
     set_thermal_interval(state, M.research_level(entity.force))
     return earliest
 end
