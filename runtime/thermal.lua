@@ -119,10 +119,13 @@ function M.init()
 
     -- One-time reconciliation handles sheds placed before this lifecycle
     -- integration was added; this is not a per-tick world scan.
-    for _, surface in pairs(game.surfaces) do
-        for _, entity in pairs(surface.find_entities_filtered{name = "cc-refrigerated-shed"}) do
-            if not M.get(entity.unit_number) then
-                M.register(entity, game.tick)
+    -- Py-specific entities are absent in vanilla and vanilla Space Age.
+    if prototypes.entity["cc-refrigerated-shed"] then
+        for _, surface in pairs(game.surfaces) do
+            for _, entity in pairs(surface.find_entities_filtered{name = "cc-refrigerated-shed"}) do
+                if not M.get(entity.unit_number) then
+                    M.register(entity, game.tick)
+                end
             end
         end
     end
