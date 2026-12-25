@@ -1,5 +1,6 @@
 -- Test a fresh map saved by --create and reloaded by the headless tick runner.
 local checks = require("prototypes")
+local circulation = require("circulation")
 local lifecycle = require("lifecycle")
 local power = require("power")
 local rig = require("rig")
@@ -32,6 +33,7 @@ script.on_init(function()
     lifecycle.init(surface, force)
     power.init(surface, force)
     transfers.init(surface, force)
+    circulation.init(surface, force)
     -- This save will receive a configuration change on reload. Leave a
     -- Storehouse undiscovered to exercise the surface search independently.
     if script.active_mods.quality then
@@ -92,4 +94,5 @@ script.on_event(defines.events.on_tick, function(event)
     lifecycle.tick(elapsed)
     power.tick(elapsed)
     transfers.tick(elapsed)
+    circulation.tick(elapsed)
 end)
