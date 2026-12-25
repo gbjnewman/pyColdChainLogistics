@@ -231,7 +231,7 @@ end
 
 -- Scheduler visit: account for elapsed energy and capture the earliest
 -- post-preservation spoil deadline in the same whole-container scan.
-function M.visit(unit_number, state, tick)
+function M.visit(unit_number, state, tick, spoil_ticks_by_item)
     local entity = state.entity
     if not entity.valid then
         M.remove(unit_number)
@@ -247,9 +247,12 @@ function M.visit(unit_number, state, tick)
     end
     state.collection_overdue = overdue
 
-    local inventory = assert(entity.get_inventory(defines.inventory.chest),
-        "Missing stationary container inventory")
-    local _, earliest = Preservation.apply(inventory, credit, tick)
+    local earliest
+    if spoil_ticks_by_item then
+        local inventory = assert(entity.get_inventory(defines.inventory.chest),
+            "Missing stationary container inventory")
+        earliest = Preservation.apply(inventory, credit, tick, spoil_ticks_by_item)
+    end
     reconcile_interface(state)
     -- The previous interval is settled. Use one level for the new deadline and draw.
     state.research_level = M.research_level(entity.force)

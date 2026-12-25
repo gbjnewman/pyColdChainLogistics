@@ -2,12 +2,24 @@
 local checks = require("prototypes")
 local lifecycle = require("lifecycle")
 local power = require("power")
+local rig = require("rig")
 local transfers = require("transfers")
 local reloaded = false
 
+local function check_scan_cost(entity)
+    local state = rig.state(entity)
+    local inventory = entity.get_inventory(defines.inventory.chest)
+    assert(state.scan_cost == #inventory, "Scan cost differs from native capacity for " .. entity.name)
+    assert(state.scan_cost <= state.max_scan_slots and state.slots_per_tick == 4 * state.max_scan_slots,
+        "Invalid scan budget")
+    assert(state.has_timers == settings.startup["py-enable-decay"].value, "Unexpected Py timer cache")
+    log(string.format("[CC-SHED] %s quality=%s scan=%d budget=%d",
+        entity.name, entity.quality.name, state.scan_cost, state.slots_per_tick))
+end
+
 script.on_init(function()
     checks.check()
-    if not script.active_mods.pyindustry or not settings.startup["py-enable-decay"].value then return end
+    if not script.active_mods.pyindustry then return end
 
     local surface, force = game.surfaces.nauvis, game.forces.player
     surface.request_to_generate_chunks({0, 0}, 3)
@@ -20,6 +32,11 @@ script.on_init(function()
     end
     surface.set_tiles(tiles, true, true, true)
     storage.start = game.tick
+    if not settings.startup["py-enable-decay"].value then
+        rig.grid(surface, force, 0, 0, 1000000)
+        storage.no_decay = rig.place(surface, force, "cc-refrigerated-shed", 4, 0)
+        return
+    end
     lifecycle.init(surface, force)
     power.init(surface, force)
     transfers.init(surface, force)
@@ -60,6 +77,24 @@ script.on_event(defines.events.on_tick, function(event)
     if elapsed == 1 then
         assert(reloaded, "Expected to reload the saved Shed fixtures")
         log("[CC-SHED] PASS reload")
+        if storage.no_decay then
+            check_scan_cost(storage.no_decay)
+        else
+            for _, p in ipairs(storage.power) do check_scan_cost(p.entity) end
+            -- The empty normal Storehouse was discovered during the same
+            -- rebuild as the occupied, barred legendary Storehouse.
+            if storage.undiscovered then check_scan_cost(storage.undiscovered) end
+        end
+        log("[CC-SHED] PASS scan costs")
+    end
+    if storage.no_decay then
+        if elapsed == 5800 then
+            local state = rig.state(storage.no_decay)
+            assert(state.last_accounted_tick > storage.start + 1 and state.interface.energy > 0
+                and math.abs(state.temperature - 5) < 0.001, "Cooling stopped with decay disabled")
+            log("[CC-SHED] PASS thermal only")
+        end
+        return
     end
     lifecycle.tick(elapsed)
     power.tick(elapsed)

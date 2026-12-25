@@ -17,93 +17,68 @@ local FACILITY_INVENTORIES = {
     ["cc-unpacker"] = {defines.inventory.crafter_input, defines.inventory.crafter_output}
 }
 
-local function facilities()
-    storage.thermal_facilities = storage.thermal_facilities or {}
-    return storage.thermal_facilities
-end
-
-local function state()
-    if not storage.facility_scheduler or storage.facility_scheduler.schema ~= 1 then
-        storage.facility_scheduler = {schema = 1, heap = {}}
+-- Sum the inventories of one building at one quality. Crafting inventories
+-- without a complete prototype size still need a recipe-aware bound in E/G.
+local function scan_cost(prototype, inventory_indices, quality)
+    local total = 0
+    for _, index in ipairs(inventory_indices) do
+        local size = prototype.get_inventory_size(index, quality)
+        if not size or size <= 0 then return nil end
+        total = total + size
     end
-    return storage.facility_scheduler
+    return total
 end
 
-local function supported_qualities()
-    return Perishables.get_supported_qualities(prototypes.quality)
-end
-
-local function inventory_capacity(prototype, index, qualities)
-    local maximum = 0
-
-    if #qualities == 0 then
-        maximum = prototype.get_inventory_size(index) or 0
-    else
-        for _, quality in ipairs(qualities) do
-            local size = prototype.get_inventory_size(index, quality.prototype) or 0
-            maximum = math.max(maximum, size)
-        end
-    end
-
-    return maximum
-end
-
-local function build_capacity_cache()
-    local qualities = supported_qualities()
+local function build_capacity_cache(qualities)
     local capacities = {}
     local maximum_scan = 0
 
     for name, inventory_indices in pairs(FACILITY_INVENTORIES) do
         local prototype = prototypes.entity[name]
         if prototype then
-            local scan_cost = 0
-            local complete = true
-            for _, index in ipairs(inventory_indices) do
-                local size = inventory_capacity(prototype, index, qualities)
-                if size == 0 then complete = false end
-                scan_cost = scan_cost + size
+            local costs = {}
+            for _, quality in ipairs(qualities) do
+                local cost = scan_cost(prototype, inventory_indices, quality.prototype)
+                if cost then
+                    costs[quality.name] = cost
+                    maximum_scan = math.max(maximum_scan, cost)
+                elseif prototype.type == "container" then
+                    error("Missing scheduled container inventory: " .. name .. " " .. quality.name)
+                end
             end
-            -- Crafting inventories can depend on recipes, which are not yet
-            -- generated. Block E/G must establish their complete scan bound.
-            if complete then
-                capacities[name] = scan_cost
-                maximum_scan = math.max(maximum_scan, scan_cost)
-            elseif prototype.type == "container" then
-                error("Missing scheduled container inventory: " .. name)
-            end
+            if next(costs) then capacities[name] = costs end
         end
     end
 
     return capacities, maximum_scan
 end
 
-local function minimum_spoil_duration()
-    local qualities = supported_qualities()
+local function build_spoil_cache(qualities)
     local active_mods = script.active_mods or {}
-    local minimum = nil
+    local durations = {}
+    local minimum
     local eligible_count = 0
 
-    local function consider(prototype, quality)
-        local ticks = Perishables.get_eligible_spoil_ticks(prototype, active_mods, quality)
-        if ticks and (not minimum or ticks < minimum) then minimum = ticks end
-        return ticks
-    end
-
-    for _, prototype in pairs(prototypes.item) do
-        local eligible = false
-        if #qualities == 0 then
-            eligible = consider(prototype)
-        else
-            for _, quality in ipairs(qualities) do
-                if consider(prototype, quality.prototype) then eligible = true end
+    for name, prototype in pairs(prototypes.item) do
+        local by_quality
+        for _, quality in ipairs(qualities) do
+            local ticks = Perishables.get_eligible_spoil_ticks(prototype, active_mods, quality.prototype)
+            if ticks then
+                if not by_quality then
+                    by_quality = {}
+                    durations[name] = by_quality
+                    eligible_count = eligible_count + 1
+                end
+                by_quality[quality.name] = ticks
+                if not minimum or ticks < minimum then minimum = ticks end
             end
         end
-        if eligible then eligible_count = eligible_count + 1 end
     end
 
     log(string.format("[Py Cold Chain] Runtime perishable prototype audit: %d eligible across %d qualities",
         eligible_count, #qualities))
-    return minimum
+    -- A nil cache lets the thermal owner skip inventory access entirely.
+    return minimum and durations, minimum
 end
 
 local function next_due_tick(facility, earliest_spoil_tick, minimum_spoil_ticks)
@@ -122,8 +97,8 @@ local function next_due_tick(facility, earliest_spoil_tick, minimum_spoil_ticks)
     return due
 end
 
-local function less(heap_state, left_id, right_id)
-    local registry = facilities()
+local function less(left_id, right_id)
+    local registry = storage.thermal_facilities
     local left = registry[left_id]
     local right = registry[right_id]
     if left.next_due_tick ~= right.next_due_tick then
@@ -134,7 +109,7 @@ end
 
 local function swap(heap_state, left, right)
     local heap = heap_state.heap
-    local registry = facilities()
+    local registry = storage.thermal_facilities
     local left_id, right_id = heap[left], heap[right]
     heap[left], heap[right] = right_id, left_id
     registry[left_id].heap_index = right
@@ -145,7 +120,7 @@ local function sift_up(heap_state, index)
     local heap = heap_state.heap
     while index > 1 do
         local parent = math.floor(index / 2)
-        if not less(heap_state, heap[index], heap[parent]) then break end
+        if not less(heap[index], heap[parent]) then break end
         swap(heap_state, index, parent)
         index = parent
     end
@@ -157,10 +132,10 @@ local function sift_down(heap_state, index)
         local left = index * 2
         local right = left + 1
         local smallest = left
-        if right <= #heap and less(heap_state, heap[right], heap[left]) then
+        if right <= #heap and less(heap[right], heap[left]) then
             smallest = right
         end
-        if not less(heap_state, heap[smallest], heap[index]) then break end
+        if not less(heap[smallest], heap[index]) then break end
         swap(heap_state, index, smallest)
         index = smallest
     end
@@ -179,7 +154,7 @@ local function pop(heap_state)
     local heap = heap_state.heap
     if #heap == 0 then return nil end
 
-    local registry = facilities()
+    local registry = storage.thermal_facilities
     local removed_id = heap[1]
     local last_id = table.remove(heap)
     local removed = registry[removed_id]
@@ -204,8 +179,8 @@ local function remove_from_heap(heap_state, facility)
 
     if index <= #heap then
         heap[index] = last_id
-        facilities()[last_id].heap_index = index
-        if index > 1 and less(heap_state, last_id, heap[math.floor(index / 2)]) then
+        storage.thermal_facilities[last_id].heap_index = index
+        if index > 1 and less(last_id, heap[math.floor(index / 2)]) then
             sift_up(heap_state, index)
         else
             sift_down(heap_state, index)
@@ -214,8 +189,8 @@ local function remove_from_heap(heap_state, facility)
 end
 
 local function select_candidate(heap_state, latest_due_tick, remaining_slots, tick)
-    local registry = facilities()
-    local skipped = {}
+    local registry = storage.thermal_facilities
+    local skipped
     local inspected = 0
     local selected_id = nil
 
@@ -234,14 +209,14 @@ local function select_candidate(heap_state, latest_due_tick, remaining_slots, ti
                 selected_id = unit_number
                 break
             end
+            skipped = skipped or {}
             skipped[#skipped + 1] = unit_number
         end
     end
 
-    for _, unit_number in ipairs(skipped) do
-        local facility = registry[unit_number]
-        if facility and facility.scheduler_registered then
-            push(heap_state, unit_number, facility)
+    if skipped then
+        for _, unit_number in ipairs(skipped) do
+            push(heap_state, unit_number, registry[unit_number])
         end
     end
 
@@ -250,25 +225,34 @@ end
 
 local function due_work_pending(heap_state, tick)
     local first = heap_state.heap[1]
-    return first ~= nil and facilities()[first].next_due_tick <= tick
+    return first ~= nil and storage.thermal_facilities[first].next_due_tick <= tick
+end
+
+function M.get_scan_cost(entity_name, quality_name)
+    local costs = storage.facility_scheduler.capacity_by_entity[entity_name]
+    return costs and costs[quality_name or "normal"]
 end
 
 function M.init()
-    local heap_state = state()
-    local registry = facilities()
-    local capacities, maximum_scan = build_capacity_cache()
+    local qualities = Perishables.get_supported_qualities(prototypes.quality)
+    if #qualities == 0 then qualities[1] = {name = "normal"} end
+    local capacities, maximum_scan = build_capacity_cache(qualities)
+    local durations, minimum = build_spoil_cache(qualities)
+    local heap_state = {
+        heap = {},
+        capacity_by_entity = capacities,
+        max_scan_slots = maximum_scan,
+        slots_per_tick = maximum_scan * SLOT_BUDGET_MULTIPLIER,
+        spoil_ticks_by_item = durations,
+        minimum_spoil_ticks = minimum
+    }
+    storage.facility_scheduler = heap_state
 
-    heap_state.heap = {}
-    heap_state.capacity_by_entity = capacities
-    heap_state.max_scan_slots = maximum_scan
-    heap_state.slots_per_tick = maximum_scan * SLOT_BUDGET_MULTIPLIER
-    heap_state.minimum_spoil_ticks = minimum_spoil_duration()
-    heap_state.last_run_tick = nil
-
-    for unit_number, facility in pairs(registry) do
+    -- The thermal owner initialises the registry before rebuilding this heap.
+    for unit_number, facility in pairs(storage.thermal_facilities) do
         facility.heap_index = nil
         local entity = facility.entity
-        local cost = entity and entity.valid and capacities[entity.name] or nil
+        local cost = entity and entity.valid and M.get_scan_cost(entity.name, entity.quality.name)
 
         if cost then
             facility.scan_cost = cost
@@ -295,12 +279,12 @@ end
 
 -- Call after the thermal owner adds its record to storage.thermal_facilities.
 function M.register(unit_number, tick)
-    local heap_state = state()
-    local facility = assert(facilities()[unit_number],
+    local heap_state = storage.facility_scheduler
+    local facility = assert(storage.thermal_facilities[unit_number],
         "Facility must be registered before scheduling: " .. tostring(unit_number))
     local entity = assert(facility.entity and facility.entity.valid and facility.entity,
         "Cannot schedule an invalid facility: " .. tostring(unit_number))
-    local cost = assert(heap_state.capacity_by_entity[entity.name],
+    local cost = assert(M.get_scan_cost(entity.name, entity.quality.name),
         "No inventory capacity cached for: " .. entity.name)
 
     if facility.scheduler_registered and facility.scan_cost == cost then return facility end
@@ -319,10 +303,10 @@ end
 
 -- Removes scheduler membership only; the thermal owner removes the registry record.
 function M.remove(unit_number)
-    local facility = facilities()[unit_number]
+    local facility = storage.thermal_facilities[unit_number]
     if not facility then return false end
 
-    remove_from_heap(state(), facility)
+    remove_from_heap(storage.facility_scheduler, facility)
     facility.heap_index = nil
     facility.scan_cost = nil
     facility.scheduler_registered = nil
@@ -331,15 +315,11 @@ function M.remove(unit_number)
     return true
 end
 
-function M.get_scan_cost(entity_name)
-    return state().capacity_by_entity and state().capacity_by_entity[entity_name]
-end
-
 function M.get_slot_budget()
-    return state().slots_per_tick or 0
+    return storage.facility_scheduler.slots_per_tick
 end
 
--- visit(unit_number, facility_state, tick) applies the elapsed preservation
+-- visit(unit_number, facility_state, tick, spoil_ticks_by_item) applies the elapsed preservation
 -- credit in one inventory pass and returns the earliest future native spoil_tick.
 -- Return nil if no eligible stack remains, or false if the facility was removed.
 -- after_visit runs only after the new deadline has been selected.
@@ -347,13 +327,15 @@ function M.run(tick, visit, after_visit)
     assert(type(tick) == "number" and tick >= 0, "Invalid scheduler tick")
     assert(type(visit) == "function", "Scheduler visit callback is required")
 
-    local heap_state = state()
-    local registry = facilities()
+    local heap_state = storage.facility_scheduler
+    local registry = storage.thermal_facilities
     if heap_state.last_run_tick == tick then return 0 end
     heap_state.last_run_tick = tick
-    if #heap_state.heap == 0 then return 0, heap_state.slots_per_tick or 0 end
-
-    local remaining = heap_state.slots_per_tick or 0
+    local remaining = heap_state.slots_per_tick
+    local first = heap_state.heap[1]
+    if not first or registry[first].next_due_tick > tick + MAX_EARLY_LEAD_TICKS then
+        return 0, remaining
+    end
     local used = 0
     local visited = {}
     local revisit_due = false
@@ -363,7 +345,7 @@ function M.run(tick, visit, after_visit)
         local cost = facility.scan_cost
         remaining = remaining - cost
         used = used + cost
-        local earliest = visit(unit_number, facility, tick)
+        local earliest = visit(unit_number, facility, tick, heap_state.spoil_ticks_by_item)
 
         if registry[unit_number] ~= facility or not facility.scheduler_registered then
             return

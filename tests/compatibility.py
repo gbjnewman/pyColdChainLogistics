@@ -82,9 +82,13 @@ def check(phase, quality, case, decay=None):
     directory = ROOT / f"{case}-quality-{'on' if quality else 'off'}"
     save = directory / "map.zip"
     if phase == "gameplay":
-        cases = ["reload", "lifecycle", "storehouse removal", "transfers",
-                 "shed power", "storehouse power", "shed expiry", "storehouse expiry"]
-        if quality:
+        cases = ["reload", "scan costs"]
+        if decay:
+            cases.extend(["lifecycle", "storehouse removal", "transfers",
+                          "shed power", "storehouse power", "shed expiry", "storehouse expiry"])
+        else:
+            cases.append("thermal only")
+        if quality and decay:
             # Reload one map normally and trigger a real configuration change
             # before the first scheduler tick on the other, changing only the test mod.
             fixture = directory / "mods" / f"{DIAGNOSTIC}_1.0.0"
@@ -93,7 +97,7 @@ def check(phase, quality, case, decay=None):
             (fixture / "info.json").write_text(json.dumps(info))
             fixture.rename(fixture.with_name(f"{DIAGNOSTIC}_1.0.1"))
             cases.extend(["configuration", "storehouse discovery"])
-        run(directory, phase, ["--benchmark", str(save), "--benchmark-ticks", "25000",
+        run(directory, phase, ["--benchmark", str(save), "--benchmark-ticks", "25000" if decay else "6000",
                                "--benchmark-runs", "1"],
             ["[CC-SHED] PASS " + name for name in cases])
         return
@@ -114,12 +118,10 @@ if __name__ == "__main__":
     for quality in (False, True):
         if phase == "load":
             check(phase, quality, "default")
-        elif phase == "prototypes" and PY:
+        elif phase in ("prototypes", "gameplay") and PY:
             check(phase, quality, "decay-off", False)
             check(phase, quality, "decay-on", True)
         elif phase == "prototypes":
             check(phase, quality, "equipment")
-        elif phase == "gameplay" and PY:
-            check(phase, quality, "decay-on")
         else:
             raise SystemExit(f"Unknown phase or profile: {phase} / {PROFILE}")
