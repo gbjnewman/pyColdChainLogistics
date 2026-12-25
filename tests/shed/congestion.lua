@@ -38,11 +38,12 @@ script.on_load(function() resumed = storage.checkpoint end)
 
 script.on_event(defines.events.on_tick, function(event)
     local t = event.tick - storage.start
+    if t == 0 then return end
     local q, batch = storage.q, storage.batch
-    if t == 1 then
+    if game.is_multiplayer() then
         -- The loopback server runs without instrument mode. Inspect native
         -- buffers here and let the runner save the paused map on shutdown.
-        assert(game.is_multiplayer() and not storage.checkpoint)
+        assert(t == 1 and not storage.checkpoint)
         for i, building in ipairs(batch) do
             near("first tick buffer " .. i, building.interface.energy, i <= q and 0 or joules_per_tick)
         end
@@ -52,7 +53,7 @@ script.on_event(defines.events.on_tick, function(event)
         return
     end
 
-    assert(resumed and not game.is_multiplayer(), "Expected the saved backlog")
+    assert(resumed, "Expected the saved backlog")
     if t == 2 or t == 3 then
         local visited = 0
         for i, building in ipairs(batch) do
