@@ -4,7 +4,8 @@ if script.mod_name ~= "pyColdChainLogistics" then return end
 local account
 local seen = {}
 local previous_tick, spent
-local totals = {visits = 0, first = 0, slots = 0, peak = 0, late = 0, overdue = 0, delay = 0}
+local totals = {visits = 0, first = 0, slots = 0, peak = 0, late = 0, overdue = 0, delay = 0,
+    first_overdue = 0, later_delay = 0}
 
 -- Both schedulers keep the old deadline until Thermal.visit returns.
 -- Count each missed electrical window, including consecutive overruns
@@ -17,13 +18,17 @@ local function observe(state, tick)
     totals.peak = math.max(totals.peak, spent)
     totals.slots = totals.slots + state.scan_cost
     totals.visits = totals.visits + 1
+    local delay = tick - state.next_due_tick
     if not seen[state] then
         seen[state] = true
         totals.first = totals.first + 1
+        if overdue then totals.first_overdue = totals.first_overdue + 1 end
+    else
+        totals.later_delay = math.max(totals.later_delay, delay)
     end
-    if tick > state.next_due_tick then
+    if delay > 0 then
         totals.late = totals.late + 1
-        totals.delay = math.max(totals.delay, tick - state.next_due_tick)
+        totals.delay = math.max(totals.delay, delay)
     end
     if overdue then totals.overdue = totals.overdue + 1 end
     return energy, overdue, credit

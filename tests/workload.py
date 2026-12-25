@@ -27,7 +27,7 @@ def run(directory, name, *args):
                                 stdout=output, stderr=subprocess.STDOUT)
     lines = path.read_text(errors="replace").splitlines()
     for line in lines:
-        if "[S5]" in line or "avg:" in line or "wholeUpdate" in line or line.startswith(("t0,", "t1,")):
+        if "[S5]" in line or "avg:" in line:
             print(line[:500])
     if result.returncode:
         print("\n".join(lines[-30:]))
@@ -38,14 +38,17 @@ def run(directory, name, *args):
 def timings(lines):
     # Factorio's verbose per-tick CSV reports nanoseconds. Keep construction
     # spikes separate from the common window with every building in place.
-    samples = []
-    for line in lines:
-        if "wholeUpdate" in line and "Program arguments" not in line:
-            columns = line.split(",")
-            whole = columns.index("wholeUpdate")
-        elif re.match(r"^t?\d+,", line):
-            samples.append(int(line.split(",")[whole]) / 1_000_000)
     ticks = FINISH + 1
+    samples, scripts = [], []
+    for line in lines:
+        if re.match(r"^t\d+,", line):
+            tick, update, script, *_ = line.split(",")
+            if int(tick[1:]) != len(samples) % ticks:
+                raise SystemExit(f"Unexpected benchmark tick {tick}")
+            samples.append(int(update) / 1_000_000)
+            scripts.append(int(script) / 1_000_000)
+    if lines.count("tick,wholeUpdate,scriptUpdate,") != REPEATS:
+        raise SystemExit("Unexpected Factorio timing columns")
     if len(samples) != ticks * REPEATS:
         print("\n".join(line[:220] for line in lines[-8:]))
         raise SystemExit(f"Expected {ticks * REPEATS} updates, got {len(samples)}")
@@ -54,6 +57,8 @@ def timings(lines):
         run = samples[start:start + ticks]
         active = run[1801:]
         results.append(dict(mean_ms=statistics.fmean(active), worst_ms=max(active),
+                            script_ms=statistics.fmean(scripts[start + 1801:start + ticks]),
+                            p99_ms=statistics.quantiles(active, n=100)[-1],
                             worst_tick=1801 + active.index(max(active)), overall_ms=statistics.fmean(run),
                             overall_worst_ms=max(run), overall_worst_tick=run.index(max(run))))
     return results
@@ -83,7 +88,7 @@ def compare(revision, spread):
     record = dict(profile=PROFILE, quality=QUALITY, count=COUNT, revision=revision, spread=spread,
                   snapshots=snapshots, timing=timings(timed))
     (directory / "results.json").write_text(json.dumps(record, indent=2))
-    print("S5_RESULT " + json.dumps(record), flush=True)
+    print("S5_RESULT " + json.dumps(record, separators=(",", ":")), flush=True)
 
 
 if __name__ == "__main__":

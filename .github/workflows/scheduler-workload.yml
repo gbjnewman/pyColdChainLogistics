@@ -19,9 +19,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [full-py]
-        quality: ['off']
-        facilities: [100]
+        profile: [full-py, pyhardmode]
+        quality: ['off', 'on']
+        facilities: [10000, 1000, 100]
     env:
       PROFILE: ${{ matrix.profile }}
       QUALITY: ${{ matrix.quality }}
