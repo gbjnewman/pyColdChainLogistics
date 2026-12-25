@@ -1,5 +1,5 @@
--- Exercise the production scheduler, thermal owner and preservation pass with
--- a single shed. Supply joules and stack values explicitly between visits.
+-- Exercise the production scheduler, thermal owner and preservation pass.
+-- Supply joules and stack values explicitly between visits.
 defines = {
     inventory = {chest = 1, crafter_input = 2, crafter_output = 3},
     electric_interface_mode = {secondary_input = 5}
@@ -26,11 +26,11 @@ prototypes = {
     quality = {normal = normal, rare = rare}
 }
 
-local stack = {valid_for_read = true, prototype = cargo, quality = rare, spoil_percent = 0.5, spoil_tick = 600}
+local stack = {valid_for_read = true, name = cargo.name, quality = rare, spoil_percent = 0.5, spoil_tick = 600}
 local inventory = {valid = true, stack}
 local technology
 local entity = {
-    valid = true, name = shed, unit_number = 1, position = {x = 0, y = 0},
+    valid = true, name = shed, quality = normal, unit_number = 1, position = {x = 0, y = 0},
     force = {technologies = setmetatable({}, {__index = function(_, name)
         assert(name == "cc-thermal-efficiency-1")
         research_reads = research_reads + 1
@@ -47,7 +47,9 @@ local entity = {
 }
 
 local Runtime = require("runtime.thermal")
+local Scheduler = require("runtime.scheduler")
 Runtime.init()
+assert(duration_reads == 2)
 local state = Runtime.on_entity_built(entity, game.tick)
 local interface = state.interface
 assert(interface.electric_interface_mode == defines.electric_interface_mode.secondary_input)
@@ -67,7 +69,9 @@ local function rebuild(tick, duration, expected_due)
     local energy, buffer = interface.energy, interface.electric_buffer_size
     local before, spoil = scans, stack.spoil_percent
     discovery_item.spoil_ticks = duration
+    duration_reads = 0
     Runtime.init()
+    assert(duration_reads == 2, "Expected one prototype read per cargo quality during rebuild")
     assert(state.next_due_tick == expected_due and #storage.facility_scheduler.heap == 1)
     assert(state.last_accounted_tick == last and state.research_level == level and state.temperature == temperature)
     assert(state.interface == interface and interface.energy == energy and interface.electric_buffer_size == buffer)
@@ -78,7 +82,7 @@ local function visit(tick, expected_due, expected_watts)
     supply_until(tick)
     duration_reads, research_reads, scans = 0, 0, 0
     Runtime.on_tick{tick = tick}
-    assert(scans == 1 and research_reads == 1 and duration_reads == 1)
+    assert(scans == 1 and research_reads == 1 and duration_reads == 0)
     assert(state.last_accounted_tick == tick and state.next_due_tick == expected_due)
     assert(interface.energy == 0 and not state.collection_overdue)
     close(interface.input_flow_limit, expected_watts / 60)
@@ -107,4 +111,73 @@ visit(87, 117, 178000)
 rebuild(110, 11, 97)
 visit(111, 121, 178000)
 
-print("Scheduler rebuild tests passed.")
+-- The sole remaining timer is now excluded. Keep the saved collection
+-- window, charge one slot and settle the joules without touching inventory.
+cargo.subgroup = "py-nuclear"
+rebuild(111, 0, 121)
+assert(not storage.facility_scheduler.minimum_spoil_ticks)
+local before, spoil = state.temperature, stack.spoil_percent
+scans = 0
+supply_until(121)
+local used, remaining = Scheduler.run(121, Runtime.visit, Runtime.after_visit)
+assert(used == 1 and remaining == 3 and scans == 0)
+assert(state.temperature < before and interface.energy == 0)
+assert(not state.earliest_spoil_tick and stack.spoil_percent == spoil)
+assert(state.next_due_tick == 121 + state.thermal_interval_ticks)
+print("Scheduler rebuild, cached preservation and thermal-only tests passed.")
+
+-- Recreate the D4 ordering with equal costs. The first early scan uses one
+-- quarter of the budget, shortening the second candidate's lead to three.
+local function setup_scheduler()
+    storage = {thermal_facilities = {}}
+    game.tick = 0
+    discovery_item.spoil_ticks = 61
+    prototypes.entity[shed].get_inventory_size = function(_, quality)
+        return quality == rare and 5 or 2
+    end
+    -- Opposite maxima across two inventories must not add up to eight.
+    prototypes.entity["cc-packer"] = {type = "assembling-machine", get_inventory_size = function(index, quality)
+        if index == defines.inventory.crafter_input then return quality == rare and 4 or 1 end
+        return quality == rare and 1 or 4
+    end}
+    Scheduler.init()
+    assert(Scheduler.get_slot_budget() == 20)
+end
+
+local function register(id, quality)
+    local facility = {entity = {valid = true, name = shed, quality = quality}}
+    storage.thermal_facilities[id] = facility
+    Scheduler.register(id, 0)
+    return facility
+end
+
+setup_scheduler()
+register(2, rare)
+register(1, rare)
+local trace = {}
+for tick = 1, 58 do
+    local spent, left = Scheduler.run(tick, function() end, function(id, facility, actual)
+        trace[#trace + 1] = string.format("%d:%d->%d", actual, id, facility.next_due_tick)
+    end)
+    assert(spent + left == 20 and left >= 0)
+    if tick > 1 and tick < 57 then assert(spent == 0) end
+end
+assert(table.concat(trace, ",") == "1:1->61,1:2->61,57:1->117,58:2->118")
+print("Idle and early visit trace passed: " .. table.concat(trace, ","))
+
+-- A normal building still fits after the fourth rare one is skipped.
+setup_scheduler()
+local small = register(1, normal)
+for id = 2, 5 do register(id, rare) end
+register(6, normal)
+used, remaining = Scheduler.run(1, function() end)
+assert(used == 19 and remaining == 1)
+local skipped = storage.thermal_facilities[5]
+assert(skipped.next_due_tick == 1 and storage.facility_scheduler.heap[1] == 5)
+assert(storage.thermal_facilities[6].last_accounted_tick == 1)
+prototypes.entity[shed].get_inventory_size = function(_, quality)
+    return quality == rare and 5 or 3
+end
+Scheduler.init()
+assert(small.scan_cost == 3 and skipped.scan_cost == 5 and Scheduler.get_slot_budget() == 20)
+print("Mixed building quality and capacity rebuild tests passed.")

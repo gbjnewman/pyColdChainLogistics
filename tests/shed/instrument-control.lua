@@ -4,7 +4,8 @@ if script.mod_name == "pyColdChainLogistics" then
     remote.add_interface("cc-shed-test", {
         get = function(id)
             local state = storage.thermal_facilities[id]
-            local heap = storage.facility_scheduler.heap
+            local scheduler = storage.facility_scheduler
+            local heap = scheduler.heap
             if not state then
                 for _, scheduled in ipairs(heap) do
                     assert(scheduled ~= id, "Removed shed is still scheduled")
@@ -13,6 +14,10 @@ if script.mod_name == "pyColdChainLogistics" then
             end
             assert(heap[state.heap_index] == id, "Missing shed scheduler entry")
             return {
+                scan_cost = state.scan_cost,
+                max_scan_slots = scheduler.max_scan_slots,
+                slots_per_tick = scheduler.slots_per_tick,
+                has_timers = scheduler.spoil_ticks_by_item ~= nil,
                 temperature = state.temperature,
                 last_accounted_tick = state.last_accounted_tick,
                 next_due_tick = state.next_due_tick,
