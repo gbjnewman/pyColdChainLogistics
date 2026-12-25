@@ -4,6 +4,7 @@ local lifecycle = require("lifecycle")
 local power = require("power")
 local rig = require("rig")
 local transfers = require("transfers")
+local transition = require("transition")
 local reloaded = false
 
 local function check_scan_cost(entity)
@@ -32,9 +33,9 @@ script.on_init(function()
     end
     surface.set_tiles(tiles, true, true, true)
     storage.start = game.tick
+    transition.init(surface, force)
     if not settings.startup["py-enable-decay"].value then
-        rig.grid(surface, force, 0, 0, 1000000)
-        storage.no_decay = rig.place(surface, force, "cc-refrigerated-shed", 4, 0)
+        storage.no_decay = storage.steady[1].entity
         return
     end
     lifecycle.init(surface, force)
@@ -74,6 +75,7 @@ end)
 script.on_event(defines.events.on_tick, function(event)
     if not storage.start then return end
     local elapsed = event.tick - storage.start
+    transition.tick(elapsed)
     if elapsed == 1 then
         assert(reloaded, "Expected to reload the saved Shed fixtures")
         log("[CC-SHED] PASS reload")

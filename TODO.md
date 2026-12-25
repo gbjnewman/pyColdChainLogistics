@@ -5,7 +5,7 @@
 **Version target:** 2.0.0 (current released line: 1.4.1).  
 **Status** — [D6](https://github.com/gbjnewman/pyColdChainLogistics/pull/193) is merged. The Shed and Storehouse share the refrigeration system. The pod capacity rule is agreed, with implementation and cargo recipe generation pending in Block G.
 
-**Next steps** — Review S1 and its hosted checks before S2. D7 remains paused for [Block S](#s-scheduler-review). Vanilla chest integration remains in V4.
+**Next steps** — Review the S2 cooling and maintenance checks before S3 congestion tests. D7 remains paused for [Block S](#s-scheduler-review). Vanilla chest integration remains in V4.
 
 Work in cohesive blocks. The new specification is authoritative. Do not use the old implementation as a template. The old perishable eligibility policy is the approved data reuse. Do not implement old-save migration until the new 2.0.0 system is complete and verified.
 
@@ -131,15 +131,15 @@ Work in separate PRs against [SPEC.md §4](SPEC.md#facility-scheduling-and-workl
 ### Implementation
 
 - [x] **S1 — Reduce scheduler overhead.** Return before allocating visit lists when the first deadline is more than four ticks away. Initialise the registry once and allocate a skipped list only on a skip. Cache eligibility and spoil duration by item and cargo quality during the existing prototype pass. Refresh caches on configuration changes. Skip preservation when no eligible timers exist. Charge the building's actual quality-specific scan cost while retaining the global `4 × S_max` budget.
-- [ ] **S2 — Switch to maintenance on time.** Include the predicted full-power arrival at target in deadline selection. Keep the check bounded under partial power as specified in §4. Preserve the first placement deadline, one tick of electrical slack and the existing window across configuration changes.
+- [x] **S2 — Switch to maintenance on time.** Schedule the earliest full-power arrival at target in the existing heap. Keep the ordinary deadline if an extra check falls short. Preserve the first placement deadline, one tick of electrical slack and the existing window across configuration changes.
 
 ### GitHub Actions checks and experiments
 
 Use GitHub-hosted runners to fetch Factorio 2.1.25 and the locked Full Py and PyHardMode profiles. Include Quality off and on for gameplay checks. Keep fixtures, saves and diagnostics outside the packaged mod. Link runs and record failures, skips and limits separately from measured results.
 
 - [x] **S1 checks** — The [Lua scheduler tests](tests/test_scheduler.lua) check the D4 visit order and deadlines through idle ticks, mixed costs, cache rebuilds, budget use and zero inventory reads with no eligible timers. The [hosted gameplay tests](tests/shed/control.lua) compare scan costs with native empty and barred inventories, check excluded cargo and exercise cooling with decay disabled. Performance measurements remain in S5.
-- [ ] **S2 checks** — Measure the transition tick, total joules and draw over several maintenance windows with decay enabled and disabled. At full supply and no backlog, expect 28°C to 5°C in 2,760 ticks. Check the drop from 200 to 50 kW for the Shed and 400 to 100 kW for the Storehouse.
-  - Exercise a grid supplying 25% of cooling demand just above target, half power, outage, recovery and reload. Check for unwanted returns to full power due to rounding. Use observed visit times to keep the D5 transfer cases meaningful when the schedule changes.
+- [x] **S2 checks** — The [transition fixture](tests/shed/transition.lua) measures energy from isolated supplies at tick 2,760 and after 8,400 more ticks with decay on and off. From 28°C at full power, expect 5°C and a drop from 200 to 50 kW for the Shed and 400 to 100 kW for the Storehouse.
+  - Check retries at 25% supply just above target, half power, outage, recovery, reload and rounding during maintenance. The [transfer fixture](tests/shed/transfers.lua) follows actual visits. Lua tests cover configuration changes, competing deadlines and delayed service.
 - [ ] **S3 — Congestion and electrical saturation.** Extend the single-Shed Lua test with mixed costs, ties, removal of skipped buildings and successive near-expiry deadlines. When only the fifth candidate fits, visit it. When only the sixth fits, stop. Check skipped deadlines, due-work priority, one visit per tick per facility and the budget.
   - In a fresh powered map, place `2Q + 1` identical buildings together where `Q = floor(slots_per_tick / scan_cost)`. With no other work and long discovery intervals, the last building gets its first visit three ticks after placement. Verify the two-tick buffer limit, overdue reporting, full elapsed accounting, eventual service and save/load during backlog.
 - [ ] **S4 — Circulating cargo.** Compare identical starting cargo in ordinary storage, one cooled building and a loop between two cooled buildings with staggered visits. Two full credits could exceed elapsed ageing. Record transfer times, freshness over repeated cycles and spoilage or survival over a stated observation period.

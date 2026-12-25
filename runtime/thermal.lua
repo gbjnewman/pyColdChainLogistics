@@ -31,9 +31,9 @@ end
 
 local function set_thermal_interval(state, research_level)
     local target = Thermal.parameters(state.entity.name, research_level)
-    -- At full power cooling is 0.5 degrees per nominal second.
-    -- Used only if no eligible positive spoil duration exists at all.
-    state.thermal_interval_ticks = math.ceil((Thermal.warm_temperature - target) * 120)
+    -- Fallback between ordinary visits when no perishable timers exist.
+    state.thermal_interval_ticks = Thermal.cooling_ticks(Thermal.warm_temperature, target)
+    return target
 end
 
 local function reconcile_interface(state)
@@ -256,8 +256,8 @@ function M.visit(unit_number, state, tick, spoil_ticks_by_item)
     reconcile_interface(state)
     -- The previous interval is settled. Use one level for the new deadline and draw.
     state.research_level = M.research_level(entity.force)
-    set_thermal_interval(state, state.research_level)
-    return earliest
+    local target = set_thermal_interval(state, state.research_level)
+    return earliest, Thermal.cooling_ticks(state.temperature, target)
 end
 
 function M.after_visit(unit_number, state, tick)
