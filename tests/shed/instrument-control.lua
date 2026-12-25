@@ -18,6 +18,8 @@ if script.mod_name == "pyColdChainLogistics" then
                 max_scan_slots = scheduler.max_scan_slots,
                 slots_per_tick = scheduler.slots_per_tick,
                 has_timers = scheduler.spoil_ticks_by_item ~= nil,
+                heap_size = #heap,
+                collection_overdue = state.collection_overdue,
                 temperature = state.temperature,
                 last_accounted_tick = state.last_accounted_tick,
                 next_due_tick = state.next_due_tick,

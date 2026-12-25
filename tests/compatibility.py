@@ -7,6 +7,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import time
 
 
 PROFILE = os.environ["PROFILE"]
@@ -76,6 +77,56 @@ def run(directory, phase, args, expected):
         print("\n".join(text.splitlines()[-55:]))
         raise SystemExit(f"{directory.name} {phase} failed ({result.returncode}), missing {missing}")
     print("::endgroup::")
+    return text
+
+
+def save_backlog(directory, save):
+    """Run one tick without instrument mode, then save on clean server shutdown."""
+    template = Path(os.environ["RUNNER_TEMP"]) / "factorio/data/server-settings.example.json"
+    options = json.loads(template.read_text())
+    options.update(name="Cold Chain scheduler test", visibility={"public": False, "lan": False},
+                   auto_pause=False, autosave_interval=0)
+    settings = directory / "server-settings.json"
+    settings.write_text(json.dumps(options))
+    command = ["factorio", "--mod-directory", str(directory / "mods"), "--start-server", str(save),
+               "--bind", "127.0.0.1", "--server-settings", str(settings)]
+    log = directory / "checkpoint.log"
+    marker = "[CC-SHED] checkpoint tick=1"
+    print(f"{PROFILE} {directory.name} saving during backlog", flush=True)
+    with log.open("w") as output, subprocess.Popen(
+            command, stdin=subprocess.PIPE, stdout=output, stderr=subprocess.STDOUT) as server:
+        try:
+            deadline = time.monotonic() + 120
+            while server.poll() is None and time.monotonic() < deadline:
+                if marker in log.read_text(errors="replace"):
+                    server.communicate(b"/quit\n", timeout=60)
+                    break
+                time.sleep(0.25)
+        finally:
+            if server.poll() is None:
+                server.kill()
+    text = log.read_text(errors="replace")
+    if server.returncode or marker not in text:
+        print("\n".join(text.splitlines()[-55:]))
+        raise SystemExit(f"{directory.name} backlog checkpoint failed ({server.returncode})")
+    print(next(line for line in text.splitlines() if marker in line))
+
+
+def check_congestion(quality):
+    directory = ROOT / f"congestion-quality-{'on' if quality else 'off'}"
+    save = directory / "backlog.zip"
+    prepare(directory, quality, diagnostic=True, decay=True)
+    fixture = directory / "mods" / f"{DIAGNOSTIC}_1.0.0"
+    # Keep all other gameplay fixtures out of this map's scheduling budget.
+    shutil.copyfile(fixture / "congestion.lua", fixture / "control.lua")
+    run(directory, "placement", ["--create", str(save), "--map-gen-seed", "12345"],
+        ["[CC-SHED] congestion budget="])
+    save_backlog(directory, save)
+    text = run(directory, "resume", ["--benchmark", str(save), "--benchmark-ticks", "3000",
+                                     "--benchmark-runs", "1"],
+               ["[CC-SHED] resumed tick=2", "[CC-SHED] resumed tick=3", "[CC-SHED] PASS congestion"])
+    if text.count("exceeded its electrical collection window") != 1:
+        raise SystemExit(f"{directory.name} expected one overdue electrical window")
 
 
 def check(phase, quality, case, decay=None):
@@ -119,6 +170,8 @@ if __name__ == "__main__":
         if phase == "load":
             check(phase, quality, "default")
         elif phase in ("prototypes", "gameplay") and PY:
+            if phase == "gameplay":
+                check_congestion(quality)
             check(phase, quality, "decay-off", False)
             check(phase, quality, "decay-on", True)
         elif phase == "prototypes":

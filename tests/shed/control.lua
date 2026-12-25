@@ -22,16 +22,7 @@ script.on_init(function()
     checks.check()
     if not script.active_mods.pyindustry then return end
 
-    local surface, force = game.surfaces.nauvis, game.forces.player
-    surface.request_to_generate_chunks({0, 0}, 3)
-    surface.force_generate_chunk_requests()
-    local tiles = {}
-    for x = -70, 90 do
-        for y = -60, 30 do
-            tiles[#tiles + 1] = {name = "landfill", position = {x, y}}
-        end
-    end
-    surface.set_tiles(tiles, true, true, true)
+    local surface, force = rig.prepare_surface()
     storage.start = game.tick
     transition.init(surface, force)
     if not settings.startup["py-enable-decay"].value then

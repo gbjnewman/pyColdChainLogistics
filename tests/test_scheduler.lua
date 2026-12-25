@@ -163,6 +163,22 @@ for i = 1, 4 do
 end
 print("Cooling deadline, rebuild, weak grid and steady maintenance tests passed.")
 
+-- A full two-tick buffer collected over three elapsed ticks. The native
+-- readback can hide this tiny freshness change, so use the Lua stack here.
+storage, game.tick, technology = {}, 0, nil
+cargo.subgroup, stack.spoil_percent, scans = nil, 0.5, 0
+Runtime.init()
+local delayed = Runtime.on_entity_built(entity, 0)
+delayed.interface.energy = delayed.interface.electric_buffer_size
+game.tick = 3
+Runtime.on_tick{tick = game.tick}
+local cooled = 1 / 72 -- (2/3 supplied - 1/4 holding) * 2/3 degrees/sec * 3/60 sec
+close(delayed.temperature, 28 - cooled)
+close(stack.spoil_percent, 0.5 - (0.8 * cooled / 23) * 0.5 * 3 / 1200)
+assert(delayed.collection_overdue and delayed.last_accounted_tick == 3)
+assert(delayed.interface.energy == 0 and scans == 1)
+print("Saturated buffer and full elapsed freshness tests passed.")
+
 -- Recreate the D4 ordering with equal costs. The first early scan uses one
 -- quarter of the budget, shortening the second candidate's lead to three.
 local function setup_scheduler()
@@ -181,10 +197,10 @@ local function setup_scheduler()
     assert(Scheduler.get_slot_budget() == 20)
 end
 
-local function register(id, quality)
+local function register(id, quality, tick)
     local facility = {entity = {valid = true, name = shed, quality = quality}}
     storage.thermal_facilities[id] = facility
-    Scheduler.register(id, 0)
+    Scheduler.register(id, tick or 0)
     return facility
 end
 
@@ -255,3 +271,71 @@ Scheduler.run(95, function()
 end)
 assert(count == 2 and short.next_due_tick == 105 and short.pending_ordinary_tick == 155)
 print("Tied, shortened and late cooling deadline tests passed.")
+
+local function check_order(tick, expected, slots, spoil_tick)
+    local order = {}
+    local spent, left = Scheduler.run(tick, function(id, facility)
+        assert(facility.last_accounted_tick < tick, "Repeated visit to " .. id)
+        order[#order + 1] = id
+        if spoil_tick then return spoil_tick(id, tick) end
+    end)
+    local actual = table.concat(order, ",")
+    assert(actual == expected, "Tick " .. tick .. " expected " .. expected .. ", got " .. actual)
+    assert(spent == slots and left == Scheduler.get_slot_budget() - slots and left >= 0)
+    for index, id in ipairs(storage.facility_scheduler.heap) do
+        assert(storage.thermal_facilities[id].heap_index == index, "Lost heap index for " .. id)
+    end
+end
+
+-- Reverse registration order to break ties by unit number. Units 1–4
+-- consume 2 + 5 + 5 + 5 slots, leaving room for one normal Shed.
+for fit = 5, 6 do
+    setup_scheduler()
+    local last = 4 + fit
+    for id = last, 1, -1 do register(id, (id == 1 or id == last) and normal or rare) end
+    if fit == 5 then
+        check_order(1, "1,2,3,4,9", 19)
+    else
+        check_order(1, "1,2,3,4", 17)
+    end
+    local last_waiting = fit == 5 and last - 1 or last
+    for id = 5, last_waiting do
+        local waiting = storage.thermal_facilities[id]
+        assert(waiting.next_due_tick == 1 and waiting.last_accounted_tick == 0)
+    end
+    assert(Runtime.remove(6))
+    if fit == 5 then
+        check_order(2, "5,7,8", 15)
+    else
+        check_order(2, "5,7,8,9", 20)
+        check_order(3, "10", 2)
+    end
+end
+
+-- A normal Shed due on tick 3 would fit early, but a rare Shed is still
+-- due on tick 2. The overdue building goes first even with the larger ID.
+setup_scheduler()
+register(1, normal)
+check_order(1, "1", 2, function() return 4 end)
+register(2, normal, 1)
+for id = 3, 6 do register(id, rare, 1) end
+check_order(2, "2,3,4,5", 17)
+check_order(3, "6,1", 7)
+
+-- A one-tick spoil horizon keeps unit 2 due. Visit it only once per tick
+-- and defer early work on unit 1 until its own deadline.
+setup_scheduler()
+register(1, rare)
+local expiring = register(2, normal)
+local function spoil_soon(id, tick)
+    if id == 1 then return 5 end
+    return tick + 1
+end
+check_order(1, "1,2", 7, spoil_soon)
+for tick = 2, 3 do
+    check_order(tick, "2", 2, spoil_soon)
+    assert(expiring.next_due_tick == tick)
+end
+check_order(4, "2,1", 7)
+assert(expiring.next_due_tick == 64)
+print("Five-candidate limit, skipped removal, backlog and near-expiry tests passed.")
