@@ -82,13 +82,12 @@ def run(directory, phase, args, expected):
 
 def save_backlog(directory, save):
     """Run one tick without instrument mode, then save on clean server shutdown."""
+    template = Path(os.environ["RUNNER_TEMP"]) / "factorio/data/server-settings.example.json"
+    options = json.loads(template.read_text())
+    options.update(name="Cold Chain scheduler test", visibility={"public": False, "lan": False},
+                   auto_pause=False, autosave_interval=0)
     settings = directory / "server-settings.json"
-    settings.write_text(json.dumps({
-        "name": "Cold Chain scheduler test",
-        "visibility": {"public": False, "lan": False},
-        "auto_pause": False,
-        "autosave_interval": 0,
-    }))
+    settings.write_text(json.dumps(options))
     command = ["factorio", "--mod-directory", str(directory / "mods"), "--start-server", str(save),
                "--bind", "127.0.0.1", "--server-settings", str(settings)]
     log = directory / "checkpoint.log"
@@ -171,12 +170,11 @@ if __name__ == "__main__":
         if phase == "load":
             check(phase, quality, "default")
         elif phase in ("prototypes", "gameplay") and PY:
+            if phase == "gameplay":
+                check_congestion(quality)
             check(phase, quality, "decay-off", False)
             check(phase, quality, "decay-on", True)
         elif phase == "prototypes":
             check(phase, quality, "equipment")
         else:
             raise SystemExit(f"Unknown phase or profile: {phase} / {PROFILE}")
-    if phase == "gameplay" and PY:
-        for quality in (False, True):
-            check_congestion(quality)
