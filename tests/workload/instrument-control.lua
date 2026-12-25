@@ -1,8 +1,7 @@
 -- Observe one diagnostic replay. The timing runs omit --instrument-mod.
 if script.mod_name ~= "pyColdChainLogistics" then return end
 
-local runtime = require("runtime.thermal")
-local account = runtime.account
+local account
 local seen = {}
 local previous_tick, spent
 local totals = {visits = 0, first = 0, slots = 0, peak = 0, late = 0, overdue = 0, delay = 0}
@@ -10,7 +9,7 @@ local totals = {visits = 0, first = 0, slots = 0, peak = 0, late = 0, overdue = 
 -- Both schedulers keep the old deadline until Thermal.visit returns.
 -- Count each missed electrical window, including consecutive overruns
 -- for the same building when the runtime suppresses duplicate warnings.
-function runtime.account(state, tick)
+local function observe(state, tick)
     local energy, overdue, credit = account(state, tick)
     if previous_tick ~= tick then previous_tick, spent = tick, 0 end
     spent = spent + state.scan_cost
@@ -30,7 +29,20 @@ function runtime.account(state, tick)
     return energy, overdue, credit
 end
 
+-- Let the package resolve its own relative imports. Instrument mode starts
+-- in the test mod's directory, so requiring the module here cannot do that.
+local load_module = require
+function require(name)
+    local module = load_module(name)
+    if name == "runtime.thermal" then
+        require = load_module
+        account, module.account = module.account, observe
+    end
+    return module
+end
+
 local function snapshot(tick)
+    assert(account and totals.visits > 0, "Workload observer did not attach")
     local count, temperature, cold, pending = 0, 0, 0, 0
     for _, state in pairs(storage.thermal_facilities) do
         count = count + 1

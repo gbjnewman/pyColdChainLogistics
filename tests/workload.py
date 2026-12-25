@@ -27,7 +27,7 @@ def run(directory, name, *args):
                                 stdout=output, stderr=subprocess.STDOUT)
     lines = path.read_text(errors="replace").splitlines()
     for line in lines:
-        if "[S5]" in line or "avg:" in line or "wholeUpdate" in line:
+        if "[S5]" in line or "avg:" in line or "wholeUpdate" in line or line.startswith(("t0,", "t1,")):
             print(line[:500])
     if result.returncode:
         print("\n".join(lines[-30:]))
@@ -40,7 +40,7 @@ def timings(lines):
     # spikes separate from the common window with every building in place.
     samples = []
     for line in lines:
-        if "wholeUpdate" in line:
+        if "wholeUpdate" in line and "Program arguments" not in line:
             columns = line.split(",")
             whole = columns.index("wholeUpdate")
         elif re.match(r"^t?\d+,", line):
