@@ -1,5 +1,19 @@
 local M = {}
 
+function M.prepare_surface()
+    local surface = game.surfaces.nauvis
+    surface.request_to_generate_chunks({0, 0}, 3)
+    surface.force_generate_chunk_requests()
+    local tiles = {}
+    for x = -70, 90 do
+        for y = -60, 30 do
+            tiles[#tiles + 1] = {name = "landfill", position = {x, y}}
+        end
+    end
+    surface.set_tiles(tiles, true, true, true)
+    return surface, game.forces.player
+end
+
 function M.place(surface, force, name, x, y, direction)
     return assert(surface.create_entity{
         name = name, position = {x, y}, force = force, direction = direction, raise_built = true
