@@ -40,10 +40,10 @@ script.on_event(defines.events.on_tick, function(event)
     local t = event.tick - storage.start
     if t == 0 then return end
     local q, batch = storage.q, storage.batch
-    if game.is_multiplayer() then
+    if t == 1 and not resumed then
         -- The loopback server runs without instrument mode. Inspect native
         -- buffers here and let the runner save the paused map on shutdown.
-        assert(t == 1 and not storage.checkpoint)
+        assert(not storage.checkpoint and not remote.interfaces["cc-shed-test"], "Expected the loopback server")
         for i, building in ipairs(batch) do
             near("first tick buffer " .. i, building.interface.energy, i <= q and 0 or joules_per_tick)
         end
