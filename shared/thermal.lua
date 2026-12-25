@@ -129,6 +129,15 @@ local equipment = {
 }
 
 local maintenance_fraction = 0.25
+-- Accumulating fractional joules can leave a fully supplied interval a
+-- fraction of a tick short of an exact temperature. Use the same tolerance
+-- for scheduling and settling that interval. One full-power tick is 1/120°C.
+local temperature_epsilon = 1e-9
+
+function M.cooling_ticks(temperature, target)
+    if temperature <= target then return nil end
+    return math.max(1, math.ceil((temperature - target - temperature_epsilon) * 120))
+end
 
 -- Research level 0 is the equipment's initial unlock; levels 1–10
 -- reduce both active cooling and maintenance demand.
@@ -160,11 +169,17 @@ local function temperature_trajectory(temperature, target, cooling_watts, suppli
     -- 0% warms at 1/6 C/s, 25% holds, 100% cools at 1/2 C/s.
     local change_per_second = (maintenance_fraction - power_fraction) * (2 / 3)
     local change = change_per_second * seconds
+    if math.abs(change) <= temperature_epsilon then
+        return temperature, 0, elapsed_ticks
+    end
     local next_temperature
 
     if change < 0 then
         -- Do not snap an already colder facility upwards if its target changes.
         next_temperature = math.max(math.min(temperature, target), temperature + change)
+        if temperature > target and next_temperature <= target + temperature_epsilon then
+            next_temperature = target
+        end
     else
         next_temperature = math.min(M.warm_temperature, temperature + change)
     end

@@ -81,7 +81,7 @@ local function build_spoil_cache(qualities)
     return minimum and durations, minimum
 end
 
-local function next_due_tick(facility, earliest_spoil_tick, minimum_spoil_ticks)
+local function ordinary_due_tick(facility, earliest_spoil_tick, minimum_spoil_ticks)
     local last = facility.last_accounted_tick
     local due = earliest_spoil_tick and (earliest_spoil_tick - 1) or nil
     if minimum_spoil_ticks then
@@ -95,6 +95,26 @@ local function next_due_tick(facility, earliest_spoil_tick, minimum_spoil_ticks)
         due = last + facility.thermal_interval_ticks
     end
     return due
+end
+
+-- A pending ordinary deadline marks a cooling check, including a tie.
+-- Only the selected deadline goes in the heap.
+local function schedule_next(facility, minimum_spoil_ticks, cooling_ticks)
+    local tick = facility.last_accounted_tick
+    local due = ordinary_due_tick(facility, facility.earliest_spoil_tick, minimum_spoil_ticks)
+    local pending = facility.pending_ordinary_tick
+    facility.pending_ordinary_tick = nil
+    if cooling_ticks then
+        if pending and tick < pending then
+            -- The extra visit fell short. Wait for ordinary work before
+            -- predicting again, even if the grid holds just above target.
+            due = math.min(pending, due)
+        elseif tick + cooling_ticks <= due then
+            facility.pending_ordinary_tick = due
+            due = tick + cooling_ticks
+        end
+    end
+    facility.next_due_tick = due
 end
 
 local function less(left_id, right_id)
@@ -205,7 +225,10 @@ local function select_candidate(heap_state, latest_due_tick, remaining_slots, ti
         else
             pop(heap_state)
             inspected = inspected + 1
-            if facility.scan_cost <= remaining_slots and facility.last_accounted_tick < tick then
+            -- A prediction needs the full collection interval. It still
+            -- counts towards the five candidates inspected for early work.
+            local early_cooling = facility.pending_ordinary_tick and facility.next_due_tick > tick
+            if not early_cooling and facility.scan_cost <= remaining_slots and facility.last_accounted_tick < tick then
                 selected_id = unit_number
                 break
             end
@@ -258,7 +281,7 @@ function M.init()
             facility.scan_cost = cost
             facility.scheduler_registered = true
             facility.last_accounted_tick = facility.last_accounted_tick or game.tick
-            local due = next_due_tick(
+            local due = ordinary_due_tick(
                 facility,
                 facility.earliest_spoil_tick,
                 heap_state.minimum_spoil_ticks
@@ -267,12 +290,16 @@ function M.init()
             -- the first scan after placement. Only a visit can extend that window.
             if due and (not facility.next_due_tick or due < facility.next_due_tick) then
                 facility.next_due_tick = due
+                facility.pending_ordinary_tick = nil
+            elseif due and facility.pending_ordinary_tick then
+                facility.pending_ordinary_tick = math.min(facility.pending_ordinary_tick, due)
             end
             push(heap_state, unit_number, facility)
         else
             facility.scan_cost = nil
             facility.scheduler_registered = nil
             facility.next_due_tick = nil
+            facility.pending_ordinary_tick = nil
         end
     end
 end
@@ -294,6 +321,7 @@ function M.register(unit_number, tick)
     facility.scheduler_registered = true
     facility.last_accounted_tick = facility.last_accounted_tick or tick or game.tick
     facility.earliest_spoil_tick = nil
+    facility.pending_ordinary_tick = nil
     -- Discover pre-existing cargo at the first budgeted visit rather
     -- than scanning outside the scheduler's slot budget.
     facility.next_due_tick = (tick or game.tick) + 1
@@ -311,6 +339,7 @@ function M.remove(unit_number)
     facility.scan_cost = nil
     facility.scheduler_registered = nil
     facility.next_due_tick = nil
+    facility.pending_ordinary_tick = nil
     facility.earliest_spoil_tick = nil
     return true
 end
@@ -320,7 +349,8 @@ function M.get_slot_budget()
 end
 
 -- visit(unit_number, facility_state, tick, spoil_ticks_by_item) applies the elapsed preservation
--- credit in one inventory pass and returns the earliest future native spoil_tick.
+-- credit in one inventory pass and returns the earliest future native spoil_tick
+-- and, while cooling, the ticks to target at full power.
 -- Return nil if no eligible stack remains, or false if the facility was removed.
 -- after_visit runs only after the new deadline has been selected.
 function M.run(tick, visit, after_visit)
@@ -345,7 +375,7 @@ function M.run(tick, visit, after_visit)
         local cost = facility.scan_cost
         remaining = remaining - cost
         used = used + cost
-        local earliest = visit(unit_number, facility, tick, heap_state.spoil_ticks_by_item)
+        local earliest, cooling_ticks = visit(unit_number, facility, tick, heap_state.spoil_ticks_by_item)
 
         if registry[unit_number] ~= facility or not facility.scheduler_registered then
             return
@@ -359,11 +389,7 @@ function M.run(tick, visit, after_visit)
 
         facility.last_accounted_tick = tick
         facility.earliest_spoil_tick = earliest
-        facility.next_due_tick = next_due_tick(
-            facility,
-            earliest,
-            heap_state.minimum_spoil_ticks
-        )
+        schedule_next(facility, heap_state.minimum_spoil_ticks, cooling_ticks)
         if facility.next_due_tick and facility.next_due_tick <= tick then
             revisit_due = true
         end

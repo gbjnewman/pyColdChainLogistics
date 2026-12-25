@@ -123,8 +123,45 @@ local used, remaining = Scheduler.run(121, Runtime.visit, Runtime.after_visit)
 assert(used == 1 and remaining == 3 and scans == 0)
 assert(state.temperature < before and interface.energy == 0)
 assert(not state.earliest_spoil_tick and stack.spoil_percent == spoil)
-assert(state.next_due_tick == 121 + state.thermal_interval_ticks)
+assert(state.next_due_tick == 2808 and state.pending_ordinary_tick == 121 + state.thermal_interval_ticks)
 print("Scheduler rebuild, cached preservation and thermal-only tests passed.")
+
+-- Level 1 reaches 4.6°C after 2,808 full-power ticks. Preserve the prediction
+-- and collected energy during a rebuild, then miss the target by one tick.
+rebuild(2700, 0, 2808)
+supply_until(2807)
+Runtime.on_tick{tick = game.tick}
+assert(state.last_accounted_tick == 121 and interface.energy > 0)
+supply_until(2808)
+interface.energy = interface.energy - 0.75 * interface.input_flow_limit
+Runtime.on_tick{tick = game.tick}
+close(state.temperature, 4.6 + 1 / 120)
+close(interface.input_flow_limit, 178000 / 60)
+local pending = 121 + state.thermal_interval_ticks
+assert(state.next_due_tick == pending and not state.pending_ordinary_tick)
+rebuild(2808, 0, pending)
+Runtime.on_tick{tick = 2809}
+assert(state.last_accounted_tick == 2808)
+
+-- A holding grid permits one prediction per ordinary interval. Even a tiny
+-- accumulated energy error must not turn that into repeated cooling checks.
+local function deliver(tick, fraction)
+    interface.energy = (tick - game.tick) * interface.input_flow_limit * fraction
+    game.tick = tick
+    Runtime.on_tick{tick = tick}
+end
+deliver(pending, 0.25 - 1e-13)
+assert(state.next_due_tick == pending + 1)
+deliver(pending + 1, 0.25)
+assert(state.next_due_tick == pending + state.thermal_interval_ticks)
+deliver(state.next_due_tick, 1)
+close(state.temperature, 4.6)
+for i = 1, 4 do
+    deliver(state.next_due_tick, 1 - 1e-13)
+    close(interface.input_flow_limit, 44500 / 60)
+    assert(state.temperature == 4.6 and not state.pending_ordinary_tick)
+end
+print("Cooling deadline, rebuild, weak grid and steady maintenance tests passed.")
 
 -- Recreate the D4 ordering with equal costs. The first early scan uses one
 -- quarter of the budget, shortening the second candidate's lead to three.
@@ -181,3 +218,40 @@ end
 Scheduler.init()
 assert(small.scan_cost == 3 and skipped.scan_cost == 5 and Scheduler.get_slot_budget() == 20)
 print("Mixed building quality and capacity rebuild tests passed.")
+
+-- A tied cooling deadline is due-only, but a later ordinary candidate can
+-- still use spare slots. A shortened discovery deadline supersedes cooling.
+setup_scheduler()
+local tied = register(1, normal)
+local ordinary = register(2, normal)
+Scheduler.run(1, function(id)
+    if id == 1 then return nil, 60 end
+    return 63
+end)
+assert(tied.pending_ordinary_tick == 61)
+Scheduler.run(58, function(id) assert(id == 2) end)
+assert(tied.last_accounted_tick == 1 and ordinary.last_accounted_tick == 58)
+discovery_item.spoil_ticks = 60
+Scheduler.init()
+assert(tied.next_due_tick == 60 and not tied.pending_ordinary_tick)
+
+-- A missed extra check respects a newly found earlier spoil deadline.
+-- When a backlog spans both deadlines, account once from the actual visit.
+setup_scheduler()
+local short = register(1, normal)
+local late = register(2, normal)
+Scheduler.run(1, function() return nil, 20 end)
+Scheduler.run(21, function(id)
+    if id == 1 then return 32, 1 end
+    return nil, 1
+end)
+assert(short.next_due_tick == 31 and late.next_due_tick == 61)
+Scheduler.run(31, function() return nil, 2 end)
+assert(short.next_due_tick == 33 and short.pending_ordinary_tick == 91)
+local count = 0
+Scheduler.run(95, function()
+    count = count + 1
+    return nil, 10
+end)
+assert(count == 2 and short.next_due_tick == 105 and short.pending_ordinary_tick == 155)
+print("Tied, shortened and late cooling deadline tests passed.")

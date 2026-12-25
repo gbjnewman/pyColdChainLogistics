@@ -137,7 +137,7 @@ This policy governs ordinary perishable stacks in stationary refrigerated and fr
 
 ### Facility scheduling and workload (D4)
 
-D4 and S1 are implemented. Each visit uses the placed building's inventory capacity. The switch from cooling to maintenance still waits for the next scheduled visit. The additional cooling deadline in S2 is planned separately.
+The D4 scheduler charges each whole visit for the placed building's inventory capacity (S1). A cooling deadline (S2) lets the building switch to maintenance as soon as the scheduler confirms it reached its target.
 
 - **Simulation-time determinism:** All due times, elapsed intervals, work ordering and scheduling decisions use `game.tick`. Never use wall-clock time, measured UPS, `game.speed`, CPU timing or supposed remaining Factorio engine tick-time as runtime inputs.
 - **Fixed slot budget:** Set the per-tick allowance to exactly four times the largest complete facility scan:
@@ -169,7 +169,7 @@ D4 and S1 are implemented. Each visit uses the placed building's inventory capac
   next_due_tick = min(ordinary_due_tick, cooling_due_tick)
   ```
 
-  If the cooling deadline is earlier than or equal to the ordinary deadline, wait until it is due. Skip that facility during early selection while counting it towards the five candidates. Use the same heap, budget, inventory pass and electrical window. Switch to maintenance only when the energy actually collected brings the facility to target.
+  If the cooling deadline is earlier than or equal to the ordinary deadline, wait until it is due. Skip that facility during early selection while counting it towards the five candidates. Use the same heap, budget, inventory pass and electrical window. Switch to maintenance only when the energy actually collected brings the facility to target. Allow 10⁻⁹°C for floating-point rounding when predicting arrival, settling at target and holding temperature. Leave measured joules unchanged.
 
   Allow at most one extra cooling check before the pending ordinary deadline. If power falls short at that check, keep requesting cooling power. Retain the pending ordinary deadline or any earlier deadline found during the visit. This prevents repeated one-tick cooling retries on a weak grid. If service was delayed past both deadlines, settle the elapsed interval once and schedule from the actual visit.
 - **Near-expiry behaviour:** A facility may legitimately become due on successive ticks while its earliest stack approaches its effective spoil time. This is not an arbitrary cadence or a reason to add a fixed interval clamp: with fractional `spoil_percent` accounting, the stack continues ageing and eventually spoils. The per-tick slot budget bounds work. If too many facilities become due, some work will be delayed and already-spoiled items cannot be restored. Never run a second visit to the same facility in one tick.

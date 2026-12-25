@@ -82,7 +82,7 @@ def check(phase, quality, case, decay=None):
     directory = ROOT / f"{case}-quality-{'on' if quality else 'off'}"
     save = directory / "map.zip"
     if phase == "gameplay":
-        cases = ["reload", "scan costs"]
+        cases = ["reload", "scan costs", "shed transition", "storehouse transition", "hold"]
         if decay:
             cases.extend(["lifecycle", "storehouse removal", "transfers",
                           "shed power", "storehouse power", "shed expiry", "storehouse expiry"])
@@ -97,7 +97,7 @@ def check(phase, quality, case, decay=None):
             (fixture / "info.json").write_text(json.dumps(info))
             fixture.rename(fixture.with_name(f"{DIAGNOSTIC}_1.0.1"))
             cases.extend(["configuration", "storehouse discovery"])
-        run(directory, phase, ["--benchmark", str(save), "--benchmark-ticks", "25000" if decay else "6000",
+        run(directory, phase, ["--benchmark", str(save), "--benchmark-ticks", "25000" if decay else "11500",
                                "--benchmark-runs", "1"],
             ["[CC-SHED] PASS " + name for name in cases])
         return

@@ -121,14 +121,18 @@ local function check_container(p, t)
         p.discovery = state.next_due_tick - state.last_accounted_tick
         slot.spoil_tick = state.next_due_tick + 2
         p.before = slot.spoil_tick
-    elseif t == 15000 then
+    elseif game.tick == p.before then
+        -- The extra cooling visit changes the phase after recovery. Sample
+        -- at the original expiry and again at the new scheduler deadline.
         local slot = p.cold[3]
         assert(slot.valid_for_read and slot.name == "petri-dish-bacteria" and slot.spoil_tick > p.before,
             "Near-expiry stack did not survive the first visit")
-        p.visit = rig.state(p.entity).last_accounted_tick
+        local state = rig.state(p.entity)
+        p.visit = state.last_accounted_tick
+        p.check_credit_tick = state.next_due_tick
         p.before_percent = slot.spoil_percent
         p.sample_tick = game.tick
-    elseif t == 15950 then
+    elseif game.tick == p.check_credit_tick then
         local slot = p.cold[3]
         local interval = rig.state(p.entity).last_accounted_tick - p.visit
         assert(interval > 0 and interval < p.discovery, "Expected a shorter deadline-driven visit")
@@ -137,7 +141,7 @@ local function check_container(p, t)
         log(string.format("[CC-SHED] native credit %.6f, requested %.6f ticks", actual, interval * 0.8))
         near("fractional credit readback", actual, interval * 0.8, 1)
         log("[CC-SHED] PASS " .. p.role .. " power")
-    elseif t > 15950 and not p.expired then
+    elseif p.check_credit_tick and game.tick > p.check_credit_tick and not p.expired then
         -- Follow the same stack through the final one-tick visits. Rounding
         -- must not turn refrigerated storage into permanent stasis.
         local slot = p.cold[3]
