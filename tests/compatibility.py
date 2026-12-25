@@ -135,7 +135,7 @@ def check(phase, quality, case, decay=None):
     if phase == "gameplay":
         cases = ["reload", "scan costs", "shed transition", "storehouse transition", "hold"]
         if decay:
-            cases.extend(["lifecycle", "storehouse removal", "transfers",
+            cases.extend(["lifecycle", "storehouse removal", "transfers", "circulation",
                           "shed power", "storehouse power", "shed expiry", "storehouse expiry"])
         else:
             cases.append("thermal only")
