@@ -3,9 +3,9 @@
 **Authority:** [SPEC.md](SPEC.md)  
 **Identity:** Existing `pyColdChainLogistics` Mod Portal listing and internal ID.  
 **Version target:** 2.0.0 (current released line: 1.4.1).  
-**Status** — [D6](https://github.com/gbjnewman/pyColdChainLogistics/pull/193) and [S1–S6](#s-scheduler-review) are merged. Py Sheds and Storehouses use the existing refrigeration model. The revised [specification](SPEC.md) requires conservative loose refrigeration and sealed pods for deep storage. These gameplay changes have not been implemented.
+**Status** — [S7](https://github.com/gbjnewman/pyColdChainLogistics/pull/202) applies conservative refrigeration to Py Sheds and Storehouses. Native rounding, recovery under load, vanilla integration and sealed pod storage remain open.
 
-**Next PR after the design review** — [S7](#refrigeration-corrections) addresses the repeated freshness gains in the two-Shed loop. Complete the refrigeration corrections before D7. Keep the existing balance curve during this comparison.
+**Next PR** — After reviewing the [S7 results](#refrigeration-corrections), address native expiry precision in S8. Keep the current balance curve for comparison. Complete S9 before D7.
 
 ## Delivery order
 
@@ -161,9 +161,13 @@ Use GitHub-hosted runners to fetch Factorio 2.1.25 and the locked Full Py and Py
 
 Keep the existing indexed heap, deterministic order, whole scans and scan budget as the comparison baseline. Isolate each change so the results can be attributed to it.
 
+- [x] **S7 — Credit observed storage.** Keep the last name, quality, count and post-write expiry for each eligible slot. Withhold past credit on first sight, changed identity or expiry, and increased count. Retain the native deadline even without credit. Clear stale records and discard observations on inventory resize.
+  - [Hosted gameplay](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/51929685582) on `5b5fd9c` covered Full Py and PyHardMode with Quality off and on. The timed S4 loop gained lifetime on zero of four complete trips per map and spoiled after 9,200–9,202 ticks. Always-on circulation completed 137 trips and spoiled after 3,600 ticks, matching ordinary storage. One chilled Shed lasted 10,726–10,735 ticks, down from 17,902 in S4.
+  - Transfers with zero or one visit saved zero ticks. Three visits saved 2,870–2,872 ticks. Reload preserved the resident's credit and withheld it from an arrival. Moves, splits, merges and near-expiry scheduling passed. An identical replacement still received 48 ticks in the controlled example. Matching observable fields cannot prove exact residence.
+  - [Paired workload](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/51929685569) compares S7 against `aae36b4`. At 1,000 buildings the populated saves grew by 44,722–105,301 compressed bytes at tick 600. See [PR #202](https://github.com/gbjnewman/pyColdChainLogistics/pull/202) for timings, individual save sizes and measurement limits.
+
 | PR | Implementation | Proposed GitHub Actions verification |
 |---|---|---|
-| S7 | Keep the last observation for eligible occupied slots only. Grant no past credit to new or changed stacks. Retain their native expiry deadline. Clean up stale records. | Repeat S4 with timed and ordinary inserters. Compare stationary controls, moves, merges, splits, identical replacements, near-expiry arrivals and reload. Record short-stay benefit, runtime cost and save size. Repeated gains in the timed loop block completion. |
 | S8 | Apply bounded whole-tick expiry writes and carry the fractional remainder once per facility. Preserve the actual native deadline and never revive expired items. | Repeat S6 at 1, 60 and 1,795 ticks with multiple timers and supported qualities. Compare native expiry with cumulative expected ageing, including reload, partial power and successive near-expiry visits. Report drift and any unsupported write behaviour. |
 | S9 | Separate electrical and inventory deadlines within one scheduler. Accumulate credit across power checks. Retain discovery deadlines, settle ties once and establish a deterministic limit for power-only work without starving scans. | Isolate S1 (`7196fb9`) and S2 (`2b5da7e`) before attributing the S5 regression. Compare the revised path against the same profiles at 100, 1,000 and 10,000 facilities. Measure overdue windows, recovery until the queue clears or the observation limit is reached, cargo outcomes, work limits and worst ticks. Include weak grids, outages and reload. |
 
