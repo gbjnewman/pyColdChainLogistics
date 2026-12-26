@@ -3,11 +3,25 @@
 **Authority:** [SPEC.md](SPEC.md)  
 **Identity:** Existing `pyColdChainLogistics` Mod Portal listing and internal ID.  
 **Version target:** 2.0.0 (current released line: 1.4.1).  
-**Status** — [D6](https://github.com/gbjnewman/pyColdChainLogistics/pull/193) is merged. The Shed and Storehouse share the refrigeration system. The pod capacity rule is agreed, with implementation and cargo recipe generation pending in Block G.
+**Status** — [D6](https://github.com/gbjnewman/pyColdChainLogistics/pull/193) and [S1–S6](#s-scheduler-review) are merged. Py Sheds and Storehouses use the existing refrigeration model. The revised [specification](SPEC.md) requires conservative loose refrigeration and sealed pods for deep storage. These gameplay changes have not been implemented.
 
-**Next steps** — Review the [scheduler findings](#s-scheduler-review) on circulating cargo, recovery under load and native spoilage precision before D7. Vanilla chest integration remains in V4.
+**Next PR after the design review** — [S7](#refrigeration-corrections) addresses the repeated freshness gains in the two-Shed loop. Complete the refrigeration corrections before D7. Keep the existing balance curve during this comparison.
 
-Work in cohesive blocks. The new specification is authoritative. Do not use the old implementation as a template. The old perishable eligibility policy is the approved data reuse. Do not implement old-save migration until the new 2.0.0 system is complete and verified.
+## Delivery order
+
+| Order | Player outcome | Work |
+|---|---|---|
+| 1 | Moving goods between refrigerators cannot repeatedly restore freshness | [S7–S9](#refrigeration-corrections) address circulation, precision and recovery |
+| 2 | Players can research, power and monitor local refrigeration in Py and vanilla | [D7–D8, V4–V5 and F](#local-refrigeration-and-progression) |
+| 3 | One Py cargo can make a complete round trip in a reusable pod | [G1](#g1-one-complete-py-journey) |
+| 4 | A powered freezer can maintain filled pods through storage and recovery | [E](#e-powered-pod-storage) |
+| 5 | Cargo can be sorted, shipped and recovered safely | [G2](#g2-transport-limits-and-cargo-safety) establishes load, quality, weight and spoil rules |
+| 6 | All supported cargo has working recipes | [G3](#g3-recipe-catalogue) |
+| 7 | Research improves real production buffers and journeys | [H](#h-research-and-balance), then [I and J](#i-handling-and-integrations) |
+| 8 | Integrated gameplay, compatibility and performance are established | [K](#k-integrated-verification-and-release-preparation) |
+| 9 | Historical assets can be addressed safely | [L](#l-historical-save-migration--deferred-until-after-k), after K only |
+
+Work in separate reviewable PRs. Checked entries below record work under the design in force at the time. The current [SPEC.md](SPEC.md) governs new work. Proposed verification is separate from implementation and requires explicit approval. Use GitHub-hosted runners to fetch Factorio 2.1.25 and the locked mod profiles. Keep fixtures and diagnostics outside the package.
 
 ## A. Project identity and minimal skeleton
 
@@ -35,7 +49,7 @@ The standalone feasibility lab established the core API contracts on Factorio 2.
 - [x] Establish crafting-event timing and output-tag mutation: `RecipeCraftedEvent` fires after consumption and does not expose consumed ingredients. Select script-controlled conversion over relying on a pre-craft snapshot race.
 - [x] Establish that fixed native prototype weights contribute to inventory weight and that rocket cargo `max_weight` rejects overweight items. Platform hub inventory has no exposed cargo max-weight limit.
 
-**Acceptance:** Core API feasibility is established for the selected recipe-pod representation. Production recipe quantities, generation, sealed-pod enforcement and conversion belong to Block G. End-to-end logistics, production rocket weight enforcement and prototype/recipe generation impact belong to Block K. This is not a claim that production pods or actual train and rocket journeys have been verified.
+**Limit of the evidence** — The lab established API feasibility. One production journey, exact loads and native rocket enforcement still need G1–G3 and K.
 
 ## C. Perishable eligibility and Py audit
 
@@ -47,25 +61,20 @@ The standalone feasibility lab established the core API contracts on Factorio 2.
 - [x] Review the Full Py/PyHardMode spoilage eligibility audits from PR #162 ([CI run #50849524010](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/50849524010)). All four configurations (with and without Quality) report the same 72 eligible items and 25 exclusions (21 nuclear subgroup, four intentional Py Alternative Energy transformations). Data-stage and runtime item names, stack sizes, subgroups and normal-quality spoil timers agree; runtime reports one or five supported qualities as appropriate. No exclusion changes are warranted by the audit.
 - [x] Keep concise audit totals for CI. Move detailed per-item logging to diagnostics outside the shipped package and retain access to item names, exclusions and quality-specific timers for compatibility reviews.
 
-**Design constraint:** Change exclusions only for a documented prototype-level reason. Reuse the shared eligibility predicate in the gameplay implementation (Blocks D, E and G).
-
-**Acceptance:** Shared eligibility policy and audits are established and reviewed. Enforcement during preservation and recipe generation remains part of the respective implementation blocks.
+**Scope** — The audit establishes eligibility for loose refrigeration. It does not establish safe pod transport. Keep the shared exclusions. G2 reviews result chains and triggered effects separately before G3 generates recipes.
 
 ## V. Vanilla equipment and progression
 
-This block establishes a complete vanilla-only equipment path without changing the Py recipe progression. The accepted vanilla design is recorded in SPEC.md §§4, 5.1 and 7.7.
+V1–V3 established the original equipment and thermal foundations. The live refrigerator and freezer now have different jobs.
 
 - [x] V1 — Prepare and document the accepted vanilla equipment, recipe, research and initial electrical-demand design in SPEC.md.
 - [x] V2 — Implement the mutually exclusive vanilla data-stage branch: Cooling Unit, Refrigerated Steel Chest, Freezer Steel Chest, base-game powered inserter counterparts, optional Space Age Stack Inserter counterpart, vanilla recipe variants for Empty Pod, Packer and Unpacker, and the hidden native refrigeration electrical interface. Add the agreed Thermal Engineering and Cryogenic Engineering capability unlocks. Preserve shared output identities; keep the Py branch unchanged; do not require Py prototypes in vanilla or register duplicate recipe variants.
 - [x] V3 — Add the vanilla Refrigerated Steel Chest and Freezer Steel Chest to the shared thermal model and EEI-backed facility registration lifecycle. The refrigerated chest uses the existing refrigerator progression at 100 kW baseline; the freezer chest uses the existing freezer progression at 500 kW baseline. Reuse the existing accounting and hidden EEI; retain V2's clone of the final loaded Steel Chest prototype and its inherited inventory size/behaviour. No separate thermal implementation, inventory scan, scheduler or build/removal event wiring is added here; those remain separate work.
-- [ ] V4 — Reuse the verified Shed lifecycle for build, removal and configuration-change reconciliation of both vanilla Steel Chest variants. Share the thermal registry and scheduler without chest-specific polling.
-- [ ] V5 — Verify the vanilla-only and vanilla Space Age data-stage configurations after implementation, including optional Quality behaviour. Obtain separate approval before running validation.
-
-**Acceptance:** A player using vanilla Factorio with the required spoilage feature can use local refrigeration, stationary deep freezing, cold-chain inserters and the complete reusable pod/packer/unpacker logistics path without installing Pyanodons. Vanilla and Py recipe branches share the same underlying thermal, electrical, freshness and pod mechanics.
+V4–V5 continue under [local refrigeration](#local-refrigeration-and-progression). Enable the Freezer Steel Chest with [powered pod storage](#e-powered-pod-storage). The original inserter prototypes remain subject to the decision in I.
 
 ## D. Local refrigeration
 
-Work through these steps in order, reviewing each before proceeding. SPEC.md governs the design; retain existing code only where it is appropriate to the agreed mechanic.
+D1–D6 record the implemented baseline and its original scope. S7–S9 supersede the assumptions about unrestricted freshness credit, fractional native writes and mandatory scans at cooling checks. The D5 and D6 results describe the baseline only.
 
 - [x] D1 — Establish the refrigeration mechanic in SPEC.md §4: temperature-based continuous ageing curve, research progression, stationary cooling/warming rates, electrical demand and partial-power behaviour. Initial balance parameters agreed; gameplay measurement remains D8.
 - [x] D2 — Implement the temperature and electrical foundation in the following work packages, in order:
@@ -108,13 +117,9 @@ Work through these steps in order, reviewing each before proceeding. SPEC.md gov
 - [x] D6 — Integrate the Refrigerated Storehouse using the verified Shed mechanic and native/Py storage semantics. Use one list of active container roles for build events and configuration reconciliation.
   - [x] Reuse the scheduler, removal handling and preservation pass. At base efficiency the Storehouse draws 400 kW while cooling and 100 kW at 5°C.
   - [x] Extend the hosted Full Py and PyHardMode checks to compare both buildings with ordinary Py storage at the same quality. Cover capacity, the inventory bar, a filtered slot near the end of the inventory, power, freshness, expiry, reload, configuration changes, mining and robot deconstruction.
-- [ ] D7 — After [Block S](#s-scheduler-review), complete recipe and research integration for both buildings, including Thermal Engineering with the Automation-only science gate and ingredient prerequisites in SPEC.md §7.
-- [ ] D8 — Measure production buffers and shelf life; balance cooling rates, electrical consumption and refrigeration effectiveness through gameplay, not inherited multipliers.
-  - [x] Reuse each eligible stack’s quality-specific spoil duration and each facility’s research level within a visit. The scheduler test checks lookup counts, fractional credit, deadlines and electrical demand. Use the S4 and S5 results when assessing production buffers.
+- [x] Reuse each eligible stack’s quality-specific spoil duration and each facility’s research level within a visit. The scheduler test covers lookup counts, fractional credit, deadlines and electrical demand.
 
-**Scope constraint:** This D block's refrigerated storage recipes cover only basic PyIndustry shed/storehouse; no PyIndustry deposit or logistic-role variants unless separately approved. Vanilla chest counterparts are handled separately in Block V.
-
-**Acceptance:** Useful local preservation, no complete freezing, correct power behaviour and no changes to ordinary equipment.
+D7–D8 continue [after the refrigeration corrections](#local-refrigeration-and-progression). Retain only the basic PyIndustry Shed and Storehouse for loose Py refrigeration.
 
 **D5 evidence** — [CI](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/51252574344) and [hosted gameplay checks](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/51252574183) on `cd10f75` passed. Full Py and PyHardMode each loaded with and without Quality. Both reported 72 eligible items with decay enabled and zero with an explicit opt-out. Vanilla and Space Age passed loading and prototype checks only.
 
@@ -124,7 +129,7 @@ The [electrical comparison](https://github.com/gbjnewman/pyColdChainLogistics/ac
 
 ## S. Scheduler review
 
-Work in separate PRs against [SPEC.md §4](SPEC.md#facility-scheduling-and-workload-d4). Keep one indexed heap, deterministic ordering by due tick and unit number, whole-facility visits, due work first, the five-candidate search and one visit per facility per tick.
+S1 and S2 changed the scheduler. S3–S6 measured its behaviour. Preserve the evidence and original comparison points below. [SPEC.md §4](SPEC.md#facility-scheduling-and-workload-d4) defines the revised scheduler.
 
 **Baseline** — [D6 gameplay checks](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/51264770564) covered small networks. Normal and legendary Storehouses held 150 and 375 slots in Full Py, 80 and 200 in PyHardMode. Both buildings saved 1,437 ticks of ageing over 1,795 ticks at 5°C. These runs did not measure a congested queue or circulating cargo.
 
@@ -144,34 +149,38 @@ Use GitHub-hosted runners to fetch Factorio 2.1.25 and the locked Full Py and Py
   - The [backlog fixture](tests/shed/congestion.lua) places `2Q + 1` normal Storehouses on a fresh powered map, with `Q = floor(slots_per_tick / scan_cost)`. A private loopback server saves after the first `Q` visits. On [all four reloads](https://github.com/gbjnewman/pyColdChainLogistics/pull/197), the last building used two ticks of stored energy over three elapsed ticks, reported one overdue window and returned to ordinary service.
 - [x] **S4 — Circulating cargo.** The [circulation experiment](tests/shed/circulation.lua) starts identical partly spoiled agar in an ordinary Shed, one cooled Shed and a pair of cooled Sheds with staggered visits. Two fast inserters alternate after each occupied visit. Record pickup, delivery, remaining lifetime after each visit and the outcome after 20,000 ticks.
   - **Repeated freshness restoration confirmed.** In [all four Py runs](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/51784983972), the agar started with 3,599 ticks left. It spoiled after 3,600 ticks in ordinary storage and 17,902 ticks in one cooled Shed. The loop gained lifetime on all 11 round trips and still had 15,179–15,185 ticks left after 20,000 ticks.
-  - The inserters followed observed visits. Always-on transfers and indefinite storage remain untested. Review the overlapping credits before revising §4's transfer approximation. Keep per-slot history, transfer tracking and credit caps out of the runtime.
+  - The inserters followed observed visits. Always-on transfers and indefinite storage were outside this experiment. The measured implementation had no slot history or transfer tracking.
 - [x] **S5 — Factory workload.** The [hosted comparison](.github/workflows/scheduler-workload.yml) pairs D6 (`a5a591a`) with the revised scheduler at 100, 1,000 and 10,000 facilities. The [fixture](tests/workload/control.lua) builds mixed Sheds and Storehouses together or over 1,800 ticks. Each group has empty, half-filled and full inventories. Bacteria share a native expiry tick. Agar tracks preservation through power loss and recovery.
   - [S5 measurements and limits](https://github.com/gbjnewman/pyColdChainLogistics/pull/199) cover whole-game update times, worst ticks, repeat variability, charged slots, deadline delays, electrical overruns and cargo outcomes. Run the workflow manually to repeat it. Each job archives the raw logs and JSON results. Timings are diagnostic only. D8 covers gameplay balance and K covers integrated factories.
   - All runs stayed within budget. Electrical overruns increased in 22 of 24 comparisons. In PyHardMode with Quality off, 6,120 of 10,000 buildings reached 5°C after 5,400 ticks of restored power in the batch case and 6,014 in the staggered case. D6 recorded all 10,000 at 5°C in both. The comparison did not isolate the cause.
 - [x] **S6 — Freezer precision.** The [diagnostic](tests/shed/precision.lua) applied the packaged preservation code to partly spoiled `rich-biocrud` at all 22 refrigerator and freezer targets for 107,700 ticks. [Full Py and PyHardMode](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/51893985468) gave identical readings with Quality off and on. Both native measurements agreed. Untreated cargo aged by 107,700 ticks.
   - **Visit frequency changed the achieved rate.** At −135°C (5,000×), the model predicted 0.359 ticks per 1,795-tick visit, or 21.54 ticks total. Native cargo aged by 60 ticks, the same as at −120°C (2,500×). With visits every 60 ticks, all finite freezer targets aged by 1,795 ticks. With visits every tick, all finite targets aged at the untreated rate.
-  - At −150°C the uncommon sample aged by one tick with 60-tick visits in both profiles. All other stasis readings were zero. The [complete results](https://github.com/gbjnewman/pyColdChainLogistics/pull/200) cover one cargo type at constant temperatures. Treat sub-tick preservation and exact stasis as unresolved for Block E.
+  - At −150°C the uncommon sample aged by one tick with 60-tick visits in both profiles. All other stasis readings were zero. The [complete results](https://github.com/gbjnewman/pyColdChainLogistics/pull/200) cover one cargo type at constant temperatures in script inventories. They do not establish stasis for a working freezer or sealed pod.
 
-**Review before D7** — Decide how to handle S4's overlapping credits, S5's recovery backlog and S6's loss of precision. The measurements leave §4 unchanged. Changes to the preservation law require separate review.
+### Refrigeration corrections
 
-## E. Stationary deep freezing
+Keep the existing indexed heap, deterministic order, whole scans and scan budget as the comparison baseline. Isolate each change so the results can be attributed to it.
 
-- [ ] Add one dedicated powered freezer warehouse role using an appropriate Py warehouse.
-- [ ] Extend the shared temperature and electrical model from D to freezing equipment, using the −18°C to −150°C research targets and stationary power requirements in SPEC.md §4.
-- [ ] Implement the same powered deep-freezing behaviour for the Packer and Unpacker.
-- [ ] Bound Packer and Unpacker processing when integrating their inventories. Replace the current scan of every pod machine every 15 ticks and measure machine work alongside thermal visits.
-- [ ] Freeze eligible perishable items in both machines' input and output inventories, including partial Packer loads and unpacked Unpacker output waiting for collection.
-- [ ] Apply freshness accounting to filled-pod cargo manifests while pods are inside either machine; do not consume pod reserve there.
-- [ ] Verify network draw and energy accounting; machine freezing and pod charging must not be double-counted.
-- [ ] Apply the shared temperature-dependent ageing law and eligibility predicate from Block C. Initial fully cooled freezing yields 100× shelf life; only −150°C at maximum Thermal Efficiency stops eligible ageing. Excluded items must age normally.
-- [ ] No heat pipes, heat networks, environmental dependencies or platform freezer.
-- [ ] Add Cryogenic Engineering as the distinct capability unlock using Automation Science + Py Science Pack 1; this makes the first pod available at early Py1 (SPEC.md §5).
+| PR | Implementation | Proposed GitHub Actions verification |
+|---|---|---|
+| S7 | Keep the last observation for eligible occupied slots only. Grant no past credit to new or changed stacks. Retain their native expiry deadline. Clean up stale records. | Repeat S4 with timed and ordinary inserters. Compare stationary controls, moves, merges, splits, identical replacements, near-expiry arrivals and reload. Record short-stay benefit, runtime cost and save size. Repeated gains in the timed loop block completion. |
+| S8 | Apply bounded whole-tick expiry writes and carry the fractional remainder once per facility. Preserve the actual native deadline and never revive expired items. | Repeat S6 at 1, 60 and 1,795 ticks with multiple timers and supported qualities. Compare native expiry with cumulative expected ageing, including reload, partial power and successive near-expiry visits. Report drift and any unsupported write behaviour. |
+| S9 | Separate electrical and inventory deadlines within one scheduler. Accumulate credit across power checks. Retain discovery deadlines, settle ties once and establish a deterministic limit for power-only work without starving scans. | Isolate S1 (`7196fb9`) and S2 (`2b5da7e`) before attributing the S5 regression. Compare the revised path against the same profiles at 100, 1,000 and 10,000 facilities. Measure overdue windows, recovery until the queue clears or the observation limit is reached, cargo outcomes, work limits and worst ticks. Include weak grids, outages and reload. |
 
-**Acceptance:** Stationary freezer, Packer and Unpacker use the researched freezing temperature and continuous ageing model using electricity alone; complete preservation occurs only at −150°C.
+Review remaining errors and performance before applying the model to more buildings. Keep failures, skipped cases and inconclusive measurements visible.
 
-## F. Py recipes, equipment and progression
+## Local refrigeration and progression
 
-The equipment recipe design is recorded in SPEC.md §7. This block now adds the static data-stage equipment prototypes, recipes and research unlocks. Runtime refrigeration, deep-freezing, charging and pod lifecycle behaviour remain separate work. Cargo-specific full-load pod packing/unpacking recipes remain deferred to Block G.
+- [ ] **D7** — Review the existing Py recipes and capability technologies against final loaded prerequisites, ingredient reachability and unlocks. Preserve the Automation-only refrigeration gate and early Py1 cryogenic gate. Share duplicate recipe and unlock construction across Py and vanilla while retaining separate ingredients and research data.
+- [ ] **V4** — Connect the Refrigerated Steel Chest to the shared build, removal, reconciliation, electrical and scheduling lifecycle. Avoid chest-specific polling.
+- [ ] **Player status** — Show temperature, cooling, maintenance, power loss and disabled decay in localised text. Make loose storage and sealed-pod storage easy to distinguish. Keep unfinished and deferred equipment out of normal progression.
+- [ ] **D8 and V5** — Measure useful buffer time, throughput, actual energy demand and near-expiry losses against ordinary storage. Record a baseline for H before selecting new multipliers.
+
+**Proposed verification** — Check loaded ingredients, unlocks, placement, filtering, power, recovery, removal and save/load on Full Py, PyHardMode, vanilla with spoilage and vanilla Space Age. Include Quality off and on where supported. Distinguish prototype loading from gameplay.
+
+### F. Py recipes, equipment and progression
+
+The original recipe and prerequisite work is recorded here. Static prototypes alone do not establish gameplay support. D7, G1, E and H own the remaining integration.
 
 - [x] Audit the Full Py source for Cooling Unit ingredients, electronics unlocks, basic PyIndustry building recipes and their research gates.
 - [x] Check PyHardMode's relevant container changes; its inventory-size setting does not change these basic building recipes.
@@ -179,102 +188,78 @@ The equipment recipe design is recorded in SPEC.md §7. This block now adds the 
 - [x] Specify the Refrigerated Shed and Refrigerated Storehouse using their basic PyIndustry buildings plus the original steel/electronics/capacitor/cable recipe materials and fixed Cooling Unit counts.
 - [x] Specify cold-chain inserter counterparts with one Cooling Unit each, preserving each source inserter's own availability.
 - [x] Specify the Freezer Warehouse from Py Warehouse Basic plus the original structural/electrical/mechanical materials and four Cooling Units.
-- [x] Specify the Empty Pod, Packer and Unpacker equipment recipes. The pod contains one Cooling Unit; the Packer and Unpacker each contain one Cooling Unit for their own deep-freezing capability.
+- [x] Specify the Empty Pod, Packer and Unpacker equipment recipes with one Cooling Unit per shell or machine.
 - [x] Verify that the Thermal Engineering prerequisite chain remains Automation-science-only and that Cryogenic Engineering is Automation + Py1, keeping the first pod and its machines available at early Py1.
-- [x] Specify both Packer and Unpacker as powered deep-freezing machines and pod charging stations; each freezes its input/output inventories and recharges or maintains pods held inside.
-- [x] Implement the equipment prototypes and recipes from SPEC.md §7: one Cooling Unit, basic refrigerated shed/storehouse, supported powered inserter counterparts, Freezer Warehouse, Empty Pod, Packer and Unpacker.
-- [ ] Verify the final loaded Full Py/PyHardMode prototypes and recipe unlocks before implementation is considered complete.
-- [ ] Implement Thermal Efficiency as five linked two-level research stages and Energy Storage as five linked single-level stages, using the exact science-pack sets in SPEC.md §5.
-- [ ] Do not require Space Science or Space Age-only research for these systems.
-- [ ] Generate cargo-specific full-load packing/unpacking recipe pairs only in Block G, after capacity is agreed.
-- [ ] No MK cooling components or tiered pod products.
+- [x] Record the original machine design. The new §§4 and 6 supersede its deep freezing of loose inputs and outputs and its exemption from pod discharge while queued.
+- [x] Implement the original equipment prototypes and recipes for the Cooling Unit, basic refrigerated storage, powered inserter counterparts, Freezer Warehouse, Empty Pod, Packer and Unpacker.
 
-**Acceptance:** Static equipment prototypes, recipes and science unlocks match SPEC.md §7. Runtime cold/charging behaviour and final loaded Full Py/PyHardMode validation remain outstanding; no cargo packing recipes are included in this block.
+## G1. One complete Py journey
 
-## G. Pod capacity and recipe machinery
+Before expanding the catalogue, make a single representative Py perishable travel through the production machinery. Start with a normal shell, a fixed positive load within its slot ceiling and known weights. Record the chosen item, quantities and power assumptions.
 
-- [x] Agree the capacity design in SPEC.md §6. The ceiling in stack slots is `M = floor(S / 2)`, and each supported quality gets `ceil(M × rank / 5)` slots for ranks 1–5.
-- [ ] Read `S` from the final loaded `steel-chest` prototype's `inventory_size` and implement the slot budgets. Verify 5/10/15/20/24 for standard Full Py and 2/4/6/8/10 for PyHardMode. Without Quality, use only the normal rank. Include an odd inventory size to check rounding.
-- [ ] Calculate each full-load recipe quantity from the allocated slot budget multiplied by that cargo prototype's native `stack_size`.
-- [ ] Verify that the effective native weights of the empty pod and eligible cargo prototypes are available to the data-stage generator. If any are implicit and unavailable at that stage, stop and establish the smallest correct source for those values rather than reimplementing Factorio's weight algorithm.
-- [ ] Set each filled-pod prototype's fixed native `weight` to `empty_pod.weight + (full_load_quantity * cargo.weight)` once during data-stage generation. Never store weight in tags, calculate it at runtime or reproduce Factorio's automatic or aggregate weight calculations.
-- [ ] Verify that each generated filled-pod prototype has exactly the empty-shell-plus-full-load weight and that rocket cargo `max_weight` enforces it.
-- [ ] Generate a packing/unpacking recipe pair for each eligible cargo type and supported pod quality using the shared eligibility predicate from Block C, once full-load quantities are established. Each full-load recipe creates the corresponding filled variant and its reverse restores the exact cargo and empty reusable pod.
-- [ ] Enforce sealed filled pods with no manual inventory access or alternate payload bypass.
-- [ ] Ensure each recipe contains one cargo type and one cargo quality.
-- [ ] Ensure packer never mixes cargo types or emits partial pods.
-- [ ] Ensure mixed input inventories cannot make it consume the wrong cargo or deadlock indefinitely.
-  - [ ] Select an unpacker input by the complete matching manifest, including cargo quality. Verify that an incompatible pod of the same shell quality ahead of a matching pod cannot block it. Establish safe recovery for an incompatible pod occupying the only input slot.
-- [ ] Capture the single cargo quality and native averaged `spoil_percent` before packing and store them in filled-item tags.
-- [ ] Preserve pod quality, logical pod serial and energy through conversion.
-- [ ] Ensure blocked outputs retain cargo, metadata and energy.
-- [ ] Restore cargo and return the same logical empty pod on unpack.
-  - [ ] Prove that elapsed ageing carries through successive native spoil results. Compare a depleted pod with ordinary cargo across multiple transformations, including `sea-sponge-sprouts-mk04` → `sea-sponge-sprouts-mk03` → `sea-sponge-sprouts-mk02`. Verify the resulting item, count, quality and remaining freshness. Report any engine limitation before enabling those recipes.
+- [ ] Evaluate a single machine with selectable recipes against the existing Packer and Unpacker. Keep the separate machines as the baseline. Review native insertion, blocked outputs, recipe changes, charging and player usability before deciding.
+- [ ] Expose the first full-load pair through Cryogenic Engineering. Use script-controlled transactions with native recipe inventories and an unstackable sealed manifest. Preserve the original quantity-weighted freshness, shell identity, quality and charge.
+- [ ] Replace the provisional `packed_tick` calculation. Run one clock from successful sealing to opening, including machine queues. Account powered ageing and ordinary ageing after depletion. Keep fractional age in the manifest and never grant stasis below the final target.
+- [ ] Charge incrementally from supplied energy. Establish a sufficient electrical input and distinguish thermal costs from charging. Resolve the current 200 kW machine input against the 500 kW thermal budget before adding charging demand.
+- [ ] Bound processing by the relevant recipe inventories. Replace the pass over every machine every 15 ticks. Refrigerate loose partial inputs and waiting outputs under §4.
+- [ ] Show cargo, quantity, quality, reserve and estimated protection remaining. Explain blocked transactions and insufficient charge.
 
-**Acceptance:** No filled pod exceeds the dynamically derived half-Steel-Chest ceiling. Each recipe is one complete load of one item type at one pod quality. Higher pod quality receives a proportionally larger slot budget up to the ceiling; cargo quantity uses native stack size. Each filled-pod prototype's static weight equals the empty pod's weight plus the exact cargo quantity multiplied by the cargo prototype's weight, and rocket cargo enforces it natively. No underfilled, mixed or manually opened pod.
+**Proposed verification** — Pack partly spoiled goods, move the pod by inserter and belt through ordinary storage, save, reload, unpack and reuse the same shell. Repeat with blocked outputs, insufficient supply and reserve depletion. Compare cargo, serial, freshness and joules before and after each operation. Establish a safe first journey before wider generation.
 
-## H. Pod energy and research
+## E. Powered pod storage
 
-- [ ] Measure baseline active pod preservation power (P_0) for a full load.
-- [ ] Set base reserve to (E_0=P_0\times600) joules: 10 minutes at 60 UPS.
-- [ ] Implement finite Thermal Efficiency: 10 levels lowering target temperatures, improving preservation and ending at 25% of baseline draw, as specified in SPEC.md §4, with the exact staged science gates in §5; measure every level.
-- [ ] Implement finite Energy Storage: five levels, +20% base reserve each, ending at 2×, with the exact staged science gates in SPEC.md §5.
-- [ ] Verify target durations: 10 min base, 40 min maximum efficiency, 20 min maximum storage, 80 min both capped.
-- [ ] Account for load-dependent power demand if measurements show it matters.
-- [ ] Both Packer and Unpacker charge pods from their own electrical supply; top up only missing joules.
-- [ ] A pod below maximum charge recharges inside either machine; a fully charged pod remains full.
-- [ ] Never consume a pod's onboard reserve while it is inside the Packer or Unpacker. Machine power loss stops charging but does not drain the pod.
-- [ ] While a pod is inside either machine, machine freezing preserves its cargo; do not also run pod-energy preservation or double-count energy.
-- [ ] Outside these machines, apply the shared researched freezing temperature/ageing progression while pod energy remains; resume native ageing at depletion. Establish portable-specific cooling/warming and energy accounting here without assuming stationary rates or demand.
-  - [ ] Replace the provisional `packed_tick` calculation in `shared/pods.lua`. Distinguish transit from time waiting in either machine, including blocked Packer output and Unpacker input. Verify that charged pods still age above −150°C, that only maximum cooling provides stasis and that machine waits never drain reserve, even across a power outage or save/load.
-- [ ] Preserve residual energy on unpack/return; empty pods do not consume reserve.
-- [ ] Verify save/load, movement, recipe conversion, depletion and reuse.
-- [ ] No hidden research clamps or levels with no real effect.
+- [ ] Connect the Freezer Warehouse and vanilla Freezer Steel Chest to the shared lifecycle and scheduler. Retain their native inventory behaviour. Loose cargo receives no freezer credit.
+- [ ] Define how operating temperature affects charging, how much power is available and how multiple pods share limited delivery. Settle elapsed pod ageing and reserve use before adding measured joules. Never charge the same energy twice.
+- [ ] Apply the same charging rules to machines and freezers. Continue discharge during blocked queues and outages. Empty shells retain charge without drawing reserve. Show freezer status and charging limits.
 
-**Acceptance:** Efficiency and storage have distinct measurable effects; both machines recharge/hold pods correctly; base pods are useful; no energy created or lost in the lifecycle.
+**Proposed verification** — Compare powered storage, an unpowered freezer, ordinary storage and machine queues over identical intervals. Include partial supply, multiple loads, full reserves, depletion, recharge, removal, reload and transfer between buildings. Confirm energy conservation, ordinary loose ageing and no overlapping preservation.
 
-## I. Local handling and integrations
+## G2. Transport limits and cargo safety
 
-- [ ] Implement cold-chain counterparts for the supported powered inserters listed in SPEC.md §7, preserving native reach/speed/stack behaviour and using one Cooling Unit per counterpart.
-- [ ] Do not create a burner-inserter preservation counterpart.
-- [ ] Implement optional AAI Loader counterparts only as a separate compatibility decision for actual available families and modes.
-- [ ] Measure normal transfer preservation, not just blocked inserters/loaders.
-- [ ] Implement only the basic PyIndustry Refrigerated Shed and Refrigerated Storehouse recipes specified in SPEC.md §7 in this equipment block; no deposit or logistic-role variants.
-- [ ] Verify Full Py, PyHardMode and supported Pyanodons Space Age.
-- [ ] No refrigerated cargo wagons.
-- [ ] No Transport Drones integration.
-- [ ] No platform-specific preservation entities; pods use ordinary cargo logistics.
+- [ ] Derive slot ceilings from the final Steel Chest size. Retain 5/10/15/20/24 for a 48-slot chest and 2/4/6/8/10 for 20 slots. Include an odd size and normal-only operation. Keep the exact recipe load separate from the ceiling.
+- [ ] Establish an explicit positive shell mass and reliable data-stage cargo weights. Report unavailable weights before enabling those variants. Select a fixed full load per cargo and shell quality. Document route limits and assign the exact native shell-plus-load weight. Leave rocket enforcement to Factorio.
+- [ ] Encode shell quality in the recipe and filled prototype. Use native filled-item quality for cargo. Establish independent shell ingredient and return constraints. Recover safely from incompatible inputs, including a wrong-quality load occupying the only slot.
+- [ ] Audit transport safety separately from loose refrigeration. Carry elapsed age through successive spoil results. Identify triggers and unsafe chains, document the reason and withhold those recipes until equivalent behaviour is established.
 
-**Acceptance:** Local handling preservation is useful at viable UPS cost; optional integrations absent means the mod still loads.
+**Proposed verification** — Check normal and mixed quality combinations with native filters. Compare a depleted pod against ordinary `sea-sponge-sprouts-mk04` through `mk03` and `mk02`, including output size, count, quality and remaining freshness. Include hatching eggs in the exclusion review. Demonstrate launch and return with an actual rocket and platform where supported. Include agricultural science, an overweight rejection and a load whose slot ceiling exceeds its rocket allowance.
+
+## G3. Recipe catalogue
+
+- [ ] Generate one sealed variant and one full-load pack/unpack pair per safe cargo and supported shell quality. Prevent manual opening, partial loads, mixed qualities, recursive packing and alternate conversion paths.
+- [ ] Review recipe visibility, research reachability, localised names and icons, automatic recycling, load time and menu usability. The 72-item Py audit would imply up to 360 filled items and 720 recipes with all five qualities before transport exclusions.
+
+**Proposed verification** — Compare generated quantities, weight, unlocks, supported variants and missing recipes against the final cargo audit in each profile. Confirm the normal-only catalogue and check for accidental access to later cargo.
+
+## H. Research and balance
+
+- [ ] Implement the ten Thermal Efficiency levels in five two-level stages and the five Energy Storage levels with the exact Py and vanilla science gates in §5. Retain a single Cooling Unit. Never require Space Science or an expansion-only pack.
+- [ ] Compare the proposed 3×–10× loose and 20×–100× finite sealed ranges with measured buffer and journey needs. Select intermediate ageing anchors and record the resulting curve. Reserve stasis for powered sealed loads at −150°C.
+- [ ] Measure baseline pod draw and set reserve from 600 seconds of that draw. Evaluate load dependence, 25% final demand, capacity increases of 20% of base per level, and the nominal 10/40/20/80-minute combinations in §5. Specify when changed research takes effect without retroactive credit.
+- [ ] Reflect the measured effects in localised research descriptions, temperature and charge displays. Avoid promising unverified precision.
+
+**Proposed verification** — Measure every level with representative cargo, power interruption, late visits, a research change in transit and a full return journey. Check finite ageing, powered stasis, depletion, residual energy, recharge and save/load. Report levels with no meaningful benefit.
+
+## I. Handling and integrations
+
+- [ ] Defer cold-chain inserters from the initial release. Reconsider only if preservation during normal transfers is meaningful at viable runtime cost. Ordinary handling remains available. Do not introduce a burner variant.
+- [ ] Keep optional AAI Loader integration deferred until core gameplay is complete and the integration is separately approved. No refrigerated wagons, drone support or platform-specific preservation.
+
+**Proposed verification if reconsidered** — Compare moving and blocked transfers, mechanical behaviour, energy demand and update cost with ordinary equipment. Verify operation without optional integrations.
 
 ## J. UI, artwork and localisation
 
-- [ ] Apply one plain snowflake to all player-facing cold-chain buildings and item/menu icons.
-- [ ] Preserve original art, directionality, shadows and animation; detailed artwork is deferred.
-- [ ] Show stationary temperature and status in meaningful temperature units (Celsius or equivalent Fahrenheit), not the former abstract cold scale.
-- [ ] Show filled pod cargo type, quantity and charge.
-- [ ] Show accurate research effects on target temperatures, preservation and power demand; no MK terminology or misleading temperature precision.
-- [ ] Localise equipment, recipes, status, tooltips and errors.
-  - [x] Give the Empty Pod, Packer and Unpacker one English definition per locale key. Reconcile duplicate item and entity names in `locale/en/base.cfg` and `locale/en/locale.cfg`.
-
-**Acceptance:** Consistent markers and accurate player information.
+- [x] Give the Empty Pod, Packer and Unpacker one English definition per locale key.
+- [ ] Finish the status displays introduced with local refrigeration, G1 and E. Check power, decay opt-out, charge, cargo, weight, protection time, research and error text for both branches.
+- [ ] Apply a plain snowflake to cold-chain equipment and menu icons. Preserve directionality, animations, shadows and original art.
 
 ## K. Integrated verification and release preparation
 
-- [ ] Verify production → refrigeration → full-load pack → charge → belt/train/rocket/platform transit → save/load → unpack → return/recharge, using actual production pods. Verify tag preservation through inventory transfers, belts, inserters, chests, cargo wagons, rocket cargo, platform hubs and save/load where available.
-- [ ] Verify cargo type/count, single cargo quality and freshness, native spoil result, pod serial, residual energy, sealed contents, and production filled-pod weight enforcement by native rocket cargo limits where available. Verify exact full loads, no mixed cargo or quality and no partial output.
-- [ ] Review generated filled-pod prototype and recipe counts against the eligible cargo and available pod qualities; assess data-stage load and recipe UI impact.
-- [ ] Test blocked outputs, insufficient power, depletion, mixed inputs and item destruction.
-- [ ] Verify Packer/Unpacker deep-freeze partial inputs and waiting outputs, including filled-pod cargo freshness.
-- [ ] Verify both machines recharge undercharged pods, keep full pods full, never drain pod reserve while stored, and handle power loss without double-counting.
-- [ ] Verify representative required configurations in SPEC.md §1, including vanilla and configurations without Quality, and optional AAI Loader integration if implemented.
-- [ ] Establish loading and gameplay compatibility with Pyanodons-supported Space Age bridge configurations (deferred from Block A; not covered by PR #162).
-- [ ] Benchmark representative small/large factories, high-churn storage, stationary freezers and active/depleted/empty pods.
-- [ ] Review save/load, multiplayer determinism, lifecycle and data-stage generation.
-- [ ] Audit implementation against SPEC.md; delete unnecessary code before adding abstractions.
-- [ ] Prepare documentation, compatibility matrix, changelog and package when release preparation is authorised.
+- [ ] Exercise production, loose refrigeration, packing, powered pod storage, transport, unpacking, empty return and recharge with production recipes. Include belts, inserters, chests, wagons, rockets and platform hubs where available. Compare cargo and energy through outages, blocked queues, destruction, save/load and successive reuse.
+- [ ] Verify vanilla with spoilage, vanilla Space Age, Full Py, PyHardMode and Pyanodons-supported Space Age bridge configurations. Include supported Quality modes, explicit decay opt-out and any approved optional integration. Report loading and gameplay results separately.
+- [ ] Measure representative factories with high turnover, empty and occupied buffers, active chargers and depleted pods. Review update times, backlog, recovery, save size, multiplayer determinism, lifecycle cleanup and the generated catalogue.
+- [ ] Review the shipped package against [SPEC.md §10](SPEC.md#10-release-acceptance). Remove unnecessary code and prepare documentation, compatibility notes, changelog and packaging when authorised. Keep the explicit `.modfiles` allowlist.
 
-**Acceptance:** New 2.0.0 gameplay is complete, measured and verified. Only then may migration begin.
+**Acceptance** — Complete and verify the new gameplay before L. Migration decisions must be complete before publishing.
 
 ## L. Historical-save migration — deferred until after K
 
@@ -293,7 +278,7 @@ Do not work on this block during A–K.
 ## Working rules
 
 - SPEC.md is authoritative. Explicit maintainer decisions override previous drafts or code.
-- The old perishable eligibility policy is the approved reuse; old architecture is not.
+- Preserve the existing loose refrigeration exclusions. Apply the additional transport safety rules in §3 to pods.
 - Prefer native Factorio mechanisms, proof before implementation and deletion before abstraction.
 - Stop and report an engine limitation, or ask when an essential requirement cannot be enforced or is materially ambiguous.
 - Report actual tests, failures, skips and limitations.
