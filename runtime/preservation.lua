@@ -12,7 +12,7 @@ function M.apply(inventory, preservation_credit, current_tick, spoil_ticks_by_it
         "Current simulation tick must be a non-negative number")
 
     local size = #inventory
-    if observations and observations.size ~= size then observations = nil end
+    if observations and observations.capacity ~= size then observations = nil end
     local earliest
     for i = 1, size do
         local stack = inventory[i]
@@ -21,13 +21,16 @@ function M.apply(inventory, preservation_credit, current_tick, spoil_ticks_by_it
         local durations = name and spoil_ticks_by_item[name]
         local quality = durations and stack.quality.name
         local duration = quality and durations[quality]
-        local prior = observations and observations[i]
-
         local count = duration and stack.count
+        -- Store expiry, name, quality and count together in one flat table.
+        -- A separate persistent Lua table per occupied slot is costly in large saves.
+        local start = (i - 1) * 4 + 1
+        local previous_expiry = observations and observations[start]
         -- A withdrawal can leave the same goods behind. An addition,
         -- merge or changed expiry cannot establish continued storage.
-        if duration and preservation_credit > 0 and prior and prior.name == name
-            and prior.quality == quality and prior.expiry == expiry and count <= prior.count then
+        if duration and preservation_credit > 0 and previous_expiry == expiry
+            and observations[start + 1] == name and observations[start + 2] == quality
+            and count <= observations[start + 3] then
             local current = stack.spoil_percent
             local preserved = math.max(0, current - preservation_credit / duration)
             if preserved < current then
@@ -37,13 +40,14 @@ function M.apply(inventory, preservation_credit, current_tick, spoil_ticks_by_it
         end
 
         if duration and expiry > current_tick then
-            if not observations then observations = {size = size} end
-            local record = prior or {}
-            record.name, record.quality, record.count, record.expiry = name, quality, count, expiry
-            observations[i] = record
+            if not observations then observations = {capacity = size} end
+            observations[start] = expiry
+            observations[start + 1] = name
+            observations[start + 2] = quality
+            observations[start + 3] = count
             if not earliest or expiry < earliest then earliest = expiry end
-        elseif prior then
-            observations[i] = nil
+        elseif previous_expiry then
+            for field = start, start + 3 do observations[field] = nil end
         end
     end
 
