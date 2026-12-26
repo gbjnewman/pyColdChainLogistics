@@ -136,6 +136,7 @@ def check(phase, quality, case, decay=None):
         cases = ["reload", "scan costs", "shed transition", "storehouse transition", "hold"]
         if decay:
             cases.extend(["lifecycle", "storehouse removal", "transfers", "circulation",
+                          "precision cases=66 elapsed=107700",
                           "shed power", "storehouse power", "shed expiry", "storehouse expiry"])
         else:
             cases.append("thermal only")
@@ -148,7 +149,8 @@ def check(phase, quality, case, decay=None):
             (fixture / "info.json").write_text(json.dumps(info))
             fixture.rename(fixture.with_name(f"{DIAGNOSTIC}_1.0.1"))
             cases.extend(["configuration", "storehouse discovery"])
-        run(directory, phase, ["--benchmark", str(save), "--benchmark-ticks", "25000" if decay else "11500",
+        # The precision samples start on tick 1 and finish 60 long visits later.
+        run(directory, phase, ["--benchmark", str(save), "--benchmark-ticks", "107702" if decay else "11500",
                                "--benchmark-runs", "1"],
             ["[CC-SHED] PASS " + name for name in cases])
         return
