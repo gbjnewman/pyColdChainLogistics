@@ -1,4 +1,4 @@
-"""S5 paired Factorio workloads. Run on a GitHub runner with pinned Py mods."""
+"""Paired Factorio workloads. Run on a GitHub runner with pinned Py mods."""
 
 import json
 import os
@@ -7,13 +7,15 @@ import re
 import shutil
 import statistics
 import subprocess
+from zipfile import ZipFile
 
-from compatibility import DIAGNOSTIC, PROFILE, prepare
+from compatibility import DIAGNOSTIC, PROFILE, prepare, save_checkpoint
 
 
 ROOT = Path(os.environ["RUNNER_TEMP"]) / "workload"
 COUNT = int(os.environ["FACILITIES"])
 QUALITY = os.environ["QUALITY"] == "on"
+BASELINE = os.environ["BASELINE"]
 FINISH = 14400
 REPEATS = 2
 PACKAGE = "pyColdChainLogistics_2.0.0.zip"
@@ -68,12 +70,15 @@ def compare(revision, spread):
     directory = ROOT / f"{revision}-{spread}"
     prepare(directory, QUALITY, diagnostic=True, decay=True)
     mods = directory / "mods"
-    if revision == "d6":
+    if revision == BASELINE:
         shutil.copyfile(Path("baseline/dist") / PACKAGE, mods / PACKAGE)
     fixture = mods / f"{DIAGNOSTIC}_1.0.0"
     shutil.copytree("tests/workload", fixture, dirs_exist_ok=True)
+    # In the batch map every first visit fits before tick 600, and no second
+    # visit is due yet. Keep the server save separate from all timing runs.
+    checkpoint = 600 if COUNT == 1000 and spread == 1 else None
     (fixture / "workload.lua").write_text(
-        f"return {{count={COUNT}, spread={spread}, finish={FINISH}}}\n")
+        f"return {{count={COUNT}, spread={spread}, finish={FINISH}, checkpoint={checkpoint or 'nil'}}}\n")
     save = str(directory / "map.zip")
     run(directory, "setup", "--create", save, "--map-gen-seed", "12345")
     benchmark = ["--benchmark", save, "--benchmark-ticks", str(FINISH + 1)]
@@ -87,12 +92,22 @@ def compare(revision, spread):
         raise SystemExit("Incomplete timing run")
     record = dict(profile=PROFILE, quality=QUALITY, count=COUNT, revision=revision, spread=spread,
                   snapshots=snapshots, timing=timings(timed))
+    if checkpoint:
+        path = Path(save)
+        before = path.stat().st_mtime_ns
+        save_checkpoint(directory, path, f"[S7] checkpoint tick={checkpoint} buildings={COUNT}")
+        if path.stat().st_mtime_ns == before:
+            raise SystemExit("Server did not replace the initial map with the populated save")
+        with ZipFile(path) as archive:
+            record["checkpoint"] = dict(tick=checkpoint, zip_bytes=path.stat().st_size,
+                                        unpacked_bytes=sum(entry.file_size for entry in archive.infolist()))
+        print("S7_SAVE", revision, json.dumps(record["checkpoint"]), flush=True)
     (directory / "results.json").write_text(json.dumps(record, indent=2))
     print("S5_RESULT " + json.dumps(record, separators=(",", ":")), flush=True)
 
 
 if __name__ == "__main__":
     # Reverse the order for the second pair to spread first-run effects.
-    for spread, versions in [(1, ("d6", "current")), (1800, ("current", "d6"))]:
+    for spread, versions in [(1, (BASELINE, "current")), (1800, ("current", BASELINE))]:
         for revision in versions:
             compare(revision, spread)

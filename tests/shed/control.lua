@@ -2,6 +2,7 @@
 local checks = require("prototypes")
 local circulation = require("circulation")
 local lifecycle = require("lifecycle")
+local observations = require("observations")
 local power = require("power")
 local precision = require("precision")
 local rig = require("rig")
@@ -93,6 +94,7 @@ script.on_event(defines.events.on_tick, function(event)
         return
     end
     lifecycle.tick(elapsed)
+    observations.tick(elapsed)
     power.tick(elapsed)
     transfers.tick(elapsed)
     circulation.tick(elapsed)

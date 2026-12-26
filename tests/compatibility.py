@@ -80,8 +80,8 @@ def run(directory, phase, args, expected):
     return text
 
 
-def save_backlog(directory, save):
-    """Run one tick without instrument mode, then save on clean server shutdown."""
+def save_checkpoint(directory, save, marker):
+    """Wait for the fixture to pause, then save on clean server shutdown."""
     template = Path(os.environ["RUNNER_TEMP"]) / "factorio/data/server-settings.example.json"
     options = json.loads(template.read_text())
     options.update(name="Cold Chain scheduler test", visibility={"public": False, "lan": False},
@@ -91,8 +91,7 @@ def save_backlog(directory, save):
     command = ["factorio", "--mod-directory", str(directory / "mods"), "--start-server", str(save),
                "--bind", "127.0.0.1", "--server-settings", str(settings)]
     log = directory / "checkpoint.log"
-    marker = "[CC-SHED] checkpoint tick=1"
-    print(f"{PROFILE} {directory.name} saving during backlog", flush=True)
+    print(f"{PROFILE} {directory.name} saving at {marker}", flush=True)
     with log.open("w") as output, subprocess.Popen(
             command, stdin=subprocess.PIPE, stdout=output, stderr=subprocess.STDOUT) as server:
         try:
@@ -108,7 +107,7 @@ def save_backlog(directory, save):
     text = log.read_text(errors="replace")
     if server.returncode or marker not in text:
         print("\n".join(text.splitlines()[-55:]))
-        raise SystemExit(f"{directory.name} backlog checkpoint failed ({server.returncode})")
+        raise SystemExit(f"{directory.name} checkpoint failed ({server.returncode})")
     print(next(line for line in text.splitlines() if marker in line))
 
 
@@ -121,7 +120,7 @@ def check_congestion(quality):
     shutil.copyfile(fixture / "congestion.lua", fixture / "control.lua")
     run(directory, "placement", ["--create", str(save), "--map-gen-seed", "12345"],
         ["[CC-SHED] congestion budget="])
-    save_backlog(directory, save)
+    save_checkpoint(directory, save, "[CC-SHED] checkpoint tick=1")
     text = run(directory, "resume", ["--benchmark", str(save), "--benchmark-ticks", "3000",
                                      "--benchmark-runs", "1"],
                ["[CC-SHED] resumed tick=2", "[CC-SHED] resumed tick=3", "[CC-SHED] PASS congestion"])
@@ -135,7 +134,7 @@ def check(phase, quality, case, decay=None):
     if phase == "gameplay":
         cases = ["reload", "scan costs", "shed transition", "storehouse transition", "hold"]
         if decay:
-            cases.extend(["lifecycle", "storehouse removal", "transfers", "circulation",
+            cases.extend(["lifecycle", "storehouse removal", "transfers", "circulation", "observations",
                           "precision cases=66 elapsed=107700",
                           "shed power", "storehouse power", "shed expiry", "storehouse expiry"])
         else:

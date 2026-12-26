@@ -7,6 +7,12 @@ on:
       - 'tests/workload.py'
       - 'tests/workload/**'
   workflow_dispatch:
+    inputs:
+      baseline:
+        description: Compare against the last build before S7 or the original D6 scheduler
+        type: choice
+        options: [pre-s7, d6]
+        default: pre-s7
 
 permissions:
   contents: read
@@ -26,11 +32,12 @@ jobs:
       PROFILE: ${{ matrix.profile }}
       QUALITY: ${{ matrix.quality }}
       FACILITIES: ${{ matrix.facilities }}
+      BASELINE: ${{ inputs.baseline || 'pre-s7' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          ref: a5a591ace9dafa884084ee20795ca672d9965147
+          ref: ${{ env.BASELINE == 'd6' && 'a5a591ace9dafa884084ee20795ca672d9965147' || 'aae36b422995d1c4b814200d2f50cb63a7502f8d' }}
           path: baseline
       - uses: actions/setup-python@v5
         with:

@@ -111,37 +111,38 @@ local function check_container(p, t)
         p.source.power_production = 1000000 / 60
     elseif t == 12500 then
         check_draw(p.entity, p.watts / 4)
-    elseif t == 12650 then
+    elseif t >= 12650 and not p.before then
         local state = rig.state(p.entity)
         near("recovery", state.temperature, 5, 0.001)
-        -- A stack due just after the next visit should get credit and cause
-        -- the following visit to happen before the discovery deadline.
+        -- Insert just before discovery with enough time for a measurable
+        -- interval between first sighting and the expiry-driven follow-up.
+        if state.next_due_tick - game.tick > 180 then return end
         local slot = p.cold[3]
         slot.set_stack{name = "petri-dish-bacteria", count = 1}
         p.discovery = state.next_due_tick - state.last_accounted_tick
-        slot.spoil_tick = state.next_due_tick + 2
+        slot.spoil_tick = state.next_due_tick + 120
         p.before = slot.spoil_tick
-    elseif game.tick == p.before then
-        -- The extra cooling visit changes the phase after recovery. Sample
-        -- at the original expiry and again at the new scheduler deadline.
-        local slot = p.cold[3]
-        assert(slot.valid_for_read and slot.name == "petri-dish-bacteria" and slot.spoil_tick > p.before,
-            "Near-expiry stack did not survive the first visit")
+    elseif p.before and not p.checked_credit then
         local state = rig.state(p.entity)
-        p.visit = state.last_accounted_tick
-        p.check_credit_tick = state.next_due_tick
-        p.before_percent = slot.spoil_percent
-        p.sample_tick = game.tick
-    elseif game.tick == p.check_credit_tick then
+        if state.last_accounted_tick ~= game.tick then return end
         local slot = p.cold[3]
-        local interval = rig.state(p.entity).last_accounted_tick - p.visit
+        assert(slot.valid_for_read and slot.name == "petri-dish-bacteria", "Missed near-expiry visit")
+        if not p.first_seen then
+            assert(slot.spoil_tick == p.before, "New arrival received past credit")
+            assert(state.next_due_tick == p.before - 1, "New arrival did not set the expiry deadline")
+            p.first_seen = game.tick
+            p.before_percent = slot.spoil_percent
+            return
+        end
+        local interval = game.tick - p.first_seen
         assert(interval > 0 and interval < p.discovery, "Expected a shorter deadline-driven visit")
         local ticks = slot.prototype.get_spoil_ticks(slot.quality)
-        local actual = game.tick - p.sample_tick - (slot.spoil_percent - p.before_percent) * ticks
+        local actual = interval - (slot.spoil_percent - p.before_percent) * ticks
         log(string.format("[CC-SHED] native credit %.6f, requested %.6f ticks", actual, interval * 0.8))
         near("fractional credit readback", actual, interval * 0.8, 1)
+        p.checked_credit = true
         log("[CC-SHED] PASS " .. p.role .. " power")
-    elseif p.check_credit_tick and game.tick > p.check_credit_tick and not p.expired then
+    elseif p.checked_credit and not p.expired then
         -- Follow the same stack through the final one-tick visits. Rounding
         -- must not turn refrigerated storage into permanent stasis.
         local slot = p.cold[3]
