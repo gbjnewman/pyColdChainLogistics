@@ -1,0 +1,67 @@
+name: Scheduler workload
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/scheduler-workload.yml'
+      - 'tests/workload.py'
+      - 'tests/workload/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    name: ${{ matrix.profile }} / Quality ${{ matrix.quality }} / ${{ matrix.facilities }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [full-py, pyhardmode]
+        quality: ['off', 'on']
+        facilities: [10000, 1000, 100]
+    env:
+      PROFILE: ${{ matrix.profile }}
+      QUALITY: ${{ matrix.quality }}
+      FACILITIES: ${{ matrix.facilities }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: a5a591ace9dafa884084ee20795ca672d9965147
+          path: baseline
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build both packages and fetch pinned Factorio
+        run: |
+          python tools/package_mod.py
+          python baseline/tools/package_mod.py
+          curl --fail --location --retry 3 https://factorio.com/get-download/2.1.25/headless/linux64 -o "$RUNNER_TEMP/factorio.tar.xz"
+          tar -xJf "$RUNNER_TEMP/factorio.tar.xz" -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/factorio/bin/x64/factorio" --version | grep -F 'Version: 2.1.25'
+          echo "$RUNNER_TEMP/factorio/bin/x64" >> "$GITHUB_PATH"
+          npm install --global factorio-test-cli@3.7.0
+      - uses: actions/cache@v4
+        with:
+          path: factorio-test-${{ matrix.profile }}-data-dir/mods/*.zip
+          key: block-a-py-${{ matrix.profile }}-${{ hashFiles(format('test-configs/{0}/factorio-test.lock.json', matrix.profile)) }}
+      - name: Install pinned Py dependencies
+        env:
+          FACTORIO_USERNAME: ${{ secrets.FACTORIO_USERNAME }}
+          FACTORIO_TOKEN: ${{ secrets.FACTORIO_TOKEN }}
+        run: factorio-test mods install --frozen-lockfile --config "test-configs/$PROFILE/factorio-test.json"
+      - name: Measure both schedulers on this runner
+        run: python tests/workload.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: workload-${{ matrix.profile }}-${{ matrix.quality }}-${{ matrix.facilities }}
+          path: |
+            ${{ runner.temp }}/workload/*/*.log
+            ${{ runner.temp }}/workload/*/results.json
