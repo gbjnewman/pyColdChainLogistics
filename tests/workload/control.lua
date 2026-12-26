@@ -1,4 +1,4 @@
--- Same map and inputs for D6 and the current package. Only the separate
+-- Same map and inputs for both packages. Only the separate
 -- diagnostic replay reads the registry or samples the cargo after placement.
 local rig = require("rig")
 local case = require("workload")
@@ -83,6 +83,18 @@ script.on_event(defines.events.on_tick, function(event)
         local target = math.ceil(case.count * math.min(t, case.spread) / case.spread)
         for i = storage.built, target - 1 do build(i) end
         storage.built = target
+    end
+    if t == case.checkpoint then
+        assert(storage.built == case.count)
+        if remote.interfaces["cc-workload"] then
+            local snapshot = remote.call("cc-workload", "snapshot", game.tick)
+            assert(snapshot.first == case.count and snapshot.visits == case.count,
+                "Save checkpoint needs exactly one scan of each facility")
+        elseif game.is_multiplayer() then
+            -- Pause the loopback server until the runner requests a clean save.
+            game.tick_paused = true
+            log(string.format("[S7] checkpoint tick=%d buildings=%d", t, storage.built))
+        end
     end
     if t == outage or t == restore then
         for _, source in ipairs(storage.sources) do
