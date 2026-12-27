@@ -224,6 +224,57 @@ do
 end
 print("Changed identity, inventory resize and stale slot cleanup tests passed.")
 
+-- Mock writes keep expiry fixed so that equal neighbours can rejoin exactly.
+do
+    local Preservation = require("runtime.preservation")
+    local timers = {cargo = {normal = 600, rare = 600}, other = {normal = 600}}
+    local slots = {valid = true}
+    for i = 1, 5 do
+        slots[i] = {valid_for_read = true, name = "cargo", quality = normal, count = 2, spoil_tick = 600}
+    end
+    local observations, tick = nil, 0
+    local function visit(credited, expected_fields)
+        tick = tick + 10
+        for _, slot in ipairs(slots) do slot.spoil_percent = 0.5 end
+        local expiry
+        expiry, observations = Preservation.apply(slots, 60, tick, timers, observations)
+        assert(expiry == 600)
+        for i, slot in ipairs(slots) do
+            close(slot.spoil_percent, credited[i] and 0.4 or 0.5)
+        end
+        if expected_fields then
+            local fields = 0
+            for key in pairs(observations) do
+                if type(key) == "number" then fields = fields + 1 end
+            end
+            assert(fields == expected_fields, "Unexpected number of slot observation fields")
+        end
+    end
+    local all = {true, true, true, true, true}
+    visit({}, 4)
+    -- Overwriting the first slot must not change the previous run for its neighbours.
+    slots[1].count = 3
+    visit({false, true, true, true, true}, 8)
+    slots[1].count = 2
+    visit(all, 4)
+    slots[2].valid_for_read, slots[3].name = false, "excluded"
+    visit({true, false, false, true, true}, 9)
+    slots[2].valid_for_read, slots[3].name = true, "cargo"
+    visit({true, false, false, true, true}, 4)
+    visit(all, 4)
+    slots[2].quality, slots[3].name, slots[4].spoil_tick = rare, "other", 650
+    visit({true, false, false, false, true}, 20)
+    visit(all, 20)
+    slots[2].quality, slots[3].name, slots[4].spoil_tick = normal, "cargo", 600
+    visit({true, false, false, false, true}, 4)
+    -- In a flat S7 save, omitted slots were empty, even between identical stacks.
+    observations = {capacity = 5, 600, "cargo", "normal", 2,
+        [17] = 600, [18] = "cargo", [19] = "normal", [20] = 2}
+    visit({true, false, false, false, true}, 4)
+    visit(all, 4)
+end
+print("Shared slot observations, gaps and rejoining stacks passed.")
+
 -- Recreate the D4 ordering with equal costs. The first early scan uses one
 -- quarter of the budget, shortening the second candidate's lead to three.
 local function setup_scheduler()

@@ -13,6 +13,15 @@ function M.apply(inventory, preservation_credit, current_tick, spoil_ticks_by_it
 
     local size = #inventory
     if observations and observations.capacity ~= size then observations = nil end
+    -- Each change starts a run at its original slot offset. A number starts
+    -- live cargo, false starts a gap and nil continues the preceding run.
+    -- Flat S7 records used nil for empty slots. Read those once into a
+    -- fresh table so we can release the old array's allocated capacity.
+    local previous = observations
+    local grouped = previous and previous.grouped
+    if not grouped then observations = nil end
+    local old_expiry, old_name, old_quality, old_count
+    local last_expiry, last_name, last_quality, last_count = false
     local earliest
     for i = 1, size do
         local stack = inventory[i]
@@ -22,15 +31,20 @@ function M.apply(inventory, preservation_credit, current_tick, spoil_ticks_by_it
         local quality = durations and stack.quality.name
         local duration = quality and durations[quality]
         local count = duration and stack.count
-        -- Store expiry, name, quality and count together in one flat table.
-        -- A separate persistent Lua table per occupied slot is costly in large saves.
+        -- Read the previous run before reusing its space. Its other slots
+        -- must still be compared with the old values if this stack changes.
         local start = (i - 1) * 4 + 1
-        local previous_expiry = observations and observations[start]
+        local marker = previous and previous[start]
+        if marker ~= nil then
+            old_expiry, old_name = marker, previous[start + 1]
+            old_quality, old_count = previous[start + 2], previous[start + 3]
+        elseif not grouped then
+            old_expiry = nil
+        end
         -- A withdrawal can leave the same goods behind. An addition,
         -- merge or changed expiry cannot establish continued storage.
-        if duration and preservation_credit > 0 and previous_expiry == expiry
-            and observations[start + 1] == name and observations[start + 2] == quality
-            and count <= observations[start + 3] then
+        if duration and preservation_credit > 0 and old_expiry == expiry
+            and old_name == name and old_quality == quality and count <= old_count then
             local current = stack.spoil_percent
             local preserved = math.max(0, current - preservation_credit / duration)
             if preserved < current then
@@ -40,13 +54,17 @@ function M.apply(inventory, preservation_credit, current_tick, spoil_ticks_by_it
         end
 
         if duration and expiry > current_tick then
-            if not observations then observations = {capacity = size} end
-            observations[start] = expiry
-            observations[start + 1] = name
-            observations[start + 2] = quality
-            observations[start + 3] = count
             if not earliest or expiry < earliest then earliest = expiry end
-        elseif previous_expiry then
+        else
+            expiry, name, quality, count = false, nil, nil, nil
+        end
+
+        if expiry ~= last_expiry or name ~= last_name or quality ~= last_quality or count ~= last_count then
+            if not observations then observations = {capacity = size, grouped = true} end
+            observations[start], observations[start + 1] = expiry, name
+            observations[start + 2], observations[start + 3] = quality, count
+            last_expiry, last_name, last_quality, last_count = expiry, name, quality, count
+        elseif grouped and marker ~= nil then
             for field = start, start + 3 do observations[field] = nil end
         end
     end
