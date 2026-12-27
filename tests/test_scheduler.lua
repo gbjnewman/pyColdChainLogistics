@@ -26,7 +26,7 @@ prototypes = {
     quality = {normal = normal, rare = rare}
 }
 
-local stack = {valid_for_read = true, name = cargo.name, quality = rare, spoil_percent = 0.5, spoil_tick = 600}
+local stack = {valid_for_read = true, name = cargo.name, quality = rare, count = 1, spoil_percent = 0.5, spoil_tick = 600}
 local inventory = {valid = true, stack}
 local technology
 local entity = {
@@ -91,7 +91,10 @@ local function visit(tick, expected_due, expected_watts)
     -- this test. Its average prevented ageing rate is half the endpoint rate.
     local cooled = tick / 120
     close(state.temperature, 28 - cooled)
-    close(stack.spoil_percent, 0.5 - (0.8 * cooled / 23) * 0.5 * tick / 1200)
+    -- The first tick establishes residence. Unrelated timer changes between
+    -- visits must preserve this observation as well as the collection window.
+    local saved = 0.8 * (tick * tick - 1) / (2 * 120 * 23)
+    close(stack.spoil_percent, 0.5 - saved / 1200)
 end
 
 -- Keep the one-tick placement deadline and the existing two-tick buffer.
@@ -122,7 +125,7 @@ supply_until(121)
 local used, remaining = Scheduler.run(121, Runtime.visit, Runtime.after_visit)
 assert(used == 1 and remaining == 3 and scans == 0)
 assert(state.temperature < before and interface.energy == 0)
-assert(not state.earliest_spoil_tick and stack.spoil_percent == spoil)
+assert(not state.earliest_spoil_tick and not state.slot_observations and stack.spoil_percent == spoil)
 assert(state.next_due_tick == 2808 and state.pending_ordinary_tick == 121 + state.thermal_interval_ticks)
 print("Scheduler rebuild, cached preservation and thermal-only tests passed.")
 
@@ -167,6 +170,7 @@ print("Cooling deadline, rebuild, weak grid and steady maintenance tests passed.
 -- readback can hide this tiny freshness change, so use the Lua stack here.
 storage, game.tick, technology = {}, 0, nil
 cargo.subgroup, stack.spoil_percent, scans = nil, 0.5, 0
+discovery_item.spoil_ticks = 61
 Runtime.init()
 local delayed = Runtime.on_entity_built(entity, 0)
 delayed.interface.energy = delayed.interface.electric_buffer_size
@@ -174,10 +178,51 @@ game.tick = 3
 Runtime.on_tick{tick = game.tick}
 local cooled = 1 / 72 -- (2/3 supplied - 1/4 holding) * 2/3 degrees/sec * 3/60 sec
 close(delayed.temperature, 28 - cooled)
-close(stack.spoil_percent, 0.5 - (0.8 * cooled / 23) * 0.5 * 3 / 1200)
+close(stack.spoil_percent, 0.5)
 assert(delayed.collection_overdue and delayed.last_accounted_tick == 3)
 assert(delayed.interface.energy == 0 and scans == 1)
+-- A second late visit can now credit the entire observed interval.
+local elapsed = delayed.window_ticks + 1
+game.tick = game.tick + elapsed
+delayed.interface.energy = delayed.interface.electric_buffer_size
+Runtime.on_tick{tick = game.tick}
+local end_cooled = 28 - delayed.temperature
+assert(delayed.collection_overdue and delayed.last_accounted_tick == game.tick and scans == 2)
+close(stack.spoil_percent, 0.5 - 0.8 * (cooled + end_cooled) * elapsed / (2 * 23 * 1200))
 print("Saturated buffer and full elapsed freshness tests passed.")
+
+-- Hold the expiry constant to isolate changes to identity and capacity.
+-- These mock stacks deliberately do not recalculate expiry on a write.
+do
+    local Preservation = require("runtime.preservation")
+    local timers = {cargo = {normal = 600, rare = 1200}, other = {normal = 600}}
+    local candidate = {valid_for_read = true, name = "cargo", quality = rare,
+        count = 1, spoil_tick = 600, spoil_percent = 0.5}
+    local slots = {valid = true, candidate}
+    local expiry, observations
+    local function observe(tick, expected)
+        expiry, observations = Preservation.apply(slots, 10, tick, timers, observations)
+        assert(expiry == expected and candidate.spoil_percent == 0.5)
+        assert((observations ~= nil) == (expected ~= nil))
+    end
+    observe(10, 600)
+    candidate.quality = normal
+    observe(20, 600)
+    candidate.name = "other"
+    observe(30, 600)
+    slots[2] = {valid_for_read = false}
+    observe(40, 600)
+    candidate.name = "excluded"
+    observe(50, nil)
+    candidate.name = "other"
+    observe(60, 600)
+    candidate.valid_for_read = false
+    observe(70, nil)
+    candidate.valid_for_read = true
+    observe(80, 600)
+    observe(600, nil)
+end
+print("Changed identity, inventory resize and stale slot cleanup tests passed.")
 
 -- Recreate the D4 ordering with equal costs. The first early scan uses one
 -- quarter of the budget, shortening the second candidate's lead to three.

@@ -23,6 +23,10 @@ script.on_init(function()
             x + (i % 2 == 0 and -6 or 6), y + 6 * (math.floor(i % 6 / 2) - 1))
         local state = rig.state(entity)
         if i == 0 then
+            -- The first Storehouse will have observed this slot before the checkpoint.
+            local resident = entity.get_inventory(defines.inventory.chest)[1]
+            assert(resident.set_stack{name = "agar", count = 1})
+            storage.initial_expiry = resident.spoil_tick
             storage.q = math.floor(state.slots_per_tick / state.scan_cost)
             assert(storage.q >= 4 and state.has_timers)
             log(string.format("[CC-SHED] congestion budget=%d cost=%d Q=%d batch=%d",
@@ -55,6 +59,13 @@ script.on_event(defines.events.on_tick, function(event)
 
     assert(resumed, "Expected the saved backlog")
     if t == 2 or t == 3 then
+        if t == 2 then
+            -- Same cargo and expiry, but this slot has no pre-save observation.
+            local inv = batch[1].entity.get_inventory(defines.inventory.chest)
+            assert(inv[1].spoil_tick == storage.initial_expiry, "First visit changed the expiry")
+            assert(inv[2].set_stack{name = "agar", count = 1})
+            inv[2].spoil_tick = storage.initial_expiry
+        end
         local visited = 0
         for i, building in ipairs(batch) do
             local state = rig.state(building.entity)
@@ -83,6 +94,11 @@ script.on_event(defines.events.on_tick, function(event)
     elseif event.tick == storage.follow_up then
         local last = rig.state(batch[#batch].entity)
         assert(last.last_accounted_tick > storage.start + 3 and not last.collection_overdue)
+        local inv = batch[1].entity.get_inventory(defines.inventory.chest)
+        assert(inv[1].spoil_tick > storage.initial_expiry, "Resident lost its observation on reload")
+        assert(inv[2].spoil_tick == storage.initial_expiry, "Post-reload arrival received past credit")
+        log(string.format("[CC-SHED] reload resident credit=%d arrival credit=0",
+            inv[1].spoil_tick - storage.initial_expiry))
         log(string.format("[CC-SHED] PASS congestion batch=%d recovered tick=%d", #batch, t))
     end
 end)

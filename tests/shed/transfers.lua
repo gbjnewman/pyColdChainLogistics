@@ -49,6 +49,7 @@ function M.tick(t)
         if state.last_accounted_tick == game.tick then
             assert(shed.get_item_count("agar") == 1, "Agar missed a visit for " .. sample.name)
             run.visits = run.visits + 1
+            run.first_visit, run.last_visit = run.first_visit or t, t
         end
         if t - run.feed < 200 or run.visits < sample.visits then return end
         assert(run.visits == sample.visits, "Unexpected visit for " .. sample.name)
@@ -61,10 +62,11 @@ function M.tick(t)
         local saved = cold.spoil_tick - ordinary.spoil_tick
         log(string.format("[CC-SHED] %s credit=%d ticks, cold=%.6f ordinary=%.6f spoiled, visits=%d feed=%d release=%d",
             sample.name, saved, cold.spoil_percent, ordinary.spoil_percent, run.visits, run.feed, run.release))
-        if sample.visits == 0 then
-            assert(saved == 0, "Unexpected credit between visits")
+        if sample.visits <= 1 then
+            assert(saved == 0, "Unexpected credit for " .. sample.name)
         else
-            assert(saved > 0, "Missing transfer credit for " .. sample.name)
+            assert(saved > 0 and saved <= run.last_visit - run.first_visit,
+                "Expected credit only for observed storage")
         end
         cold.clear()
         ordinary.clear()

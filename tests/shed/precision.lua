@@ -33,6 +33,7 @@ local function start()
         durations[quality.name] = ticks
         initial[i] = {name = quality.name, percent = stack.spoil_percent, deadline = stack.spoil_tick}
     end
+    local timers = {[cargo] = durations}
     local cases = {}
     for _, target in ipairs(targets) do
         for level, multiplier in ipairs(target[2]) do
@@ -47,13 +48,17 @@ local function start()
                 for i, before in ipairs(initial) do
                     assert(inventory[i].spoil_tick == before.deadline and inventory[i].spoil_percent == before.percent)
                 end
-                cases[#cases + 1] = {inventory = inventory, interval = interval, credit = credit,
+                -- Start with an observed resident so every measured interval
+                -- exercises the native write, including the first one.
+                local _, observations = Preservation.apply(inventory, 0, game.tick, timers)
+                cases[#cases + 1] = {inventory = inventory, observations = assert(observations),
+                    interval = interval, credit = credit,
                     temp = temp, expected = elapsed_ticks * rate, visits = 0}
             end
         end
     end
     storage.precision = {start = game.tick, cases = cases, initial = initial, control = control,
-        timers = {[cargo] = durations}}
+        timers = timers}
 end
 
 local function report(run, inventory, label, control)
@@ -80,7 +85,10 @@ function M.tick(t)
     local elapsed = game.tick - run.start
     for _, case in ipairs(run.cases) do
         if elapsed % case.interval == 0 then
-            assert(Preservation.apply(case.inventory, case.credit, game.tick, run.timers))
+            local expiry
+            expiry, case.observations = Preservation.apply(case.inventory, case.credit, game.tick,
+                run.timers, case.observations)
+            assert(expiry)
             case.visits = case.visits + 1
         end
     end

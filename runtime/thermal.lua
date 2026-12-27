@@ -251,7 +251,10 @@ function M.visit(unit_number, state, tick, spoil_ticks_by_item)
     if spoil_ticks_by_item then
         local inventory = assert(entity.get_inventory(defines.inventory.chest),
             "Missing stationary container inventory")
-        earliest = Preservation.apply(inventory, credit, tick, spoil_ticks_by_item)
+        earliest, state.slot_observations = Preservation.apply(
+            inventory, credit, tick, spoil_ticks_by_item, state.slot_observations)
+    else
+        state.slot_observations = nil
     end
     reconcile_interface(state)
     -- The previous interval is settled. Use one level for the new deadline and draw.
