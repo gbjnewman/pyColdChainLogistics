@@ -64,6 +64,9 @@ jobs:
           FACTORIO_TOKEN: ${{ secrets.FACTORIO_TOKEN }}
         run: factorio-test mods install --frozen-lockfile --config "test-configs/$PROFILE/factorio-test.json"
       - name: Measure both schedulers on this runner
+        env:
+          # Pair the slowest S7 workload with an empty factory on the same runner.
+          STALL_PROBE: ${{ env.BASELINE == 'pre-s7' && matrix.profile == 'full-py' && matrix.quality == 'on' && matrix.facilities == 10000 }}
         run: python tests/workload.py
       - uses: actions/upload-artifact@v4
         if: always()
