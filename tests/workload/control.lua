@@ -43,7 +43,7 @@ local function build(i)
     local entity = rig.place(game.surfaces.nauvis, game.forces.player, "cc-refrigerated-" .. role,
         x + (small and -6 or 6), y + 6 * (math.floor(i % 6 / 2) - 1))
     -- Each group of six contains all three fill levels for both roles.
-    if i % 3 == 0 then return end
+    if case.empty or i % 3 == 0 then return end
     local inv = entity.get_inventory(defines.inventory.chest)
     local filled = i % 3 == 1 and math.floor(#inv / 2) or #inv
     local count = (filled - 1) * prototypes.item.agar.stack_size
@@ -69,7 +69,7 @@ local function observe(t)
         saved = saved + inv[2].spoil_tick - sample.initial
     end
     m.tick, m.samples, m.live = t, #storage.samples, live
-    m.saved = saved / m.samples
+    if m.samples > 0 then m.saved = saved / m.samples end
     log("[S5] snapshot " .. helpers.table_to_json(m))
     if t == case.finish then
         assert(m.first == case.count, "Expected every facility to receive service")
@@ -106,6 +106,8 @@ script.on_event(defines.events.on_tick, function(event)
         if remote.interfaces["cc-workload"] then observe(t) end
         if t == case.finish then
             assert(storage.built == case.count)
+            local expected = case.empty and 0 or case.count - math.ceil(case.count / 3)
+            assert(#storage.samples == expected, "Unexpected number of loaded buildings")
             log("[S5] complete " .. t)
         end
     end
