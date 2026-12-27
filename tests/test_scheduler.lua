@@ -233,7 +233,7 @@ do
         slots[i] = {valid_for_read = true, name = "cargo", quality = normal, count = 2, spoil_tick = 600}
     end
     local observations, tick = nil, 0
-    local function visit(credited, expected_fields)
+    local function visit(credited, expected_ranges)
         tick = tick + 10
         for _, slot in ipairs(slots) do slot.spoil_percent = 0.5 end
         local expiry
@@ -242,36 +242,30 @@ do
         for i, slot in ipairs(slots) do
             close(slot.spoil_percent, credited[i] and 0.4 or 0.5)
         end
-        if expected_fields then
-            local fields = 0
-            for key in pairs(observations) do
-                if type(key) == "number" then fields = fields + 1 end
-            end
-            assert(fields == expected_fields, "Unexpected number of slot observation fields")
-        end
+        assert(#observations == expected_ranges * 6, "Unexpected number of slot ranges")
     end
     local all = {true, true, true, true, true}
-    visit({}, 4)
+    visit({}, 1)
     -- Overwriting the first slot must not change the previous run for its neighbours.
     slots[1].count = 3
-    visit({false, true, true, true, true}, 8)
+    visit({false, true, true, true, true}, 2)
     slots[1].count = 2
-    visit(all, 4)
+    visit(all, 1)
     slots[2].valid_for_read, slots[3].name = false, "excluded"
-    visit({true, false, false, true, true}, 9)
+    visit({true, false, false, true, true}, 2)
     slots[2].valid_for_read, slots[3].name = true, "cargo"
-    visit({true, false, false, true, true}, 4)
-    visit(all, 4)
+    visit({true, false, false, true, true}, 1)
+    visit(all, 1)
     slots[2].quality, slots[3].name, slots[4].spoil_tick = rare, "other", 650
-    visit({true, false, false, false, true}, 20)
-    visit(all, 20)
+    visit({true, false, false, false, true}, 5)
+    visit(all, 5)
     slots[2].quality, slots[3].name, slots[4].spoil_tick = normal, "cargo", 600
-    visit({true, false, false, false, true}, 4)
+    visit({true, false, false, false, true}, 1)
     -- In a flat S7 save, omitted slots were empty, even between identical stacks.
     observations = {capacity = 5, 600, "cargo", "normal", 2,
         [17] = 600, [18] = "cargo", [19] = "normal", [20] = 2}
-    visit({true, false, false, false, true}, 4)
-    visit(all, 4)
+    visit({true, false, false, false, true}, 1)
+    visit(all, 1)
 end
 print("Shared slot observations, gaps and rejoining stacks passed.")
 
