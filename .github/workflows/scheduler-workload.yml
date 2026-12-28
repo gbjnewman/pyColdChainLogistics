@@ -9,10 +9,10 @@ on:
   workflow_dispatch:
     inputs:
       baseline:
-        description: Compare against the last build before S7 or the original D6 scheduler
+        description: Compare against flat S7 observations, pre-S7 refrigeration or the original D6 scheduler
         type: choice
-        options: [pre-s7, d6]
-        default: pre-s7
+        options: [s7-flat, pre-s7, d6]
+        default: s7-flat
 
 permissions:
   contents: read
@@ -32,12 +32,15 @@ jobs:
       PROFILE: ${{ matrix.profile }}
       QUALITY: ${{ matrix.quality }}
       FACILITIES: ${{ matrix.facilities }}
-      BASELINE: ${{ inputs.baseline || 'pre-s7' }}
+      BASELINE: ${{ inputs.baseline || 's7-flat' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          ref: ${{ env.BASELINE == 'd6' && 'a5a591ace9dafa884084ee20795ca672d9965147' || 'aae36b422995d1c4b814200d2f50cb63a7502f8d' }}
+          ref: >-
+            ${{ env.BASELINE == 'd6' && 'a5a591ace9dafa884084ee20795ca672d9965147' ||
+                env.BASELINE == 'pre-s7' && 'aae36b422995d1c4b814200d2f50cb63a7502f8d' ||
+                'f0f1cab16f39fa54695ffd5c5bcce6a2af8d0403' }}
           path: baseline
       - uses: actions/setup-python@v5
         with:
@@ -66,7 +69,7 @@ jobs:
       - name: Measure both schedulers on this runner
         env:
           # Pair the slowest S7 workload with an empty factory on the same runner.
-          STALL_PROBE: ${{ env.BASELINE == 'pre-s7' && matrix.profile == 'full-py' && matrix.quality == 'on' && matrix.facilities == 10000 }}
+          STALL_PROBE: ${{ env.BASELINE != 'd6' && matrix.profile == 'full-py' && matrix.quality == 'on' && matrix.facilities == 10000 }}
         run: python tests/workload.py
       - uses: actions/upload-artifact@v4
         if: always()

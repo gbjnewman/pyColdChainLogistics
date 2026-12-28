@@ -48,13 +48,17 @@ end
 
 local function snapshot(tick)
     assert(account and totals.visits > 0, "Workload observer did not attach")
-    local count, temperature, cold, pending = 0, 0, 0, 0
+    local count, temperature, cold, pending, fields = 0, 0, 0, 0, 0
     for _, state in pairs(storage.thermal_facilities) do
         count = count + 1
         temperature = temperature + state.temperature
         if math.abs(state.temperature - 5) <= 1e-9 then cold = cold + 1 end
         if state.next_due_tick <= tick then pending = pending + 1 end
+        if state.slot_observations then
+            for _ in pairs(state.slot_observations) do fields = fields + 1 end
+        end
     end
+    totals.observation_fields = fields
     totals.budget = storage.facility_scheduler.slots_per_tick
     totals.cold = cold
     totals.mean_temp = count > 0 and temperature / count or 0

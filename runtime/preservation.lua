@@ -1,6 +1,11 @@
 -- Keep the last native observation of each eligible slot, never the item itself.
 local M = {}
 
+-- Build consecutive ranges without overwriting unread ranges when a stack
+-- changes. Only the used prefix is copied to storage. This scratch space is
+-- shared across visits and never holds a stack or an inventory.
+local ranges = {}
+
 -- Return the earliest live expiry (even on first sight) and the observations
 -- for the next visit. An empty inventory needs no persistent table.
 function M.apply(inventory, preservation_credit, current_tick, spoil_ticks_by_item, observations)
@@ -13,7 +18,12 @@ function M.apply(inventory, preservation_credit, current_tick, spoil_ticks_by_it
 
     local size = #inventory
     if observations and observations.capacity ~= size then observations = nil end
-    local earliest
+    -- Each range stores first slot, last slot, expiry, item, quality and count.
+    -- Flat S7 saves instead have four fields at the original slot offset.
+    local grouped = observations and observations.ranges
+    local read, used = 1, 0
+    local earliest, last_slot
+    local last_expiry, last_name, last_quality, last_count
     for i = 1, size do
         local stack = inventory[i]
         local expiry = stack.valid_for_read and stack.spoil_tick or 0
@@ -22,15 +32,18 @@ function M.apply(inventory, preservation_credit, current_tick, spoil_ticks_by_it
         local quality = durations and stack.quality.name
         local duration = quality and durations[quality]
         local count = duration and stack.count
-        -- Store expiry, name, quality and count together in one flat table.
-        -- A separate persistent Lua table per occupied slot is costly in large saves.
-        local start = (i - 1) * 4 + 1
-        local previous_expiry = observations and observations[start]
+        local previous
+        if grouped then
+            if observations[read] and i > observations[read + 1] then read = read + 6 end
+            if observations[read] and i >= observations[read] then previous = read + 2 end
+        elseif observations then
+            previous = (i - 1) * 4 + 1
+        end
         -- A withdrawal can leave the same goods behind. An addition,
         -- merge or changed expiry cannot establish continued storage.
-        if duration and preservation_credit > 0 and previous_expiry == expiry
-            and observations[start + 1] == name and observations[start + 2] == quality
-            and count <= observations[start + 3] then
+        if duration and preservation_credit > 0 and previous and observations[previous] == expiry
+            and observations[previous + 1] == name and observations[previous + 2] == quality
+            and count <= observations[previous + 3] then
             local current = stack.spoil_percent
             local preserved = math.max(0, current - preservation_credit / duration)
             if preserved < current then
@@ -40,19 +53,24 @@ function M.apply(inventory, preservation_credit, current_tick, spoil_ticks_by_it
         end
 
         if duration and expiry > current_tick then
-            if not observations then observations = {capacity = size} end
-            observations[start] = expiry
-            observations[start + 1] = name
-            observations[start + 2] = quality
-            observations[start + 3] = count
             if not earliest or expiry < earliest then earliest = expiry end
-        elseif previous_expiry then
-            for field = start, start + 3 do observations[field] = nil end
+            if last_slot ~= i - 1 or expiry ~= last_expiry or name ~= last_name
+                or quality ~= last_quality or count ~= last_count then
+                ranges[used + 1] = i
+                ranges[used + 3], ranges[used + 4] = expiry, name
+                ranges[used + 5], ranges[used + 6] = quality, count
+                used = used + 6
+                last_expiry, last_name, last_quality, last_count = expiry, name, quality, count
+            end
+            last_slot, ranges[used - 4] = i, i
         end
     end
 
-    if earliest then return earliest, observations end
-    return nil, nil
+    if not earliest then return nil, nil end
+    if not grouped then observations = {capacity = size, ranges = true} end
+    for field = 1, used do observations[field] = ranges[field] end
+    for field = used + 1, #observations do observations[field] = nil end
+    return earliest, observations
 end
 
 return M
