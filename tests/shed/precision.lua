@@ -101,7 +101,7 @@ function M.tick(t)
             local native = case.inventory[run.first].spoil_tick
             local age = elapsed - (native - run.initial[run.first].deadline)
             if expiry ~= native or math.abs(age - elapsed * case.rate - case.remainder) >= 1e-5 then
-                error(string.format("C=%.1f interval=%d elapsed=%d native=%d reported=%s age=%d expected=%.9f remainder=%.9f",
+                error(string.format("C=%.1f interval=%d elapsed=%d native=%d reported=%s age=%d expected=%.9f remainder=%.17g",
                     case.temp, case.interval, elapsed, native, tostring(expiry), age, elapsed * case.rate, case.remainder))
             end
             case.visits = case.visits + 1
@@ -114,7 +114,7 @@ function M.tick(t)
     for _, case in ipairs(run.cases) do
         assert(case.visits * case.interval == elapsed)
         local expected = elapsed * case.rate
-        report(run, case.inventory, string.format("C=%.1f interval=%d visits=%d expected=%.6f remainder=%.9f",
+        report(run, case.inventory, string.format("C=%.1f interval=%d visits=%d expected=%.6f remainder=%.17g",
             case.temp, case.interval, case.visits, expected, case.remainder), expected, case.remainder)
     end
     storage.precision = nil
