@@ -57,6 +57,7 @@ local function check_draw(entity, watts)
         entity.name, game.tick, state.interface.energy, elapsed, draw, state.temperature))
     -- Allow for the electric network step falling on either side of on_tick.
     near("delivered watts", draw, watts, math.max(1, watts * 3 / elapsed))
+    return state
 end
 
 local function check_container(p, t)
@@ -66,10 +67,24 @@ local function check_container(p, t)
             "First visit or interface lost during reload")
     elseif t == 1500 then
         check_draw(p.entity, p.watts)
-        check_draw(p.partial, p.watts / 2)
+        local partial = check_draw(p.partial, p.watts / 2)
+        p.partial_tick = partial.last_accounted_tick - storage.start
+        p.partial_drop = 28 - partial.temperature
     elseif t == 2000 then
         local partial = rig.state(p.partial)
-        near("half-power cooling", partial.temperature, 28 - (partial.last_accounted_tick - storage.start) / 360, 0.05)
+        local elapsed = partial.last_accounted_tick - storage.start
+        near("half-power cooling", partial.temperature, 28 - elapsed / 360, 0.05)
+        -- Integrate the measured temperature drops over the first two scans.
+        -- Between 28°C and 5°C the prevented fraction is 0.8 * drop / 23.
+        assert(p.partial_tick > 0 and elapsed > p.partial_tick)
+        local expected = 0.8 / 46 * (p.partial_tick * p.partial_drop
+            + (elapsed - p.partial_tick) * (p.partial_drop + 28 - partial.temperature))
+        local cargo = p.partial.get_inventory(defines.inventory.chest)[p.cargo_slot]
+        local saved = cargo.spoil_tick - p.ordinary[p.cargo_slot].spoil_tick
+        assert(partial.preservation_remainder >= 0 and partial.preservation_remainder < 1)
+        near("half-power credit", saved + partial.preservation_remainder, expected, 1e-6)
+        log(string.format("[CC-SHED] %s half-power credit=%d remainder=%.9f expected=%.9f",
+            p.role, saved, partial.preservation_remainder, expected))
     elseif t == 3700 then
         local state = rig.state(p.entity)
         near("operating temperature", state.temperature, 5, 0.001)
@@ -122,46 +137,36 @@ local function check_container(p, t)
         p.discovery = state.next_due_tick - state.last_accounted_tick
         slot.spoil_tick = state.next_due_tick + 120
         p.before = slot.spoil_tick
-    elseif p.before and not p.checked_credit then
-        local state = rig.state(p.entity)
-        if state.last_accounted_tick ~= game.tick then return end
+    elseif p.before and not p.expired then
         local slot = p.cold[3]
-        assert(slot.valid_for_read and slot.name == "petri-dish-bacteria", "Missed near-expiry visit")
+        if slot.valid_for_read and slot.name == "petri-dish" then
+            assert(p.short_visits and p.short_visits > 0, "Expected consecutive visits before spoilage")
+            p.expired = true
+            log(string.format("[CC-SHED] PASS %s expiry tick=%d, short visits=%d", p.role, t, p.short_visits))
+            return
+        end
+        assert(slot.valid_for_read and slot.name == "petri-dish-bacteria", "Unexpected spoilage result")
+        assert(t < 24950, "Refrigerated bacteria failed to spoil")
+        local state = rig.state(p.entity)
+        if state.last_accounted_tick ~= game.tick or slot.spoil_tick <= game.tick then return end
+        assert(state.next_due_tick == slot.spoil_tick - 1, "Lost the native expiry deadline")
+        local remainder = state.preservation_remainder
+        assert(remainder >= 0 and remainder < 1)
         if not p.first_seen then
             assert(slot.spoil_tick == p.before, "New arrival received past credit")
-            assert(state.next_due_tick == p.before - 1, "New arrival did not set the expiry deadline")
-            p.first_seen = game.tick
-            p.before_percent = slot.spoil_percent
+            p.first_seen, p.first_remainder = game.tick, remainder
+            p.last_visit, p.short_visits = game.tick, 0
             return
         end
         local interval = game.tick - p.first_seen
-        assert(interval > 0 and interval < p.discovery, "Expected a shorter deadline-driven visit")
-        local ticks = slot.prototype.get_spoil_ticks(slot.quality)
-        local actual = interval - (slot.spoil_percent - p.before_percent) * ticks
-        log(string.format("[CC-SHED] native credit %.6f, requested %.6f ticks", actual, interval * 0.8))
-        near("fractional credit readback", actual, interval * 0.8, 1)
-        p.checked_credit = true
-        log("[CC-SHED] PASS " .. p.role .. " power")
-    elseif p.checked_credit and not p.expired then
-        -- Follow the same stack through the final one-tick visits. Rounding
-        -- must not turn refrigerated storage into permanent stasis.
-        local slot = p.cold[3]
-        if slot.valid_for_read and slot.name == "petri-dish" then
-            p.expired = true
-            log(string.format("[CC-SHED] PASS %s expiry tick=%d, short visits=%d", p.role, t, p.short_visits or 0))
-        elseif slot.valid_for_read and slot.name == "petri-dish-bacteria" then
-            local state = rig.state(p.entity)
-            if state.last_accounted_tick == game.tick and p.last_visit == game.tick - 1 then
-                p.short_visits = (p.short_visits or 0) + 1
-            end
-            p.last_visit = state.last_accounted_tick
-            if t == 24950 then
-                error(string.format("Bacteria still live after %d one-tick visits, %d ticks remaining",
-                    p.short_visits or 0, slot.spoil_tick - game.tick))
-            end
-        else
-            error("Expected petri-dish-bacteria to spoil into petri-dish")
+        local saved = slot.spoil_tick - p.before
+        near("cumulative near-expiry credit", saved + remainder - p.first_remainder, interval * 0.8, 1e-6)
+        if p.last_visit == p.first_seen then
+            assert(interval > 0 and interval < p.discovery, "Expected a shorter deadline-driven visit")
+            log(string.format("[CC-SHED] PASS %s power credit=%d remainder=%.9f", p.role, saved, remainder))
         end
+        if game.tick == p.last_visit + 1 then p.short_visits = p.short_visits + 1 end
+        p.last_visit = game.tick
     end
 end
 

@@ -26,7 +26,7 @@ prototypes = {
     quality = {normal = normal, rare = rare}
 }
 
-local stack = {valid_for_read = true, name = cargo.name, quality = rare, count = 1, spoil_percent = 0.5, spoil_tick = 600}
+local stack = {valid_for_read = true, name = cargo.name, quality = rare, count = 1, spoil_tick = 600}
 local inventory = {valid = true, stack}
 local technology
 local entity = {
@@ -67,7 +67,7 @@ local function rebuild(tick, duration, expected_due)
     supply_until(tick)
     local last, level, temperature = state.last_accounted_tick, state.research_level, state.temperature
     local energy, buffer = interface.energy, interface.electric_buffer_size
-    local before, spoil = scans, stack.spoil_percent
+    local before, expiry, fraction = scans, stack.spoil_tick, state.preservation_remainder
     discovery_item.spoil_ticks = duration
     duration_reads = 0
     Runtime.init()
@@ -75,7 +75,7 @@ local function rebuild(tick, duration, expected_due)
     assert(state.next_due_tick == expected_due and #storage.facility_scheduler.heap == 1)
     assert(state.last_accounted_tick == last and state.research_level == level and state.temperature == temperature)
     assert(state.interface == interface and interface.energy == energy and interface.electric_buffer_size == buffer)
-    assert(scans == before and stack.spoil_percent == spoil)
+    assert(scans == before and stack.spoil_tick == expiry and state.preservation_remainder == fraction)
 end
 
 local function visit(tick, expected_due, expected_watts)
@@ -91,10 +91,11 @@ local function visit(tick, expected_due, expected_watts)
     -- this test. Its average prevented ageing rate is half the endpoint rate.
     local cooled = tick / 120
     close(state.temperature, 28 - cooled)
-    -- The first tick establishes residence. Unrelated timer changes between
-    -- visits must preserve this observation as well as the collection window.
-    local saved = 0.8 * (tick * tick - 1) / (2 * 120 * 23)
-    close(stack.spoil_percent, 0.5 - saved / 1200)
+    -- The first tick establishes residence and carries only a fraction.
+    local saved = 0.8 * tick * tick / (2 * 120 * 23)
+    assert(stack.spoil_tick == 600 + math.floor(saved))
+    assert(state.earliest_spoil_tick == stack.spoil_tick)
+    close(state.preservation_remainder, saved - math.floor(saved))
 end
 
 -- Keep the one-tick placement deadline and the existing two-tick buffer.
@@ -119,13 +120,14 @@ visit(111, 121, 178000)
 cargo.subgroup = "py-nuclear"
 rebuild(111, 0, 121)
 assert(not storage.facility_scheduler.minimum_spoil_ticks)
-local before, spoil = state.temperature, stack.spoil_percent
+local before, expiry = state.temperature, stack.spoil_tick
 scans = 0
 supply_until(121)
 local used, remaining = Scheduler.run(121, Runtime.visit, Runtime.after_visit)
 assert(used == 1 and remaining == 3 and scans == 0)
 assert(state.temperature < before and interface.energy == 0)
-assert(not state.earliest_spoil_tick and not state.slot_observations and stack.spoil_percent == spoil)
+assert(not state.earliest_spoil_tick and not state.slot_observations and stack.spoil_tick == expiry)
+assert(not state.preservation_remainder)
 assert(state.next_due_tick == 2808 and state.pending_ordinary_tick == 121 + state.thermal_interval_ticks)
 print("Scheduler rebuild, cached preservation and thermal-only tests passed.")
 
@@ -166,10 +168,9 @@ for i = 1, 4 do
 end
 print("Cooling deadline, rebuild, weak grid and steady maintenance tests passed.")
 
--- A full two-tick buffer collected over three elapsed ticks. The native
--- readback can hide this tiny freshness change, so use the Lua stack here.
+-- A full two-tick buffer collected over three elapsed ticks.
 storage, game.tick, technology = {}, 0, nil
-cargo.subgroup, stack.spoil_percent, scans = nil, 0.5, 0
+cargo.subgroup, stack.spoil_tick, scans = nil, 600, 0
 discovery_item.spoil_ticks = 61
 Runtime.init()
 local delayed = Runtime.on_entity_built(entity, 0)
@@ -178,7 +179,9 @@ game.tick = 3
 Runtime.on_tick{tick = game.tick}
 local cooled = 1 / 72 -- (2/3 supplied - 1/4 holding) * 2/3 degrees/sec * 3/60 sec
 close(delayed.temperature, 28 - cooled)
-close(stack.spoil_percent, 0.5)
+local first_credit = 0.8 * cooled * 3 / (2 * 23)
+assert(stack.spoil_tick == 600)
+close(delayed.preservation_remainder, first_credit)
 assert(delayed.collection_overdue and delayed.last_accounted_tick == 3)
 assert(delayed.interface.energy == 0 and scans == 1)
 -- A second late visit can now credit the entire observed interval.
@@ -188,21 +191,22 @@ delayed.interface.energy = delayed.interface.electric_buffer_size
 Runtime.on_tick{tick = game.tick}
 local end_cooled = 28 - delayed.temperature
 assert(delayed.collection_overdue and delayed.last_accounted_tick == game.tick and scans == 2)
-close(stack.spoil_percent, 0.5 - 0.8 * (cooled + end_cooled) * elapsed / (2 * 23 * 1200))
+local saved = first_credit + 0.8 * (cooled + end_cooled) * elapsed / (2 * 23)
+assert(stack.spoil_tick == 600 + math.floor(saved))
+close(delayed.preservation_remainder, saved - math.floor(saved))
 print("Saturated buffer and full elapsed freshness tests passed.")
 
 -- Hold the expiry constant to isolate changes to identity and capacity.
--- These mock stacks deliberately do not recalculate expiry on a write.
 do
     local Preservation = require("runtime.preservation")
     local timers = {cargo = {normal = 600, rare = 1200}, other = {normal = 600}}
     local candidate = {valid_for_read = true, name = "cargo", quality = rare,
-        count = 1, spoil_tick = 600, spoil_percent = 0.5}
+        count = 1, spoil_tick = 600}
     local slots = {valid = true, candidate}
     local expiry, observations
     local function observe(tick, expected)
         expiry, observations = Preservation.apply(slots, 10, tick, timers, observations)
-        assert(expiry == expected and candidate.spoil_percent == 0.5)
+        assert(expiry == expected and candidate.spoil_tick == 600)
         assert((observations ~= nil) == (expected ~= nil))
     end
     observe(10, 600)
@@ -224,23 +228,68 @@ do
 end
 print("Changed identity, inventory resize and stale slot cleanup tests passed.")
 
--- Mock writes keep expiry fixed so that equal neighbours can rejoin exactly.
+-- Credit is shared across slots, capped per quality and never saved as whole
+-- ticks for a later arrival. Use exact binary fractions to check the carry.
+do
+    local Preservation = require("runtime.preservation")
+    local timers = {cargo = {normal = 600, rare = 1200}}
+    local slots = {valid = true}
+    for i, quality in ipairs({normal, rare, rare}) do
+        slots[i] = {valid_for_read = true, name = "cargo", quality = quality, count = 1, spoil_tick = 600}
+    end
+    local observations, remainder
+    local function scan(tick, credit, expected, fraction)
+        local deadline
+        deadline, observations, remainder = Preservation.apply(slots, credit, tick, timers, observations, remainder)
+        assert(deadline == expected and remainder == fraction)
+    end
+    scan(100, 90.75, 600, 0.75) -- first sight
+    scan(101, 0.25, 601, 0)
+    assert(slots[1].spoil_tick == 601 and slots[2].spoil_tick == 601 and slots[3].spoil_tick == 601)
+    -- Simulate an overlarge request to exercise the two different fresh caps.
+    scan(102, 800.5, 702, 0.5)
+    assert(slots[1].spoil_tick == 702 and slots[2].spoil_tick == 1302 and slots[3].spoil_tick == 1302)
+    scan(103, 0.25, 702, 0.75)
+    for _, slot in ipairs(slots) do slot.valid_for_read = false end
+    scan(200, 75.5, nil, 0.25)
+    assert(not observations)
+    slots[1].valid_for_read = true
+    scan(250, 40.5, 702, 0.75)
+    scan(251, 0.25, 703, 0)
+    scan(703, 100, nil, 0)
+    assert(slots[1].spoil_tick == 703 and not observations)
+end
+print("Fractional carry, whole-tick caps and expiry tests passed.")
+
+-- A mock engine records the requested write but reports an unchanged expiry.
+-- Both the next observation and the scheduler must use the readback.
 do
     local Preservation = require("runtime.preservation")
     local timers = {cargo = {normal = 600, rare = 600}, other = {normal = 600}}
     local slots = {valid = true}
+    local writes = {}
+    local native = {
+        __index = function(slot, key)
+            if key == "spoil_tick" then return slot.expiry end
+        end,
+        __newindex = function(slot, key, value)
+            assert(key == "spoil_tick")
+            writes[slot] = value
+        end
+    }
     for i = 1, 5 do
-        slots[i] = {valid_for_read = true, name = "cargo", quality = normal, count = 2, spoil_tick = 600}
+        slots[i] = setmetatable({valid_for_read = true, name = "cargo", quality = normal,
+            count = 2, expiry = 600}, native)
     end
     local observations, tick = nil, 0
     local function visit(credited, expected_ranges)
         tick = tick + 10
-        for _, slot in ipairs(slots) do slot.spoil_percent = 0.5 end
+        writes = {}
         local expiry
-        expiry, observations = Preservation.apply(slots, 60, tick, timers, observations)
+        expiry, observations = Preservation.apply(slots, 5, tick, timers, observations)
         assert(expiry == 600)
         for i, slot in ipairs(slots) do
-            close(slot.spoil_percent, credited[i] and 0.4 or 0.5)
+            assert(writes[slot] == (credited[i] and slot.expiry + 5 or nil))
         end
         assert(#observations == expected_ranges * 6, "Unexpected number of slot ranges")
     end
@@ -256,10 +305,10 @@ do
     slots[2].valid_for_read, slots[3].name = true, "cargo"
     visit({true, false, false, true, true}, 1)
     visit(all, 1)
-    slots[2].quality, slots[3].name, slots[4].spoil_tick = rare, "other", 650
+    slots[2].quality, slots[3].name, slots[4].expiry = rare, "other", 650
     visit({true, false, false, false, true}, 5)
     visit(all, 5)
-    slots[2].quality, slots[3].name, slots[4].spoil_tick = normal, "cargo", 600
+    slots[2].quality, slots[3].name, slots[4].expiry = normal, "cargo", 600
     visit({true, false, false, false, true}, 1)
     -- In a flat S7 save, omitted slots were empty, even between identical stacks.
     observations = {capacity = 5, 600, "cargo", "normal", 2,

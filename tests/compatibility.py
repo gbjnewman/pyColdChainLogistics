@@ -135,7 +135,7 @@ def check(phase, quality, case, decay=None):
         cases = ["reload", "scan costs", "shed transition", "storehouse transition", "hold"]
         if decay:
             cases.extend(["lifecycle", "storehouse removal", "transfers", "circulation", "observations",
-                          "precision cases=66 elapsed=107700",
+                          f"precision cases=66 elapsed=107700 timers=2 qualities={5 if quality else 1}",
                           "shed power", "storehouse power", "shed expiry", "storehouse expiry"])
         else:
             cases.append("thermal only")

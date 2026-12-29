@@ -60,6 +60,10 @@ script.on_event(defines.events.on_tick, function(event)
     assert(resumed, "Expected the saved backlog")
     if t == 2 or t == 3 then
         if t == 2 then
+            -- Full cooling from 28°C prevents 0.8 * t² / (2 * 23 * 120) ticks of ageing.
+            local remainder = rig.state(batch[1].entity).preservation_remainder
+            near("saved first-tick remainder", remainder, 1 / 6900)
+            log(string.format("[CC-SHED] reload remainder=%.9f", remainder))
             -- Same cargo and expiry, but this slot has no pre-save observation.
             local inv = batch[1].entity.get_inventory(defines.inventory.chest)
             assert(inv[1].spoil_tick == storage.initial_expiry, "First visit changed the expiry")
@@ -97,8 +101,12 @@ script.on_event(defines.events.on_tick, function(event)
         local inv = batch[1].entity.get_inventory(defines.inventory.chest)
         assert(inv[1].spoil_tick > storage.initial_expiry, "Resident lost its observation on reload")
         assert(inv[2].spoil_tick == storage.initial_expiry, "Post-reload arrival received past credit")
-        log(string.format("[CC-SHED] reload resident credit=%d arrival credit=0",
-            inv[1].spoil_tick - storage.initial_expiry))
+        local first = rig.state(batch[1].entity)
+        local elapsed = first.last_accounted_tick - storage.start
+        local saved = inv[1].spoil_tick - storage.initial_expiry
+        near("resident credit after reload", saved + first.preservation_remainder, elapsed ^ 2 / 6900)
+        log(string.format("[CC-SHED] reload resident credit=%d arrival credit=0 remainder=%.9f",
+            saved, first.preservation_remainder))
         log(string.format("[CC-SHED] PASS congestion batch=%d recovered tick=%d", #batch, t))
     end
 end)

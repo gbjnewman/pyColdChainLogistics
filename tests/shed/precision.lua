@@ -4,7 +4,7 @@ local Preservation = require("__pyColdChainLogistics__.runtime.preservation")
 local Perishables = require("__pyColdChainLogistics__.shared.perishables")
 local M = {}
 
-local cargo = "rich-biocrud"
+local cargo = {"rich-biocrud", "animal-sample-01"}
 local elapsed_ticks = 60 * 1795
 -- Independent expectations from SPEC.md §4, in research order.
 local targets = {
@@ -12,11 +12,11 @@ local targets = {
     {"cc-freezer-warehouse", {100, 150, 200, 300, 500, 750, 1000, 1500, 2500, 5000, 0}}
 }
 
-local function sample(qualities)
-    local inventory = game.create_inventory(#qualities)
-    for i, quality in ipairs(qualities) do
+local function sample(items)
+    local inventory = game.create_inventory(#items)
+    for i, item in ipairs(items) do
         local stack = inventory[i]
-        assert(stack.set_stack{name = cargo, quality = quality.name, count = 1})
+        assert(stack.set_stack{name = item.name, quality = item.quality, count = 1})
         stack.spoil_percent = 0.25
     end
     return inventory
@@ -24,16 +24,24 @@ end
 
 local function start()
     local qualities = Perishables.get_supported_qualities(prototypes.quality)
-    local control = sample(qualities)
-    local durations, initial = {}, {}
-    for i, quality in ipairs(qualities) do
-        local stack = control[i]
-        local ticks = assert(Perishables.get_eligible_spoil_ticks(stack.prototype, script.active_mods, quality.prototype))
-        assert(stack.spoil_tick > game.tick + elapsed_ticks and stack.spoil_percent > 0)
-        durations[quality.name] = ticks
-        initial[i] = {name = quality.name, percent = stack.spoil_percent, deadline = stack.spoil_tick}
+    local timers, initial = {}, {}
+    for _, name in ipairs(cargo) do
+        timers[name] = {}
+        for _, quality in ipairs(qualities) do
+            timers[name][quality.name] = assert(Perishables.get_eligible_spoil_ticks(
+                prototypes.item[name], script.active_mods, quality.prototype))
+            initial[#initial + 1] = {name = name, quality = quality.name}
+        end
     end
-    local timers = {[cargo] = durations}
+    assert(timers[cargo[1]].normal ~= timers[cargo[2]].normal, "Expected two distinct spoil timers")
+    local control = sample(initial)
+    local first = 1
+    for i, before in ipairs(initial) do
+        local stack = control[i]
+        assert(stack.spoil_tick > game.tick + elapsed_ticks and stack.spoil_percent > 0)
+        before.percent, before.deadline = stack.spoil_percent, stack.spoil_tick
+        if before.deadline < initial[first].deadline then first = i end
+    end
     local cases = {}
     for _, target in ipairs(targets) do
         for level, multiplier in ipairs(target[2]) do
@@ -44,35 +52,35 @@ local function start()
                 local joules = Thermal.request_watts(temp, temp, watts) * interval / 60
                 local final, credit = Thermal.advance_temperature_and_preservation(temp, temp, watts, joules, interval)
                 assert(final == temp and math.abs(interval - credit - interval * rate) < 1e-8)
-                local inventory = sample(qualities)
+                local inventory = sample(initial)
                 for i, before in ipairs(initial) do
                     assert(inventory[i].spoil_tick == before.deadline and inventory[i].spoil_percent == before.percent)
                 end
-                -- Start with an observed resident so every measured interval
-                -- exercises the native write, including the first one.
-                local _, observations = Preservation.apply(inventory, 0, game.tick, timers)
+                -- Prime residence before measuring any credit.
+                local expiry, observations, remainder = Preservation.apply(inventory, 0, game.tick, timers)
+                assert(expiry == initial[first].deadline and remainder == 0)
                 cases[#cases + 1] = {inventory = inventory, observations = assert(observations),
-                    interval = interval, credit = credit,
-                    temp = temp, expected = elapsed_ticks * rate, visits = 0}
+                    interval = interval, credit = credit, remainder = remainder,
+                    temp = temp, rate = rate, visits = 0}
             end
         end
     end
     storage.precision = {start = game.tick, cases = cases, initial = initial, control = control,
-        timers = timers}
+        timers = timers, first = first, qualities = #qualities}
 end
 
-local function report(run, inventory, label, control)
+local function report(run, inventory, label, expected, remainder)
     local readings = {}
     for i, before in ipairs(run.initial) do
         local stack = inventory[i]
-        assert(stack.valid_for_read and stack.name == cargo and stack.quality.name == before.name)
-        local age = (stack.spoil_percent - before.percent) * run.timers[cargo][before.name]
+        assert(stack.valid_for_read and stack.name == before.name and stack.quality.name == before.quality)
+        local age = (stack.spoil_percent - before.percent) * run.timers[before.name][before.quality]
         local deadline_age = elapsed_ticks - (stack.spoil_tick - before.deadline)
-        if control then
-            assert(deadline_age == elapsed_ticks and math.abs(age - elapsed_ticks) < 1e-5,
-                "Untreated inventory did not age normally")
-        end
-        readings[i] = string.format("%s=%.6f/%d", before.name, age, deadline_age)
+        local reading = string.format("%s/%s=%.6f/%d", before.name, before.quality, age, deadline_age)
+        assert(math.abs(age - deadline_age) < 1e-5 and math.abs(deadline_age - expected - remainder) < 1e-5,
+            label .. " native age mismatch " .. reading)
+        if expected == 0 then assert(deadline_age == 0 and age == 0, "Stasis drift " .. reading) end
+        readings[i] = reading
     end
     log("[CC-SHED] precision " .. label .. " " .. table.concat(readings, " "))
     inventory.destroy()
@@ -86,23 +94,32 @@ function M.tick(t)
     for _, case in ipairs(run.cases) do
         if elapsed % case.interval == 0 then
             local expiry
-            expiry, case.observations = Preservation.apply(case.inventory, case.credit, game.tick,
-                run.timers, case.observations)
-            assert(expiry)
+            expiry, case.observations, case.remainder = Preservation.apply(case.inventory, case.credit, game.tick,
+                run.timers, case.observations, case.remainder)
+            assert(case.remainder >= 0 and case.remainder < 1)
+            -- Every resident gets the same whole ticks, so the earliest slot stays first.
+            local native = case.inventory[run.first].spoil_tick
+            local age = elapsed - (native - run.initial[run.first].deadline)
+            if expiry ~= native or math.abs(age - elapsed * case.rate - case.remainder) >= 1e-5 then
+                error(string.format("C=%.1f interval=%d elapsed=%d native=%d reported=%s age=%d expected=%.9f remainder=%.9f",
+                    case.temp, case.interval, elapsed, native, tostring(expiry), age, elapsed * case.rate, case.remainder))
+            end
             case.visits = case.visits + 1
         end
     end
     if elapsed ~= elapsed_ticks then return end
     log("[CC-SHED] precision age in ticks from spoil_percent/spoil_tick, durations=" ..
-        helpers.table_to_json(run.timers[cargo]))
-    report(run, run.control, "untreated", true)
+        helpers.table_to_json(run.timers))
+    report(run, run.control, "untreated", elapsed, 0)
     for _, case in ipairs(run.cases) do
         assert(case.visits * case.interval == elapsed)
-        report(run, case.inventory, string.format("C=%.1f interval=%d visits=%d expected=%.6f",
-            case.temp, case.interval, case.visits, case.expected))
+        local expected = elapsed * case.rate
+        report(run, case.inventory, string.format("C=%.1f interval=%d visits=%d expected=%.6f remainder=%.9f",
+            case.temp, case.interval, case.visits, expected, case.remainder), expected, case.remainder)
     end
     storage.precision = nil
-    log(string.format("[CC-SHED] PASS precision cases=%d elapsed=%d", #run.cases, elapsed))
+    log(string.format("[CC-SHED] PASS precision cases=%d elapsed=%d timers=%d qualities=%d",
+        #run.cases, elapsed, #cargo, run.qualities))
 end
 
 return M

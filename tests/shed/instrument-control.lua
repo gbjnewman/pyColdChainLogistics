@@ -21,6 +21,7 @@ if script.mod_name == "pyColdChainLogistics" then
                 heap_size = #heap,
                 collection_overdue = state.collection_overdue,
                 temperature = state.temperature,
+                preservation_remainder = state.preservation_remainder,
                 last_accounted_tick = state.last_accounted_tick,
                 next_due_tick = state.next_due_tick,
                 interface = state.interface
