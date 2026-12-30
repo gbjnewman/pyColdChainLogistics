@@ -9,22 +9,23 @@ on:
   workflow_dispatch:
     inputs:
       baseline:
-        description: Compare against flat S7 observations, pre-S7 refrigeration or the original D6 scheduler
+        description: Compare S1 with S2, or compare the selected baseline with the current branch
         type: choice
-        options: [s7-flat, pre-s7, d6]
-        default: s7-flat
+        options: [s8, s1-s2, s7-flat, pre-s7, d6]
+        default: s8
 
 permissions:
   contents: read
 
 jobs:
   compare:
-    name: ${{ matrix.profile }} / Quality ${{ matrix.quality }} / ${{ matrix.facilities }}
+    name: ${{ matrix.pair }} / ${{ matrix.profile }} / Quality ${{ matrix.quality }} / ${{ matrix.facilities }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
+        pair: ${{ fromJSON(inputs.baseline && format('["{0}"]', inputs.baseline) || '["s8","s1-s2"]') }}
         profile: [full-py, pyhardmode]
         quality: ['off', 'on']
         facilities: [10000, 1000, 100]
@@ -32,7 +33,7 @@ jobs:
       PROFILE: ${{ matrix.profile }}
       QUALITY: ${{ matrix.quality }}
       FACILITIES: ${{ matrix.facilities }}
-      BASELINE: ${{ inputs.baseline || 's7-flat' }}
+      BASELINE: ${{ matrix.pair }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -40,8 +41,15 @@ jobs:
           ref: >-
             ${{ env.BASELINE == 'd6' && 'a5a591ace9dafa884084ee20795ca672d9965147' ||
                 env.BASELINE == 'pre-s7' && 'aae36b422995d1c4b814200d2f50cb63a7502f8d' ||
-                'f0f1cab16f39fa54695ffd5c5bcce6a2af8d0403' }}
+                env.BASELINE == 's7-flat' && 'f0f1cab16f39fa54695ffd5c5bcce6a2af8d0403' ||
+                env.BASELINE == 's1-s2' && '7196fb91c7bc9104088c8eae1291fcfa5ee4b9c1' ||
+                'e05162ffea19b0d0977ad92c936f63ed0a6b7225' }}
           path: baseline
+      - uses: actions/checkout@v4
+        if: env.BASELINE == 's1-s2'
+        with:
+          ref: 2b5da7e84ab7837951593e40c43311f5a677f1d9
+          path: s2
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -52,6 +60,7 @@ jobs:
         run: |
           python tools/package_mod.py
           python baseline/tools/package_mod.py
+          if [ "$BASELINE" = s1-s2 ]; then python s2/tools/package_mod.py; fi
           curl --fail --location --retry 3 https://factorio.com/get-download/2.1.25/headless/linux64 -o "$RUNNER_TEMP/factorio.tar.xz"
           tar -xJf "$RUNNER_TEMP/factorio.tar.xz" -C "$RUNNER_TEMP"
           "$RUNNER_TEMP/factorio/bin/x64/factorio" --version | grep -F 'Version: 2.1.25'
@@ -69,12 +78,12 @@ jobs:
       - name: Measure both schedulers on this runner
         env:
           # Pair the slowest S7 workload with an empty factory on the same runner.
-          STALL_PROBE: ${{ env.BASELINE != 'd6' && matrix.profile == 'full-py' && matrix.quality == 'on' && matrix.facilities == 10000 }}
+          STALL_PROBE: ${{ (env.BASELINE == 'pre-s7' || env.BASELINE == 's7-flat') && matrix.profile == 'full-py' && matrix.quality == 'on' && matrix.facilities == 10000 }}
         run: python tests/workload.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: workload-${{ matrix.profile }}-${{ matrix.quality }}-${{ matrix.facilities }}
+          name: workload-${{ matrix.pair }}-${{ matrix.profile }}-${{ matrix.quality }}-${{ matrix.facilities }}
           path: |
             ${{ runner.temp }}/workload/*/*.log
             ${{ runner.temp }}/workload/*/results.json

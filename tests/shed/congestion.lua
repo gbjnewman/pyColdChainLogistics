@@ -1,5 +1,6 @@
 -- Alternate control.lua for a fresh map with only one placement batch.
 local rig = require("rig")
+local checkpoint = require("checkpoint")
 local joules_per_tick = 400000 / 60
 local resumed = false
 
@@ -44,31 +45,22 @@ script.on_event(defines.events.on_tick, function(event)
     local t = event.tick - storage.start
     if t == 0 then return end
     local q, batch = storage.q, storage.batch
-    if t == 1 and not resumed then
-        -- The loopback server runs without instrument mode. Inspect native
-        -- buffers here and let the runner save the paused map on shutdown.
-        assert(not storage.checkpoint and not remote.interfaces["cc-shed-test"], "Expected the loopback server")
-        for i, building in ipairs(batch) do
-            near("first tick buffer " .. i, building.interface.energy, i <= q and 0 or joules_per_tick)
-        end
-        storage.checkpoint = true
-        game.tick_paused = true
-        log(string.format("[CC-SHED] checkpoint tick=1 visited=%d waiting=%d", q, q + 1))
-        return
-    end
-
-    assert(resumed, "Expected the saved backlog")
+    -- The loopback server runs without instrument mode. Let the runner
+    -- save the paused map on shutdown at the selected checkpoint.
     if not remote.interfaces["cc-shed-test"] then
-        -- A second server run starts from the tick-one backlog. The first
-        -- Storehouse reaches maintenance at full power before its next scan.
-        if t == 2760 then
-            storage.cooled = true
-            game.tick_paused = true
-            log("[CC-SHED] checkpoint tick=2760")
+        if t ~= checkpoint then return end
+        if t == 1 then
+            for i, building in ipairs(batch) do
+                near("first tick buffer " .. i, building.interface.energy, i <= q and 0 or joules_per_tick)
+            end
         end
+        storage.checkpoint = t
+        game.tick_paused = true
+        log("[CC-SHED] checkpoint tick=" .. t)
         return
     end
-    if storage.cooled then
+    assert(resumed == checkpoint, "Expected the saved checkpoint")
+    if resumed == 2760 then
         local first = rig.state(batch[1].entity)
         if t == 2761 then
             local elapsed = first.last_scan_tick - storage.start

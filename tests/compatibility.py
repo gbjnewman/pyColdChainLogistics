@@ -118,19 +118,24 @@ def check_congestion(quality):
     fixture = directory / "mods" / f"{DIAGNOSTIC}_1.0.0"
     # Keep all other gameplay fixtures out of this map's scheduling budget.
     shutil.copyfile(fixture / "congestion.lua", fixture / "control.lua")
+    checkpoint = fixture / "checkpoint.lua"
+    checkpoint.write_text("return 1\n")
     run(directory, "placement", ["--create", str(save), "--map-gen-seed", "12345"],
         ["[CC-SHED] congestion budget="])
+    # Server saves retain the paused state. Start each checkpoint from the
+    # same unpaused placement and resume each saved map in benchmark mode.
+    cooled = directory / "cooled.zip"
+    shutil.copyfile(save, cooled)
     save_checkpoint(directory, save, "[CC-SHED] checkpoint tick=1")
     text = run(directory, "resume", ["--benchmark", str(save), "--benchmark-ticks", "3000",
                                      "--benchmark-runs", "1"],
                ["[CC-SHED] resumed tick=2", "[CC-SHED] resumed tick=3", "[CC-SHED] PASS congestion"])
     if text.count("exceeded its electrical collection window") != 1:
         raise SystemExit(f"{directory.name} expected one overdue electrical window")
-    # Resume the same backlog on the server and save between the first
-    # power-only check and the next inventory scan.
     (directory / "checkpoint.log").rename(directory / "backlog-checkpoint.log")
-    save_checkpoint(directory, save, "[CC-SHED] checkpoint tick=2760")
-    run(directory, "credit", ["--benchmark", str(save), "--benchmark-ticks", "1000",
+    checkpoint.write_text("return 2760\n")
+    save_checkpoint(directory, cooled, "[CC-SHED] checkpoint tick=2760")
+    run(directory, "credit", ["--benchmark", str(cooled), "--benchmark-ticks", "1000",
                               "--benchmark-runs", "1"],
         ["[CC-SHED] reload pending=", "[CC-SHED] PASS pending credit"])
 

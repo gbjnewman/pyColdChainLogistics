@@ -3,9 +3,9 @@
 **Authority:** [SPEC.md](SPEC.md)  
 **Identity:** Existing `pyColdChainLogistics` Mod Portal listing and internal ID.  
 **Version target:** 2.0.0 (current released line: 1.4.1).  
-**Status** — Py Sheds and Storehouses use [compact observations](https://github.com/gbjnewman/pyColdChainLogistics/pull/204) and [whole-tick expiry credit](https://github.com/gbjnewman/pyColdChainLogistics/pull/205). Recovery under load, vanilla integration and sealed pod storage remain open.
+**Status** — Py Sheds and Storehouses use [compact observations](https://github.com/gbjnewman/pyColdChainLogistics/pull/204), [whole-tick expiry credit](https://github.com/gbjnewman/pyColdChainLogistics/pull/205) and [separate power and inventory deadlines](https://github.com/gbjnewman/pyColdChainLogistics/pull/206). Vanilla integration and sealed pod storage remain open.
 
-**Next PR** — Separate power and inventory deadlines in [S9](#refrigeration-corrections). Keep the current balance curve for comparison. Complete S9 before D7.
+**Next PR** — Review [S9 recovery and performance](https://github.com/gbjnewman/pyColdChainLogistics/pull/206) before starting [D7](#local-refrigeration-and-progression) on Py recipes and research gates.
 
 ## Delivery order
 
@@ -174,9 +174,10 @@ Keep the existing indexed heap, deterministic order, whole scans and scan budget
   - At −135°C, every visit interval produced 22 ticks of ageing against 21.54 expected. At −150°C all samples aged by zero ticks. These are constant-temperature script inventories. Working freezers and sealed pods remain unverified. The largest difference from the model was one extra tick of ageing when floating-point credit fell just short of a whole tick.
   - The first-tick fraction survived a server save and reload. The resident gained 467 ticks on its next visit and the arrival gained zero. Half-power credit matched the measured temperature trajectory. The near-expiry checks recorded 24–25 one-tick intervals before the bacteria transformed. The timed loop gained lifetime on zero of four complete trips per map. [PR #205](https://github.com/gbjnewman/pyColdChainLogistics/pull/205) records the measurements and limits.
 
-| PR | Implementation | Proposed GitHub Actions verification |
-|---|---|---|
-| S9 | Separate electrical and inventory deadlines within one scheduler. Accumulate credit across power checks. Retain discovery deadlines, settle ties once and establish a deterministic limit for power-only work without starving scans. | Isolate S1 (`7196fb9`) and S2 (`2b5da7e`) before attributing the S5 regression. Compare the revised path against the same profiles at 100, 1,000 and 10,000 facilities. Measure overdue windows, recovery until the queue clears or the observation limit is reached, cargo outcomes, work limits and worst ticks. Include weak grids, outages and reload. |
+- [x] **S9 — Separate power and inventory deadlines.** One heap schedules both. An early cooling check leaves observations and the scan deadline intact. The next scan settles accumulated credit once. A tie or a backlog spanning both deadlines costs one scan. No balance changes.
+  - Limit power-only visits to 64 per tick alongside the existing slot allowance. A scan behind four blocked power checks can still run. A scan behind five waits because the scheduler only inspects five candidates. Skipped work keeps its original deadline.
+  - The [paired workload](.github/workflows/scheduler-workload.yml) compares S1 (`7196fb9`) with S2 (`2b5da7e`) and S8 (`e05162f`) with S9. At 100, 1,000 and 10,000 buildings, recovery requires a post-restoration visit to every building, all at 5°C and no overdue work. Record the first such tick or a timeout after 5,400 ticks. A clear queue at one tick does not guarantee sustained recovery.
+  - See [PR #206](https://github.com/gbjnewman/pyColdChainLogistics/pull/206) for electrical overruns, recovery, cargo outcomes, peak work and slow ticks. The [gameplay checks](tests/shed/) also cover weak grids and native saves during a backlog and between cooling and the next scan.
 
 Review remaining errors and performance before applying the model to more buildings. Keep failures, skipped cases and inconclusive measurements visible.
 
