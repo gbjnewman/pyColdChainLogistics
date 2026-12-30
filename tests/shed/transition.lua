@@ -31,14 +31,29 @@ local function check_energy(p, full_ticks, maintenance_ticks)
     return actual
 end
 
+local function before_check(p, state)
+    assert(state.next_due_tick == storage.start + arrival and state.temperature > 5)
+    p.scan = state.last_scan_tick
+    p.ordinary = assert(state.pending_ordinary_tick)
+    assert(p.ordinary > state.next_due_tick)
+end
+
+local function after_check(p, state)
+    assert(state.last_accounted_tick == game.tick and state.last_scan_tick == p.scan,
+        "Cooling check changed the inventory scan time")
+    assert(state.next_due_tick == p.ordinary and not state.pending_ordinary_tick,
+        "Cooling check changed the ordinary deadline")
+end
+
 local function check_steady(p, t)
     local state = rig.state(p.entity)
     local watts = state.interface.input_flow_limit * 60
     if t == arrival - 1 then
-        assert(state.next_due_tick == storage.start + arrival and state.temperature > 5)
+        before_check(p, state)
         assert(math.abs(watts - p.watts) < 1)
     elseif t == arrival then
-        assert(state.last_accounted_tick == game.tick and state.temperature == 5)
+        after_check(p, state)
+        assert(state.temperature == 5)
         assert(math.abs(watts - p.watts / 4) < 1)
         log(string.format("[CC-SHED] %s reached 5 C tick=%d cooling=%.3f J maintenance=%.0f W",
             p.role, t, check_energy(p, t, 0), watts))
@@ -59,16 +74,17 @@ function M.tick(t)
 
     local p = storage.hold
     if t == hold_start then
+        before_check(p, rig.state(p.entity))
         p.source.output_flow_limit = p.watts / 4 / 60
         p.visits = 0
     elseif t >= arrival and t <= arrival + 300 then
         local state = rig.state(p.entity)
         if state.last_accounted_tick == game.tick then p.visits = p.visits + 1 end
-        if t == arrival then assert(p.visits == 1) end
+        if t == arrival then after_check(p, state) end
         if t == arrival + 300 then
             -- With decay off the original thermal deadline is tick 2761,
             -- so one new ordinary interval and its extra check can also fit.
-            assert(p.visits <= 3, "Repeated cooling retries on a holding grid")
+            assert(p.visits <= (state.has_timers and 1 or 3), "Repeated cooling retries on a holding grid")
             assert(math.abs(state.temperature - 5.05) < 0.001)
             assert(math.abs(state.interface.input_flow_limit * 60 - p.watts) < 1)
             check_energy(p, hold_start, t - hold_start)

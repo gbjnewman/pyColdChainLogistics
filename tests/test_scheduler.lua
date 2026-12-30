@@ -66,6 +66,7 @@ end
 local function rebuild(tick, duration, expected_due)
     supply_until(tick)
     local last, level, temperature = state.last_accounted_tick, state.research_level, state.temperature
+    local scan, pending = state.last_scan_tick, state.pending_preservation
     local energy, buffer = interface.energy, interface.electric_buffer_size
     local before, expiry, fraction = scans, stack.spoil_tick, state.preservation_remainder
     discovery_item.spoil_ticks = duration
@@ -74,6 +75,7 @@ local function rebuild(tick, duration, expected_due)
     assert(duration_reads == 2, "Expected one prototype read per cargo quality during rebuild")
     assert(state.next_due_tick == expected_due and #storage.facility_scheduler.heap == 1)
     assert(state.last_accounted_tick == last and state.research_level == level and state.temperature == temperature)
+    assert(state.last_scan_tick == scan and state.pending_preservation == pending)
     assert(state.interface == interface and interface.energy == energy and interface.electric_buffer_size == buffer)
     assert(scans == before and stack.spoil_tick == expiry and state.preservation_remainder == fraction)
 end
@@ -83,7 +85,7 @@ local function visit(tick, expected_due, expected_watts)
     duration_reads, research_reads, scans = 0, 0, 0
     Runtime.on_tick{tick = tick}
     assert(scans == 1 and research_reads == 1 and duration_reads == 0)
-    assert(state.last_accounted_tick == tick and state.next_due_tick == expected_due)
+    assert(state.last_accounted_tick == tick and state.last_scan_tick == tick and state.next_due_tick == expected_due)
     assert(interface.energy == 0 and not state.collection_overdue)
     close(interface.input_flow_limit, expected_watts / 60)
     close(interface.electric_buffer_size, expected_watts / 60 * (expected_due - tick + 1))
@@ -116,18 +118,18 @@ rebuild(110, 11, 97)
 visit(111, 121, 178000)
 
 -- The sole remaining timer is now excluded. Keep the saved collection
--- window, charge one slot and settle the joules without touching inventory.
+-- window and settle the joules using only the power allowance.
 cargo.subgroup = "py-nuclear"
 rebuild(111, 0, 121)
 assert(not storage.facility_scheduler.minimum_spoil_ticks)
 local before, expiry = state.temperature, stack.spoil_tick
 scans = 0
 supply_until(121)
-local used, remaining = Scheduler.run(121, Runtime.visit, Runtime.after_visit)
-assert(used == 1 and remaining == 3 and scans == 0)
+local used, remaining, power = Scheduler.run(121, Runtime.visit, Runtime.after_visit)
+assert(used == 0 and remaining == 4 and power == 1 and scans == 0)
 assert(state.temperature < before and interface.energy == 0)
 assert(not state.earliest_spoil_tick and not state.slot_observations and stack.spoil_tick == expiry)
-assert(not state.preservation_remainder)
+assert(not state.preservation_remainder and not state.pending_preservation)
 assert(state.next_due_tick == 2808 and state.pending_ordinary_tick == 121 + state.thermal_interval_ticks)
 print("Scheduler rebuild, cached preservation and thermal-only tests passed.")
 
@@ -167,6 +169,54 @@ for i = 1, 4 do
     assert(state.temperature == 4.6 and not state.pending_ordinary_tick)
 end
 print("Cooling deadline, rebuild, weak grid and steady maintenance tests passed.")
+
+-- Start 12 full-power ticks above target. The first scan observes the stack,
+-- then the predicted transition must leave its expiry and fraction alone.
+for _, stalled in ipairs({false, true}) do
+    storage, game.tick, technology = {}, 0, nil
+    cargo.subgroup, stack.spoil_tick, scans = nil, 600, 0
+    discovery_item.spoil_ticks = 61
+    Runtime.init()
+    local building = Runtime.on_entity_built(entity, 0)
+    building.temperature = 5.1
+    local function settle(tick, fraction)
+        local source = building.interface
+        source.energy = (tick - building.last_accounted_tick) * source.input_flow_limit * fraction
+        game.tick = tick
+        return Scheduler.run(tick, Runtime.visit, Runtime.after_visit)
+    end
+    settle(1, 1)
+    assert(building.next_due_tick == 12 and building.pending_ordinary_tick == 61)
+    local observations, carry = building.slot_observations, building.preservation_remainder
+    local slots, left, checks = settle(12, stalled and 0.25 or 1)
+    assert(slots == 0 and left == 4 and checks == 1 and scans == 1)
+    assert(building.last_scan_tick == 1 and building.last_accounted_tick == 12)
+    assert(building.next_due_tick == 61 and not building.pending_ordinary_tick)
+    assert(building.slot_observations == observations and building.preservation_remainder == carry)
+    assert(stack.spoil_tick == 600 and building.earliest_spoil_tick == 600)
+    close(building.interface.input_flow_limit, (stalled and 200000 or 50000) / 60)
+    local pending_credit = building.pending_preservation
+    close(pending_credit, 0.8 * 11 * (1 - (11 / 120) / (stalled and 23 or 46)))
+    game.tick = 13
+    Runtime.on_tick{tick = game.tick}
+    assert(building.last_accounted_tick == 12 and scans == 1)
+
+    -- Rebuild discovery from the last scan, preserving unspent credit.
+    discovery_item.spoil_ticks = 51
+    Runtime.init()
+    assert(building.next_due_tick == 51 and building.pending_preservation == pending_credit)
+    for i, tick in ipairs({51, 101}) do
+        slots, left, checks = settle(tick, 1)
+        assert(slots == 1 and left == 3 and checks == 0 and scans == i + 1)
+        assert(building.last_scan_tick == tick and not building.pending_preservation)
+        -- Area above 5°C is a 12-tick triangle plus the optional 11-tick hold.
+        local area = 12 * 0.1 / 2 + (stalled and 11 * 11 / 120 or 0)
+        local expected = 0.8 * (tick - area / 23)
+        assert(stack.spoil_tick == 600 + math.floor(expected))
+        close(building.preservation_remainder, expected - math.floor(expected))
+    end
+end
+print("Power-only checks and single settlement across rebuild passed.")
 
 -- A full two-tick buffer collected over three elapsed ticks.
 storage, game.tick, technology = {}, 0, nil
@@ -390,26 +440,75 @@ discovery_item.spoil_ticks = 60
 Scheduler.init()
 assert(tied.next_due_tick == 60 and not tied.pending_ordinary_tick)
 
--- A missed extra check respects a newly found earlier spoil deadline.
+-- A cooling prediction tied with discovery survives a rebuild. Both tasks
+-- settle together at the deadline even with spare capacity one tick earlier.
+setup_scheduler()
+local combined = register(1, normal)
+Scheduler.run(1, function() return nil, 40 end)
+discovery_item.spoil_ticks = 41
+Scheduler.init()
+assert(combined.next_due_tick == 41 and combined.pending_ordinary_tick == 41)
+Scheduler.run(40, function() error("Tied cooling check ran early") end)
+used, remaining, power = Scheduler.run(41, function(_, _, _, timers, scan) assert(timers and scan) end)
+assert(used == 2 and remaining == 18 and power == 0 and combined.last_scan_tick == 41)
+
+-- A missed extra check respects the scan's earlier spoil deadline.
 -- When a backlog spans both deadlines, account once from the actual visit.
 setup_scheduler()
 local short = register(1, normal)
 local late = register(2, normal)
-Scheduler.run(1, function() return nil, 20 end)
-Scheduler.run(21, function(id)
-    if id == 1 then return 32, 1 end
+Scheduler.run(1, function(id) return id == 1 and 32 or nil, 20 end)
+used, remaining, power = Scheduler.run(21, function(_, _, _, timers, scan)
+    assert(timers and scan == false)
     return nil, 1
 end)
+assert(used == 0 and remaining == 20 and power == 2)
+assert(short.earliest_spoil_tick == 32 and short.last_scan_tick == 1)
 assert(short.next_due_tick == 31 and late.next_due_tick == 61)
 Scheduler.run(31, function() return nil, 2 end)
 assert(short.next_due_tick == 33 and short.pending_ordinary_tick == 91)
 local count = 0
-Scheduler.run(95, function()
+used, remaining, power = Scheduler.run(95, function(_, _, _, _, scan)
+    assert(scan)
     count = count + 1
     return nil, 10
 end)
+assert(used == 4 and power == 0 and short.last_scan_tick == 95 and late.last_scan_tick == 95)
 assert(count == 2 and short.next_due_tick == 105 and short.pending_ordinary_tick == 155)
 print("Tied, shortened and late cooling deadline tests passed.")
+
+-- Spend all scan slots before power work, then reverse the order. After
+-- 64 checks a scan in fifth place fits, while sixth place waits one tick.
+for _, excess in ipairs({0, 4, 5}) do
+    setup_scheduler()
+    local limit = storage.facility_scheduler.power_checks_per_tick
+    assert(limit == 64)
+    local last = limit + excess
+    local offset = excess == 0 and 4 or 0
+    for tick = 1, math.ceil(last / 10) do
+        for id = (tick - 1) * 10 + 1, math.min(tick * 10, last) do
+            register(offset + id, normal, tick - 1)
+        end
+        Scheduler.run(tick, function() return nil, 40 - tick end)
+    end
+    local first_scan = excess == 0 and 1 or last + 1
+    for id = first_scan, first_scan + 3 do register(id, rare, 39) end
+    local seen = {}
+    local function observe(id, _, _, _, scan)
+        assert(not seen[id] and scan == (id >= first_scan and id < first_scan + 4))
+        seen[id] = true
+    end
+    used, remaining, power = Scheduler.run(40, observe)
+    assert(power == limit and used == (excess == 5 and 0 or 20))
+    for id = limit + 1, last do
+        assert(not seen[id] and storage.thermal_facilities[id].next_due_tick == 40)
+    end
+    Scheduler.run(40, function() error("Repeated work on the same tick") end)
+    used, remaining, power = Scheduler.run(41, observe)
+    assert(power == excess and used == (excess == 5 and 20 or 0))
+    for id = 1, last + 4 do assert(seen[id]) end
+end
+print("Independent power allowance, scan fit and backlog progress passed.")
 
 local function check_order(tick, expected, slots, spoil_tick)
     local order = {}

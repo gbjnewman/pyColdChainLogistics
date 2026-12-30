@@ -63,16 +63,17 @@ end
 local function check_container(p, t)
     if t == 1 then
         local state = rig.state(p.entity)
-        assert(state.interface == p.interface and state.last_accounted_tick == p.deadline,
+        assert(state.interface == p.interface and state.last_accounted_tick == p.deadline
+            and state.last_scan_tick == p.deadline,
             "First visit or interface lost during reload")
     elseif t == 1500 then
         check_draw(p.entity, p.watts)
         local partial = check_draw(p.partial, p.watts / 2)
-        p.partial_tick = partial.last_accounted_tick - storage.start
+        p.partial_tick = partial.last_scan_tick - storage.start
         p.partial_drop = 28 - partial.temperature
     elseif t == 2000 then
         local partial = rig.state(p.partial)
-        local elapsed = partial.last_accounted_tick - storage.start
+        local elapsed = partial.last_scan_tick - storage.start
         near("half-power cooling", partial.temperature, 28 - elapsed / 360, 0.05)
         -- Integrate the measured temperature drops over the first two scans.
         -- Between 28°C and 5°C the prevented fraction is 0.8 * drop / 23.
@@ -85,9 +86,34 @@ local function check_container(p, t)
         near("half-power credit", saved + partial.preservation_remainder, expected, 1e-6)
         log(string.format("[CC-SHED] %s half-power credit=%d remainder=%.9f expected=%.9f",
             p.role, saved, partial.preservation_remainder, expected))
+
+        -- Insert a new stack between the last scan and the cooling check.
+        local state = rig.state(p.entity)
+        p.scan, p.cooling = state.last_scan_tick, state.next_due_tick
+        p.above_target = state.temperature - 5
+        p.remainder = state.preservation_remainder
+        p.expiry = p.cold[p.cargo_slot].spoil_tick
+        assert(p.cold[4].set_stack{name = "agar", count = 1})
+        p.arrival_expiry = p.cold[4].spoil_tick
+    elseif game.tick == p.cooling then
+        local state = rig.state(p.entity)
+        assert(state.last_accounted_tick == game.tick and state.temperature == 5)
+        assert(state.last_scan_tick == p.scan and state.preservation_remainder == p.remainder
+            and p.cold[p.cargo_slot].spoil_tick == p.expiry, "Cooling check applied cargo credit")
+        -- Full power cools at 1/120 degree per tick, then holds at 5 degrees.
+        local elapsed = game.tick - p.scan
+        local moving = math.min(elapsed, p.above_target * 120)
+        p.pending = 0.8 * (elapsed - moving * p.above_target / 46)
+        near("credit held until scan", state.pending_preservation, p.pending, 1e-6)
     elseif t == 3700 then
         local state = rig.state(p.entity)
         near("operating temperature", state.temperature, 5, 0.001)
+        assert(state.last_scan_tick > p.cooling and not state.pending_preservation)
+        local saved = p.cold[p.cargo_slot].spoil_tick - p.expiry
+        near("combined cooling and maintenance credit", saved + state.preservation_remainder - p.remainder,
+            p.pending + 0.8 * (state.last_scan_tick - p.cooling), 1e-6)
+        assert(p.cold[4].spoil_tick == p.arrival_expiry, "Cooling check counted as a cargo observation")
+        p.cold[4].clear()
         for _, inv in ipairs({p.cold, p.ordinary}) do
             local filter = inv.get_filter(p.cargo_slot)
             assert(filter and (filter == "agar" or filter.name == "agar"), "Lost slot filter")
@@ -98,7 +124,7 @@ local function check_container(p, t)
         p.cold_start = p.cold[p.cargo_slot].spoil_percent
         p.ordinary_start = p.ordinary[p.cargo_slot].spoil_percent
         assert(p.cold_start < p.ordinary_start, "No cooldown preservation on " .. p.role)
-        p.visit = state.last_accounted_tick
+        p.visit = state.last_scan_tick
     elseif t == 5000 then
         check_draw(p.entity, p.watts / 4)
     elseif t == 5500 then
@@ -107,7 +133,7 @@ local function check_container(p, t)
         local duration = cargo.prototype.get_spoil_ticks(cargo.quality)
         local normal_age = (p.ordinary[p.cargo_slot].spoil_percent - p.ordinary_start) * duration
         local cold_age = (cargo.spoil_percent - p.cold_start) * duration
-        local interval = state.last_accounted_tick - p.visit
+        local interval = state.last_scan_tick - p.visit
         assert(interval > 0, "No maintenance visit")
         near("maintenance ageing credit", normal_age - cold_age, 0.8 * interval, 2)
         for _, inv in ipairs({p.cold, p.ordinary}) do
@@ -134,7 +160,7 @@ local function check_container(p, t)
         if state.next_due_tick - game.tick > 180 then return end
         local slot = p.cold[3]
         slot.set_stack{name = "petri-dish-bacteria", count = 1}
-        p.discovery = state.next_due_tick - state.last_accounted_tick
+        p.discovery = state.next_due_tick - state.last_scan_tick
         slot.spoil_tick = state.next_due_tick + 120
         p.before = slot.spoil_tick
     elseif p.before and not p.expired then
@@ -148,7 +174,7 @@ local function check_container(p, t)
         assert(slot.valid_for_read and slot.name == "petri-dish-bacteria", "Unexpected spoilage result")
         assert(t < 24950, "Refrigerated bacteria failed to spoil")
         local state = rig.state(p.entity)
-        if state.last_accounted_tick ~= game.tick or slot.spoil_tick <= game.tick then return end
+        if state.last_scan_tick ~= game.tick or slot.spoil_tick <= game.tick then return end
         assert(state.next_due_tick == slot.spoil_tick - 1, "Lost the native expiry deadline")
         local remainder = state.preservation_remainder
         assert(remainder >= 0 and remainder < 1)

@@ -56,7 +56,7 @@ local function build(i)
 end
 
 local function observe(t)
-    local m = remote.call("cc-workload", "snapshot", game.tick)
+    local m = remote.call("cc-workload", "snapshot", game.tick, t == restore)
     local live, saved = 0, 0
     for _, sample in ipairs(storage.samples) do
         local inv = sample.inventory
@@ -70,10 +70,12 @@ local function observe(t)
     end
     m.tick, m.samples, m.live = t, #storage.samples, live
     if m.samples > 0 then m.saved = saved / m.samples end
-    log("[S5] snapshot " .. helpers.table_to_json(m))
     if t == case.finish then
         assert(m.first == case.count, "Expected every facility to receive service")
+        m.recovery_limit = case.finish - restore
+        m.recovery_timeout = m.recovery_ticks == nil
     end
+    log("[S5] snapshot " .. helpers.table_to_json(m))
 end
 
 script.on_event(defines.events.on_tick, function(event)
@@ -88,7 +90,7 @@ script.on_event(defines.events.on_tick, function(event)
         assert(storage.built == case.count)
         if remote.interfaces["cc-workload"] then
             local snapshot = remote.call("cc-workload", "snapshot", game.tick)
-            assert(snapshot.first == case.count and snapshot.visits == case.count,
+            assert(snapshot.first == case.count and snapshot.scans == case.count and snapshot.visits == case.count,
                 "Save checkpoint needs exactly one scan of each facility")
         elseif game.is_multiplayer() then
             -- Pause the loopback server until the runner requests a clean save.

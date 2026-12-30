@@ -1,5 +1,6 @@
 -- Alternate control.lua for a fresh map with only one placement batch.
 local rig = require("rig")
+local checkpoint = require("checkpoint")
 local joules_per_tick = 400000 / 60
 local resumed = false
 
@@ -44,20 +45,38 @@ script.on_event(defines.events.on_tick, function(event)
     local t = event.tick - storage.start
     if t == 0 then return end
     local q, batch = storage.q, storage.batch
-    if t == 1 and not resumed then
-        -- The loopback server runs without instrument mode. Inspect native
-        -- buffers here and let the runner save the paused map on shutdown.
-        assert(not storage.checkpoint and not remote.interfaces["cc-shed-test"], "Expected the loopback server")
-        for i, building in ipairs(batch) do
-            near("first tick buffer " .. i, building.interface.energy, i <= q and 0 or joules_per_tick)
+    -- The loopback server runs without instrument mode. Let the runner
+    -- save the paused map on shutdown at the selected checkpoint.
+    if not remote.interfaces["cc-shed-test"] then
+        if t ~= checkpoint then return end
+        if t == 1 then
+            for i, building in ipairs(batch) do
+                near("first tick buffer " .. i, building.interface.energy, i <= q and 0 or joules_per_tick)
+            end
         end
-        storage.checkpoint = true
+        storage.checkpoint = t
         game.tick_paused = true
-        log(string.format("[CC-SHED] checkpoint tick=1 visited=%d waiting=%d", q, q + 1))
+        log("[CC-SHED] checkpoint tick=" .. t)
         return
     end
-
-    assert(resumed, "Expected the saved backlog")
+    assert(resumed == checkpoint, "Expected the saved checkpoint")
+    if resumed == 2760 then
+        local first = rig.state(batch[1].entity)
+        if t == 2761 then
+            local elapsed = first.last_scan_tick - storage.start
+            assert(first.last_accounted_tick == storage.start + 2760 and elapsed < 2760)
+            near("pending credit after reload", first.pending_preservation, (2760 ^ 2 - elapsed ^ 2) / 6900)
+            log(string.format("[CC-SHED] reload pending=%.9f", first.pending_preservation))
+        elseif first.last_scan_tick == event.tick then
+            local resident = batch[1].entity.get_inventory(defines.inventory.chest)[1]
+            local saved = resident.spoil_tick - storage.initial_expiry
+            assert(not first.pending_preservation)
+            near("settled credit after reload", saved + first.preservation_remainder,
+                2760 ^ 2 / 6900 + 0.8 * (t - 2760))
+            log(string.format("[CC-SHED] PASS pending credit settled tick=%d saved=%d", t, saved))
+        end
+        return
+    end
     if t == 2 or t == 3 then
         if t == 2 then
             -- Full cooling from 28°C prevents 0.8 * t² / (2 * 23 * 120) ticks of ageing.
@@ -76,11 +95,13 @@ script.on_event(defines.events.on_tick, function(event)
             assert(state.heap_size == #batch and state.interface == building.interface)
             local first = math.ceil(i / q)
             if first > t then
-                assert(state.last_accounted_tick == storage.start and state.next_due_tick == storage.start + 1)
+                assert(not state.last_scan_tick and state.last_accounted_tick == storage.start
+                    and state.next_due_tick == storage.start + 1)
                 near("saturated buffer", state.interface.energy, 2 * joules_per_tick)
                 near("capacity", state.interface.electric_buffer_size, 2 * joules_per_tick)
             else
-                assert(state.last_accounted_tick == storage.start + first and state.next_due_tick > event.tick)
+                assert(state.last_scan_tick == storage.start + first and state.last_accounted_tick == state.last_scan_tick
+                    and state.next_due_tick > event.tick)
                 assert(state.collection_overdue == (first == 3), "Unexpected overdue state for " .. i)
                 near("refill", state.interface.energy, (t - first) * joules_per_tick)
                 -- Full power cools 1/120°C per tick. The final building
@@ -97,12 +118,12 @@ script.on_event(defines.events.on_tick, function(event)
         if t == 3 then storage.follow_up = last.next_due_tick end
     elseif event.tick == storage.follow_up then
         local last = rig.state(batch[#batch].entity)
-        assert(last.last_accounted_tick > storage.start + 3 and not last.collection_overdue)
+        assert(last.last_scan_tick > storage.start + 3 and not last.collection_overdue)
         local inv = batch[1].entity.get_inventory(defines.inventory.chest)
         assert(inv[1].spoil_tick > storage.initial_expiry, "Resident lost its observation on reload")
         assert(inv[2].spoil_tick == storage.initial_expiry, "Post-reload arrival received past credit")
         local first = rig.state(batch[1].entity)
-        local elapsed = first.last_accounted_tick - storage.start
+        local elapsed = first.last_scan_tick - storage.start
         local saved = inv[1].spoil_tick - storage.initial_expiry
         near("resident credit after reload", saved + first.preservation_remainder, elapsed ^ 2 / 6900)
         log(string.format("[CC-SHED] reload resident credit=%d arrival credit=0 remainder=%.9f",

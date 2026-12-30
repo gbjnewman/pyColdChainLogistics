@@ -229,9 +229,9 @@ function M.remove(unit_number)
     return true
 end
 
--- Scheduler visit: account for elapsed energy and capture the earliest
--- post-preservation spoil deadline in the same whole-container scan.
-function M.visit(unit_number, state, tick, spoil_ticks_by_item)
+-- Every visit accounts for one electrical interval. Only a scan consumes
+-- the credit accumulated since the previous inventory pass.
+function M.visit(unit_number, state, tick, spoil_ticks_by_item, scan)
     local entity = state.entity
     if not entity.valid then
         M.remove(unit_number)
@@ -248,12 +248,17 @@ function M.visit(unit_number, state, tick, spoil_ticks_by_item)
     state.collection_overdue = overdue
 
     local earliest
-    if spoil_ticks_by_item then
+    if scan then
+        credit = credit + (state.pending_preservation or 0)
         local inventory = assert(entity.get_inventory(defines.inventory.chest),
             "Missing stationary container inventory")
         earliest, state.slot_observations, state.preservation_remainder = Preservation.apply(
             inventory, credit, tick, spoil_ticks_by_item, state.slot_observations, state.preservation_remainder)
+        state.pending_preservation = nil
+    elseif spoil_ticks_by_item then
+        state.pending_preservation = (state.pending_preservation or 0) + credit
     else
+        state.pending_preservation = nil
         state.slot_observations = nil
         state.preservation_remainder = nil
     end

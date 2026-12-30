@@ -23,6 +23,9 @@ if script.mod_name == "pyColdChainLogistics" then
                 temperature = state.temperature,
                 preservation_remainder = state.preservation_remainder,
                 last_accounted_tick = state.last_accounted_tick,
+                last_scan_tick = state.last_scan_tick,
+                pending_preservation = state.pending_preservation,
+                pending_ordinary_tick = state.pending_ordinary_tick,
                 next_due_tick = state.next_due_tick,
                 interface = state.interface
             }

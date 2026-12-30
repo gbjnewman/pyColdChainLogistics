@@ -15,7 +15,8 @@ from compatibility import DIAGNOSTIC, PROFILE, prepare, save_checkpoint
 ROOT = Path(os.environ["RUNNER_TEMP"]) / "workload"
 COUNT = int(os.environ["FACILITIES"])
 QUALITY = os.environ["QUALITY"] == "on"
-BASELINE = os.environ["BASELINE"]
+PAIR = os.environ["BASELINE"]
+BASELINE, CANDIDATE = ("s1", "s2") if PAIR == "s1-s2" else (PAIR, "current")
 STALL_PROBE = os.environ.get("STALL_PROBE") == "true"
 FINISH = 14400
 REPEATS = 2
@@ -86,13 +87,14 @@ def compare(revision, spread, empty=False):
     directory = ROOT / (f"{revision}-{spread}" + ("-empty" if empty else ""))
     prepare(directory, QUALITY, diagnostic=True, decay=True)
     mods = directory / "mods"
-    if revision == BASELINE:
-        shutil.copyfile(Path("baseline/dist") / PACKAGE, mods / PACKAGE)
+    if revision != "current":
+        source = "baseline" if revision == BASELINE else "s2"
+        shutil.copyfile(Path(source) / "dist" / PACKAGE, mods / PACKAGE)
     fixture = mods / f"{DIAGNOSTIC}_1.0.0"
     shutil.copytree("tests/workload", fixture, dirs_exist_ok=True)
     # In the batch map every first visit fits before tick 600, and no second
     # visit is due yet. Keep the server save separate from all timing runs.
-    checkpoint = 600 if COUNT == 1000 and spread == 1 else None
+    checkpoint = 600 if PAIR in ("s7-flat", "pre-s7") and COUNT == 1000 and spread == 1 else None
     (fixture / "workload.lua").write_text(
         f"return {{count={COUNT}, spread={spread}, finish={FINISH}, "
         f"checkpoint={checkpoint or 'nil'}, empty={str(empty).lower()}}}\n")
@@ -101,8 +103,12 @@ def compare(revision, spread, empty=False):
     benchmark = ["--benchmark", save, "--benchmark-ticks", str(FINISH + 1)]
     observed = run(directory, "observe", "--instrument-mod", DIAGNOSTIC, *benchmark)
     snapshots = [json.loads(line.split("[S5] snapshot ")[1]) for line in observed if "[S5] snapshot " in line]
-    if len(snapshots) != 4 or snapshots[-1]["tick"] != FINISH:
+    if [s["tick"] for s in snapshots] != [2402, 5400, 9000, FINISH]:
         raise SystemExit("Missing scheduler observations")
+    final = snapshots[-1]
+    if final["scans"] + final["power_only"] != final["visits"]:
+        raise SystemExit("Inconsistent scheduler work totals")
+    final["overdue_after_restore"] = final["overdue"] - snapshots[2]["overdue"]
     timed = run(directory, "timing", *benchmark, "--benchmark-runs", str(REPEATS),
                 "--benchmark-verbose", "all" if detailed else "wholeUpdate,scriptUpdate")
     if sum("[S5] complete" in line for line in timed) != REPEATS:
@@ -125,7 +131,7 @@ def compare(revision, spread, empty=False):
 
 if __name__ == "__main__":
     # Reverse the order for the second pair to spread first-run effects.
-    for spread, versions in [(1, (BASELINE, "current")), (1800, ("current", BASELINE))]:
+    for spread, versions in [(1, (BASELINE, CANDIDATE)), (1800, (CANDIDATE, BASELINE))]:
         for revision in versions:
             compare(revision, spread)
     if STALL_PROBE:

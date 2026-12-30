@@ -47,10 +47,11 @@ end
 
 local function start(r, t)
     local a = rig.state(r.a)
-    if a.temperature > 5 then return end
+    -- Start after an actual scan so the release is aligned with the cargo cycle.
+    if a.temperature > 5 or a.last_scan_tick ~= game.tick then return end
     local b, single = rig.state(r.b), rig.state(r.single)
-    assert(a.last_accounted_tick == game.tick and single.last_accounted_tick == game.tick)
-    assert(single.temperature == 5 and b.temperature == 5 and b.last_accounted_tick < game.tick)
+    assert(single.last_scan_tick == game.tick)
+    assert(single.temperature == 5 and b.temperature == 5 and b.last_scan_tick < game.tick)
     for _, entity in ipairs({r.ordinary, r.single, r.a}) do
         assert(entity.insert{name = "agar", count = 1, spoil_percent = 0.8} == 1)
     end
@@ -76,7 +77,7 @@ local function transfer(r, t)
         r.arrival = t
     end
     local state = rig.state(r.to)
-    if state.last_accounted_tick ~= game.tick then return end
+    if state.last_scan_tick ~= game.tick then return end
     assert(state.temperature == 5, "Expected a cooled visit after delivery")
     local back = r.to == r.a
     log(string.format("[CC-SHED] circulation to=%s release=%d pickup=%d arrival=%d visit=%d remaining=%d",
