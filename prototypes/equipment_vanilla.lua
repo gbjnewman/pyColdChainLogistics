@@ -42,7 +42,9 @@ if #missing > 0 then
 end
 
 -- Stack Inserter is an optional Space Age source prototype.
-if (data.raw.inserter["stack-inserter"] ~= nil) ~= (data.raw.item["stack-inserter"] ~= nil) then
+local stack_entity = data.raw.inserter["stack-inserter"] ~= nil
+local stack_item = data.raw.item["stack-inserter"] ~= nil
+if stack_entity ~= stack_item then
     error("[Py Cold Chain] Incomplete Space Age Stack Inserter prototype pair")
 end
 Equipment.add_shared("stack-inserter")
@@ -126,5 +128,4 @@ Equipment.machine(cryogenic, Pods.unpacker, "h[cc-unpacker]", {
 data:extend({thermal, cryogenic})
 
 log("[Py Cold Chain] Vanilla equipment prototypes and recipes added: Cooling Unit, "
-    .. "Refrigerated Steel Chest, Freezer Steel Chest, "
-    .. "Empty Pod, Packer and Unpacker.")
+    .. "Refrigerated Steel Chest, Freezer Steel Chest, Empty Pod, Packer and Unpacker.")

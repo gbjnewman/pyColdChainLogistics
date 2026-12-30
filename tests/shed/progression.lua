@@ -4,8 +4,18 @@ local M = {}
 local thermal = "cc-thermal-engineering"
 local cryogenic = "cc-cryogenic-engineering"
 
+local function describe(tech)
+    local prerequisites, packs = {}, {}
+    for id in pairs(tech.prerequisites) do prerequisites[#prerequisites + 1] = id end
+    for _, pack in pairs(tech.research_unit_ingredients) do packs[#packs + 1] = pack.name .. "*" .. pack.amount end
+    log("[CC-SHED] gate=" .. tech.name .. " prerequisites=" .. table.concat(prerequisites, ",")
+        .. " packs=" .. table.concat(packs, ","))
+end
+
 local function check_gate(name, prerequisites, packs)
     local gate = assert(prototypes.technology[name], "Missing " .. name)
+    describe(gate)
+    for _, tech in pairs(gate.prerequisites) do describe(tech) end
     local required, allowed = {}, {}
     for _, id in ipairs(prerequisites) do
         assert(gate.prerequisites[id], name .. " missing prerequisite " .. id)
@@ -38,15 +48,16 @@ local function check_gate(name, prerequisites, packs)
         paths[tech.name] = kind
         return true
     end
-    local ok, reason = visit(gate, "required")
-    assert(ok, reason)
-    log("[CC-SHED] gate=" .. name .. " prerequisites=" .. table.concat(prerequisites, ",")
-        .. " packs=" .. table.concat(packs, ","))
+    for _, parent in pairs(gate.prerequisites) do
+        local ok, reason = visit(parent, "required")
+        if not ok then log("[CC-SHED] " .. name .. " blocked=" .. reason) end
+    end
+    local _, gate_error = visit(gate, "required")
     return function(tech)
         local available, blocker = visit(tech, "side")
         if available then return paths[tech.name] end
         return nil, blocker
-    end
+    end, gate_error
 end
 
 local function producer(recipe, item)
@@ -60,15 +71,17 @@ local function producer(recipe, item)
     return true
 end
 
-local function check_inputs(gate, path, owners)
-    local inputs = {}
+local function check_inputs(gate, path, owners, expected_unlocks)
+    local inputs, unlocks = {}, 0
     for _, effect in pairs(prototypes.technology[gate].effects) do
         if effect.type == "unlock-recipe" then
+            unlocks = unlocks + 1
             for _, ingredient in pairs(prototypes.recipe[effect.recipe].ingredients) do
                 inputs[ingredient.name] = {}
             end
         end
     end
+    assert(unlocks == expected_unlocks, gate .. " unexpected unlocks " .. serpent.line(prototypes.technology[gate].effects))
     -- A product can have many recipes with unrelated names and unlocks.
     for name, recipe in pairs(prototypes.recipe) do
         for _, product in pairs(recipe.products) do
@@ -96,7 +109,7 @@ local function check_inputs(gate, path, owners)
         end
         log("[CC-SHED] " .. gate .. " input=" .. item .. " " .. kind .. "=" .. source)
     end
-    assert(#missing == 0, gate .. " missing early sources for " .. table.concat(missing, ", "))
+    if #missing > 0 then return gate .. " missing early sources for " .. table.concat(missing, ", ") end
 end
 
 function M.check(py)
@@ -110,13 +123,21 @@ function M.check(py)
             end
         end
     end
-    local local_path = check_gate(thermal, py and {"ceramic", "electronics", "py-warehouse-research"}
+    local local_path, local_error = check_gate(thermal, py and {"ceramic", "electronics", "py-warehouse-research"}
         or {"steel-processing", "electronics"}, {"automation-science-pack"})
-    local cold_path = check_gate(cryogenic, py and {thermal, "py-science-pack-1"}
+    if py and local_error then
+        for _, name in ipairs({"py-shed-basic", "py-storehouse-basic", "py-warehouse-basic"}) do
+            local recipe = prototypes.recipe[name]
+            if recipe then log("[CC-SHED] " .. name .. " ingredients=" .. serpent.line(recipe.ingredients)) end
+        end
+    end
+    local local_inputs = check_inputs(thermal, local_path, owners, py and 3 or 2)
+    local cold_path, cold_error = check_gate(cryogenic, py and {thermal, "py-science-pack-1"}
         or {thermal, "battery", "chemical-science-pack"}, py and {"automation-science-pack", "py-science-pack-1"}
         or {"automation-science-pack", "logistic-science-pack", "chemical-science-pack"})
-    check_inputs(thermal, local_path, owners)
-    check_inputs(cryogenic, cold_path, owners)
+    local cold_inputs = check_inputs(cryogenic, cold_path, owners, 4)
+    local failure = local_error or cold_error or local_inputs or cold_inputs
+    assert(not failure, failure)
     log("[CC-SHED] PASS progression")
     return owners
 end
