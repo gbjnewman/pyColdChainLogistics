@@ -76,11 +76,13 @@ script.on_event(defines.events.on_tick, function(event)
             assert(state.heap_size == #batch and state.interface == building.interface)
             local first = math.ceil(i / q)
             if first > t then
-                assert(state.last_accounted_tick == storage.start and state.next_due_tick == storage.start + 1)
+                assert(not state.last_scan_tick and state.last_accounted_tick == storage.start
+                    and state.next_due_tick == storage.start + 1)
                 near("saturated buffer", state.interface.energy, 2 * joules_per_tick)
                 near("capacity", state.interface.electric_buffer_size, 2 * joules_per_tick)
             else
-                assert(state.last_accounted_tick == storage.start + first and state.next_due_tick > event.tick)
+                assert(state.last_scan_tick == storage.start + first and state.last_accounted_tick == state.last_scan_tick
+                    and state.next_due_tick > event.tick)
                 assert(state.collection_overdue == (first == 3), "Unexpected overdue state for " .. i)
                 near("refill", state.interface.energy, (t - first) * joules_per_tick)
                 -- Full power cools 1/120°C per tick. The final building
@@ -97,12 +99,12 @@ script.on_event(defines.events.on_tick, function(event)
         if t == 3 then storage.follow_up = last.next_due_tick end
     elseif event.tick == storage.follow_up then
         local last = rig.state(batch[#batch].entity)
-        assert(last.last_accounted_tick > storage.start + 3 and not last.collection_overdue)
+        assert(last.last_scan_tick > storage.start + 3 and not last.collection_overdue)
         local inv = batch[1].entity.get_inventory(defines.inventory.chest)
         assert(inv[1].spoil_tick > storage.initial_expiry, "Resident lost its observation on reload")
         assert(inv[2].spoil_tick == storage.initial_expiry, "Post-reload arrival received past credit")
         local first = rig.state(batch[1].entity)
-        local elapsed = first.last_accounted_tick - storage.start
+        local elapsed = first.last_scan_tick - storage.start
         local saved = inv[1].spoil_tick - storage.initial_expiry
         near("resident credit after reload", saved + first.preservation_remainder, elapsed ^ 2 / 6900)
         log(string.format("[CC-SHED] reload resident credit=%d arrival credit=0 remainder=%.9f",

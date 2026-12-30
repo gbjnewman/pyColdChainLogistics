@@ -6,6 +6,9 @@ local M = {}
 local MAX_CANDIDATES = 5
 local MAX_EARLY_LEAD_TICKS = 4
 local SLOT_BUDGET_MULTIPLIER = 4
+-- Independent of the scan allowance. A cooling wave can settle at most
+-- this many extra electrical windows per tick, even with decay disabled.
+local POWER_CHECKS_PER_TICK = 64
 
 local FACILITY_INVENTORIES = {
     ["cc-refrigerated-shed"] = {defines.inventory.chest},
@@ -81,38 +84,38 @@ local function build_spoil_cache(qualities)
     return minimum and durations, minimum
 end
 
-local function ordinary_due_tick(facility, earliest_spoil_tick, minimum_spoil_ticks)
-    local last = facility.last_accounted_tick
-    local due = earliest_spoil_tick and (earliest_spoil_tick - 1) or nil
+local function ordinary_due_tick(facility, minimum_spoil_ticks)
     if minimum_spoil_ticks then
-        local discovery_due = last + minimum_spoil_ticks - 1
-        if not due or discovery_due < due then due = discovery_due end
+        -- Before the first scan (and in S8 saves) only the accounting tick exists.
+        local last = facility.last_scan_tick or facility.last_accounted_tick
+        local discovery = last + minimum_spoil_ticks - 1
+        local expiry = facility.earliest_spoil_tick
+        return expiry and math.min(discovery, expiry - 1) or discovery
     end
     -- Without any eligible spoilable prototypes, a thermal-only facility
     -- still needs to account for its electricity. The thermal owner supplies
     -- the full-power warm-to-target interval, not a fixed polling cadence.
-    if not due and facility.thermal_interval_ticks then
-        due = last + facility.thermal_interval_ticks
+    if facility.thermal_interval_ticks then
+        return facility.last_accounted_tick + facility.thermal_interval_ticks
     end
-    return due
 end
 
 -- A pending ordinary deadline marks a cooling check, including a tie.
 -- Only the selected deadline goes in the heap.
 local function schedule_next(facility, minimum_spoil_ticks, cooling_ticks)
     local tick = facility.last_accounted_tick
-    local due = ordinary_due_tick(facility, facility.earliest_spoil_tick, minimum_spoil_ticks)
     local pending = facility.pending_ordinary_tick
     facility.pending_ordinary_tick = nil
-    if cooling_ticks then
-        if pending and tick < pending then
-            -- The extra visit fell short. Wait for ordinary work before
-            -- predicting again, even if the grid holds just above target.
-            due = math.min(pending, due)
-        elseif tick + cooling_ticks <= due then
-            facility.pending_ordinary_tick = due
-            due = tick + cooling_ticks
-        end
+    -- An extra check consumes the one prediction for this interval. Keep
+    -- the original deadline whether or not the grid delivered enough power.
+    if pending and tick < pending then
+        facility.next_due_tick = pending
+        return
+    end
+    local due = ordinary_due_tick(facility, minimum_spoil_ticks)
+    if cooling_ticks and due and tick + cooling_ticks <= due then
+        facility.pending_ordinary_tick = due
+        due = tick + cooling_ticks
     end
     facility.next_due_tick = due
 end
@@ -208,11 +211,11 @@ local function remove_from_heap(heap_state, facility)
     end
 end
 
-local function select_candidate(heap_state, latest_due_tick, remaining_slots, tick)
+local function select_candidate(heap_state, latest_due_tick, remaining_slots, remaining_power, tick)
     local registry = storage.thermal_facilities
     local skipped
     local inspected = 0
-    local selected_id = nil
+    local selected_id, selected_scan
 
     while #heap_state.heap > 0 and inspected < MAX_CANDIDATES do
         local unit_number = heap_state.heap[1]
@@ -225,11 +228,14 @@ local function select_candidate(heap_state, latest_due_tick, remaining_slots, ti
         else
             pop(heap_state)
             inspected = inspected + 1
-            -- A prediction needs the full collection interval. It still
-            -- counts towards the five candidates inspected for early work.
-            local early_cooling = facility.pending_ordinary_tick and facility.next_due_tick > tick
-            if not early_cooling and facility.scan_cost <= remaining_slots and facility.last_accounted_tick < tick then
-                selected_id = unit_number
+            -- A tie or a late visit spanning both deadlines needs just one
+            -- scan. Only ordinary inventory work may use spare slots early.
+            local pending = facility.pending_ordinary_tick
+            local scan = heap_state.minimum_spoil_ticks ~= nil and (not pending or tick >= pending)
+            local ready = facility.next_due_tick <= tick or (scan and not pending)
+            local fits = (scan and facility.scan_cost <= remaining_slots) or (not scan and remaining_power > 0)
+            if ready and fits and facility.last_accounted_tick < tick then
+                selected_id, selected_scan = unit_number, scan
                 break
             end
             skipped = skipped or {}
@@ -243,7 +249,7 @@ local function select_candidate(heap_state, latest_due_tick, remaining_slots, ti
         end
     end
 
-    return selected_id, selected_id and registry[selected_id] or nil
+    return selected_id, selected_id and registry[selected_id] or nil, selected_scan
 end
 
 local function due_work_pending(heap_state, tick)
@@ -266,6 +272,7 @@ function M.init()
         capacity_by_entity = capacities,
         max_scan_slots = maximum_scan,
         slots_per_tick = maximum_scan * SLOT_BUDGET_MULTIPLIER,
+        power_checks_per_tick = POWER_CHECKS_PER_TICK,
         spoil_ticks_by_item = durations,
         minimum_spoil_ticks = minimum
     }
@@ -281,11 +288,7 @@ function M.init()
             facility.scan_cost = cost
             facility.scheduler_registered = true
             facility.last_accounted_tick = facility.last_accounted_tick or game.tick
-            local due = ordinary_due_tick(
-                facility,
-                facility.earliest_spoil_tick,
-                heap_state.minimum_spoil_ticks
-            )
+            local due = ordinary_due_tick(facility, heap_state.minimum_spoil_ticks)
             -- The current EEI buffer was sized for the saved deadline, including
             -- the first scan after placement. Only a visit can extend that window.
             if due and (not facility.next_due_tick or due < facility.next_due_tick) then
@@ -348,9 +351,9 @@ function M.get_slot_budget()
     return storage.facility_scheduler.slots_per_tick
 end
 
--- visit(unit_number, facility_state, tick, spoil_ticks_by_item) applies the elapsed preservation
--- credit in one inventory pass and returns the earliest future native spoil_tick
--- and, while cooling, the ticks to target at full power.
+-- visit(unit_number, facility_state, tick, spoil_ticks_by_item, scan) settles
+-- electricity every time and touches inventory only on a scan. It returns
+-- the earliest live expiry on scans and the full-power time to target.
 -- Return nil if no eligible stack remains, or false if the facility was removed.
 -- after_visit runs only after the new deadline has been selected.
 function M.run(tick, visit, after_visit)
@@ -359,23 +362,27 @@ function M.run(tick, visit, after_visit)
 
     local heap_state = storage.facility_scheduler
     local registry = storage.thermal_facilities
-    if heap_state.last_run_tick == tick then return 0 end
+    if heap_state.last_run_tick == tick then return 0, heap_state.slots_per_tick, 0 end
     heap_state.last_run_tick = tick
     local remaining = heap_state.slots_per_tick
     local first = heap_state.heap[1]
     if not first or registry[first].next_due_tick > tick + MAX_EARLY_LEAD_TICKS then
-        return 0, remaining
+        return 0, remaining, 0
     end
-    local used = 0
+    local power_budget = heap_state.power_checks_per_tick or POWER_CHECKS_PER_TICK
+    local used, power_used = 0, 0
     local visited = {}
     local revisit_due = false
 
-    local function service(unit_number, facility)
+    local function service(unit_number, facility, scan)
         visited[#visited + 1] = {unit_number = unit_number, facility = facility}
-        local cost = facility.scan_cost
-        remaining = remaining - cost
-        used = used + cost
-        local earliest, cooling_ticks = visit(unit_number, facility, tick, heap_state.spoil_ticks_by_item)
+        if scan then
+            remaining = remaining - facility.scan_cost
+            used = used + facility.scan_cost
+        else
+            power_used = power_used + 1
+        end
+        local earliest, cooling_ticks = visit(unit_number, facility, tick, heap_state.spoil_ticks_by_item, scan)
 
         if registry[unit_number] ~= facility or not facility.scheduler_registered then
             return
@@ -388,7 +395,12 @@ function M.run(tick, visit, after_visit)
             "Visit must return a future spoil_tick or nil")
 
         facility.last_accounted_tick = tick
-        facility.earliest_spoil_tick = earliest
+        if scan then
+            facility.last_scan_tick = tick
+            facility.earliest_spoil_tick = earliest
+        elseif not heap_state.minimum_spoil_ticks then
+            facility.earliest_spoil_tick = nil
+        end
         schedule_next(facility, heap_state.minimum_spoil_ticks, cooling_ticks)
         if facility.next_due_tick and facility.next_due_tick <= tick then
             revisit_due = true
@@ -398,10 +410,11 @@ function M.run(tick, visit, after_visit)
 
     local ok, err = pcall(function()
         -- Due facilities always take priority.
-        while remaining > 0 do
-            local unit_number, facility = select_candidate(heap_state, tick, remaining, tick)
+        while remaining > 0 or power_used < power_budget do
+            local unit_number, facility, scan = select_candidate(
+                heap_state, tick, remaining, power_budget - power_used, tick)
             if not unit_number then break end
-            service(unit_number, facility)
+            service(unit_number, facility, scan)
         end
 
         -- Only use residual capacity early when no due work remains.
@@ -416,6 +429,7 @@ function M.run(tick, visit, after_visit)
                 heap_state,
                 tick + lead,
                 remaining,
+                0,
                 tick
             )
             if not unit_number then break end
@@ -424,7 +438,7 @@ function M.run(tick, visit, after_visit)
                 break
             end
 
-            service(unit_number, facility)
+            service(unit_number, facility, true)
         end
     end)
 
@@ -440,7 +454,7 @@ function M.run(tick, visit, after_visit)
     end
 
     if not ok then error(err, 0) end
-    return used, remaining
+    return used, remaining, power_used
 end
 
 return M

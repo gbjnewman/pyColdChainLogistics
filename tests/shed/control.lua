@@ -89,6 +89,8 @@ script.on_event(defines.events.on_tick, function(event)
             local state = rig.state(storage.no_decay)
             assert(state.last_accounted_tick > storage.start + 1 and state.interface.energy > 0
                 and math.abs(state.temperature - 5) < 0.001, "Cooling stopped with decay disabled")
+            assert(not state.last_scan_tick and not state.pending_preservation,
+                "Unexpected inventory work with decay disabled")
             log("[CC-SHED] PASS thermal only")
         end
         return

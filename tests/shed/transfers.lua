@@ -46,7 +46,7 @@ function M.tick(t)
         end
         run.feed, run.visits = t, 0
     elseif not run.release then
-        if state.last_accounted_tick == game.tick then
+        if state.last_scan_tick == game.tick then
             assert(shed.get_item_count("agar") == 1, "Agar missed a visit for " .. sample.name)
             run.visits = run.visits + 1
             run.first_visit, run.last_visit = run.first_visit or t, t
