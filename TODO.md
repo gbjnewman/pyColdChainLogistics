@@ -5,7 +5,7 @@
 **Version target:** 2.0.0 (current released line: 1.4.1).  
 **Status** — Py Sheds and Storehouses use [compact observations](https://github.com/gbjnewman/pyColdChainLogistics/pull/204), [whole-tick expiry credit](https://github.com/gbjnewman/pyColdChainLogistics/pull/205) and [separate power and inventory deadlines](https://github.com/gbjnewman/pyColdChainLogistics/pull/206). Vanilla integration and sealed pod storage remain open.
 
-**Next PR** — Review [S9 recovery and performance](https://github.com/gbjnewman/pyColdChainLogistics/pull/206) before starting [D7](#local-refrigeration-and-progression) on Py recipes and research gates.
+**Current PR** — Resolve the Py warehouse prerequisite in [D7](https://github.com/gbjnewman/pyColdChainLogistics/pull/207) before connecting the vanilla Refrigerated Steel Chest in [V4](#local-refrigeration-and-progression).
 
 ## Delivery order
 
@@ -178,12 +178,14 @@ Keep the existing indexed heap, deterministic order, whole scans and scan budget
   - Limit power-only visits to 64 per tick alongside the existing slot allowance. A scan behind four blocked power checks can still run. A scan behind five waits because the scheduler only inspects five candidates. Skipped work keeps its original deadline.
   - The [paired workload](.github/workflows/scheduler-workload.yml) compares S1 (`7196fb9`) with S2 (`2b5da7e`) and S8 (`e05162f`) with S9. At 100, 1,000 and 10,000 buildings, recovery requires a post-restoration visit to every building, all at 5°C and no overdue work. Record the first such tick or a timeout after 5,400 ticks. A clear queue at one tick does not guarantee sustained recovery.
   - See [PR #206](https://github.com/gbjnewman/pyColdChainLogistics/pull/206) for electrical overruns, recovery, cargo outcomes, peak work and slow ticks. The [gameplay checks](tests/shed/) also cover weak grids and native saves during a backlog and between cooling and the next scan.
+  - All 24 S9 maps recovered within 5,400 ticks, including the two 10,000-building PyHardMode maps that timed out on S8. At 1,000 buildings, all eight maps recorded more electrical overruns (15,239 → 16,345 total). Before changing the limit of 64, compare power-only and combined overruns separately and measure cargo after the next scan.
 
 Review remaining errors and performance before applying the model to more buildings. Keep failures, skipped cases and inconclusive measurements visible.
 
 ## Local refrigeration and progression
 
 - [ ] **D7** — Review the existing Py recipes and capability technologies against final loaded prerequisites, ingredient reachability and unlocks. Preserve the Automation-only refrigeration gate and early Py1 cryogenic gate. Share duplicate recipe and unlock construction across Py and vanilla while retaining separate ingredients and research data.
+  - [Full Py](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/52746618412/job/163252829950) and [PyHardMode](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/52746618412/job/163252829655) both load `py-warehouse-research` with `py-science-pack-1` as a prerequisite and two Automation packs plus one Py1 pack per unit. This research unlocks both basic buildings. Thermal Engineering itself costs only Automation packs, but the prerequisite and both conversion inputs require Py1.
 - [ ] **V4** — Connect the Refrigerated Steel Chest to the shared build, removal, reconciliation, electrical and scheduling lifecycle. Avoid chest-specific polling.
 - [ ] **Player status** — Show temperature, cooling, maintenance, power loss and disabled decay in localised text. Make loose storage and sealed-pod storage easy to distinguish. Keep unfinished and deferred equipment out of normal progression.
 - [ ] **D8 and V5** — Measure useful buffer time, throughput, actual energy demand and near-expiry losses against ordinary storage. Record a baseline for H before selecting new multipliers.
@@ -253,7 +255,7 @@ Before expanding the catalogue, make a single representative Py perishable trave
 
 ## I. Handling and integrations
 
-- [ ] Defer cold-chain inserters from the initial release. Reconsider only if preservation during normal transfers is meaningful at viable runtime cost. Ordinary handling remains available. Do not introduce a burner variant.
+- [x] [D7](https://github.com/gbjnewman/pyColdChainLogistics/pull/207) removes cold-chain inserter recipes and unlocks. Hidden item and entity definitions retain the development prototype names. Ordinary inserters remain available. Reconsider refrigerated handling only if preservation during normal transfers is meaningful at viable runtime cost.
 - [ ] Keep optional AAI Loader integration deferred until core gameplay is complete and the integration is separately approved. No refrigerated wagons, drone support or platform-specific preservation.
 
 **Proposed verification if reconsidered** — Compare moving and blocked transfers, mechanical behaviour, energy demand and update cost with ordinary equipment. Verify operation without optional integrations.
