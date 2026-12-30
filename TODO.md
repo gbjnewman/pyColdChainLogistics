@@ -3,9 +3,9 @@
 **Authority:** [SPEC.md](SPEC.md)  
 **Identity:** Existing `pyColdChainLogistics` Mod Portal listing and internal ID.  
 **Version target:** 2.0.0 (current released line: 1.4.1).  
-**Status** — [S7](https://github.com/gbjnewman/pyColdChainLogistics/pull/202) applies conservative refrigeration to Py Sheds and Storehouses. Native rounding, recovery under load, vanilla integration and sealed pod storage remain open.
+**Status** — Py Sheds and Storehouses use [compact observations](https://github.com/gbjnewman/pyColdChainLogistics/pull/204) and [whole-tick expiry credit](https://github.com/gbjnewman/pyColdChainLogistics/pull/205). Recovery under load, vanilla integration and sealed pod storage remain open.
 
-**Next PR** — After reviewing the [S7 results](#refrigeration-corrections), address native expiry precision in S8. Keep the current balance curve for comparison. Complete S9 before D7.
+**Next PR** — Separate power and inventory deadlines in [S9](#refrigeration-corrections). Keep the current balance curve for comparison. Complete S9 before D7.
 
 ## Delivery order
 
@@ -169,9 +169,13 @@ Keep the existing indexed heap, deterministic order, whole scans and scan budget
   - In [Full Py with Quality on](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/52084282986/job/161048029906), two mixed-fill batch replays per build recorded similar total incremental Lua garbage collection time (21.32 s before S7 and 21.16 s with S7). The peak rose from 167 to 717 ms in one update. Of 45 S7 stalls, 33 had at least 200 ms of collection. The other 12 had 216–520 ms of script time and under 1.4 ms of collection. In the separate instrumented replay, each build recorded 128,865 visits and 14,496,825 charged slots through tick 14,400.
   - Emptying all 10,000 buildings removed the 200 ms stalls in this case. It also removed cargo writes and expiry deadlines and reduced visits to 120,000. The counters cover all mods. [PR #203](https://github.com/gbjnewman/pyColdChainLogistics/pull/203) leaves the cost of the observation records and the source of the script pauses unresolved.
 
+- [x] **S8 — Whole-tick expiry credit.** Each facility carries one fractional remainder between scans. Apply whole ticks to each matching live stack, cap the extension at the quality-specific fresh expiry and read back the native deadline. Discard unused whole ticks.
+  - [Factorio 2.1.25 results](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/52534359076) covered Full Py and PyHardMode with Quality off and on. Each map tested `rich-biocrud` and `animal-sample-01` together at 22 temperatures with visits every 1, 60 and 1,795 ticks. After 107,700 ticks both native measurements agreed across all 1,584 treated samples. Untreated controls aged by 107,700 ticks.
+  - At −135°C, every visit interval produced 22 ticks of ageing against 21.54 expected. At −150°C all samples aged by zero ticks. These are constant-temperature script inventories. Working freezers and sealed pods remain unverified. The largest difference from the model was one extra tick of ageing when floating-point credit fell just short of a whole tick.
+  - The first-tick fraction survived a server save and reload. The resident gained 467 ticks on its next visit and the arrival gained zero. Half-power credit matched the measured temperature trajectory. The near-expiry checks recorded 24–25 one-tick intervals before the bacteria transformed. The timed loop gained lifetime on zero of four complete trips per map. [PR #205](https://github.com/gbjnewman/pyColdChainLogistics/pull/205) records the measurements and limits.
+
 | PR | Implementation | Proposed GitHub Actions verification |
 |---|---|---|
-| S8 | Apply bounded whole-tick expiry writes and carry the fractional remainder once per facility. Preserve the actual native deadline and never revive expired items. | Repeat S6 at 1, 60 and 1,795 ticks with multiple timers and supported qualities. Compare native expiry with cumulative expected ageing, including reload, partial power and successive near-expiry visits. Report drift and any unsupported write behaviour. |
 | S9 | Separate electrical and inventory deadlines within one scheduler. Accumulate credit across power checks. Retain discovery deadlines, settle ties once and establish a deterministic limit for power-only work without starving scans. | Isolate S1 (`7196fb9`) and S2 (`2b5da7e`) before attributing the S5 regression. Compare the revised path against the same profiles at 100, 1,000 and 10,000 facilities. Measure overdue windows, recovery until the queue clears or the observation limit is reached, cargo outcomes, work limits and worst ticks. Include weak grids, outages and reload. |
 
 Review remaining errors and performance before applying the model to more buildings. Keep failures, skipped cases and inconclusive measurements visible.
