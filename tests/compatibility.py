@@ -126,6 +126,13 @@ def check_congestion(quality):
                ["[CC-SHED] resumed tick=2", "[CC-SHED] resumed tick=3", "[CC-SHED] PASS congestion"])
     if text.count("exceeded its electrical collection window") != 1:
         raise SystemExit(f"{directory.name} expected one overdue electrical window")
+    # Resume the same backlog on the server and save between the first
+    # power-only check and the next inventory scan.
+    (directory / "checkpoint.log").rename(directory / "backlog-checkpoint.log")
+    save_checkpoint(directory, save, "[CC-SHED] checkpoint tick=2760")
+    run(directory, "credit", ["--benchmark", str(save), "--benchmark-ticks", "1000",
+                              "--benchmark-runs", "1"],
+        ["[CC-SHED] reload pending=", "[CC-SHED] PASS pending credit"])
 
 
 def check(phase, quality, case, decay=None):

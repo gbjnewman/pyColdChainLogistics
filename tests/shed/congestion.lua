@@ -58,6 +58,33 @@ script.on_event(defines.events.on_tick, function(event)
     end
 
     assert(resumed, "Expected the saved backlog")
+    if not remote.interfaces["cc-shed-test"] then
+        -- A second server run starts from the tick-one backlog. The first
+        -- Storehouse reaches maintenance at full power before its next scan.
+        if t == 2760 then
+            storage.cooled = true
+            game.tick_paused = true
+            log("[CC-SHED] checkpoint tick=2760")
+        end
+        return
+    end
+    if storage.cooled then
+        local first = rig.state(batch[1].entity)
+        if t == 2761 then
+            local elapsed = first.last_scan_tick - storage.start
+            assert(first.last_accounted_tick == storage.start + 2760 and elapsed < 2760)
+            near("pending credit after reload", first.pending_preservation, (2760 ^ 2 - elapsed ^ 2) / 6900)
+            log(string.format("[CC-SHED] reload pending=%.9f", first.pending_preservation))
+        elseif first.last_scan_tick == event.tick then
+            local resident = batch[1].entity.get_inventory(defines.inventory.chest)[1]
+            local saved = resident.spoil_tick - storage.initial_expiry
+            assert(not first.pending_preservation)
+            near("settled credit after reload", saved + first.preservation_remainder,
+                2760 ^ 2 / 6900 + 0.8 * (t - 2760))
+            log(string.format("[CC-SHED] PASS pending credit settled tick=%d saved=%d", t, saved))
+        end
+        return
+    end
     if t == 2 or t == 3 then
         if t == 2 then
             -- Full cooling from 28°C prevents 0.8 * t² / (2 * 23 * 120) ticks of ageing.
