@@ -1,5 +1,6 @@
 -- Loaded by the external CI mod on fresh maps, after all prototype changes.
 local Perishables = require("__pyColdChainLogistics__.shared.perishables")
+local Progression = require("progression")
 local M = {}
 
 local function check_product(products, name, context)
@@ -9,19 +10,8 @@ local function check_product(products, name, context)
         context .. " must return exactly one " .. name .. ", got " .. serpent.line(products))
 end
 
-local function check_equipment(name, technology, source)
+local function check_placeable(name, source)
     local item = assert(prototypes.item[name], "Missing item " .. name)
-    local recipe = assert(prototypes.recipe[name], "Missing recipe " .. name)
-    assert(not recipe.enabled, name .. " is enabled before research")
-    check_product(recipe.products, name, "Recipe " .. name)
-
-    local unlocked = false
-    for _, effect in pairs(technology.effects) do
-        if effect.type == "unlock-recipe" and effect.recipe == name then unlocked = true end
-    end
-    assert(unlocked, technology.name .. " does not unlock " .. name)
-
-    if name == "cc-cooling-unit" or name == "cc-empty-pod" then return end
     local entity = assert(prototypes.entity[name], "Missing entity " .. name)
     assert(item.place_result and item.place_result.name == name, "Wrong placement for " .. name)
     local mining = entity.mineable_properties
@@ -32,28 +22,88 @@ local function check_equipment(name, technology, source)
         assert(mining.mining_time == original.mineable_properties.mining_time,
             name .. " changed the mining time of " .. source)
     end
+    return item, entity
 end
 
 local function check_branch(py)
-    local thermal = assert(prototypes.technology["cc-thermal-engineering"], "Missing Thermal Engineering")
-    local cryogenic = assert(prototypes.technology["cc-cryogenic-engineering"], "Missing Cryogenic Engineering")
-    check_equipment("cc-cooling-unit", thermal)
-    check_equipment("cc-empty-pod", cryogenic)
-    check_equipment("cc-packer", cryogenic)
-    check_equipment("cc-unpacker", cryogenic)
+    local owners = Progression.check(py)
+    local thermal, cryogenic = "cc-thermal-engineering", "cc-cryogenic-engineering"
+    local function equipment(name, technology, ingredients, source)
+        assert(prototypes.item[name], "Missing item " .. name)
+        local recipe = assert(prototypes.recipe[name], "Missing recipe " .. name)
+        assert(not recipe.enabled and not recipe.hidden, name .. " must be visible and require research")
+        check_product(recipe.products, name, "Recipe " .. name)
+        local unlocks = owners[name]
+        assert(unlocks and #unlocks == 1 and unlocks[1].name == technology,
+            name .. " needs exactly one unlock from " .. technology)
+        for _, ingredient in pairs(recipe.ingredients) do
+            assert(ingredient.type == "item" and ingredients[ingredient.name] == ingredient.amount,
+                name .. " unexpected ingredient " .. serpent.line(ingredient))
+            ingredients[ingredient.name] = nil
+        end
+        assert(not next(ingredients), name .. " missing ingredients " .. serpent.line(ingredients))
+        if name ~= "cc-cooling-unit" and name ~= "cc-empty-pod" then check_placeable(name, source) end
+    end
+
+    local component = py and "capacitor1" or "battery"
+    equipment("cc-empty-pod", cryogenic, {
+        ["steel-chest"] = 1, ["steel-plate"] = 10, ["electronic-circuit"] = 5,
+        [component] = 5, ["copper-cable"] = 10, ["cc-cooling-unit"] = 1
+    })
+    equipment("cc-packer", cryogenic, {
+        ["assembling-machine-1"] = 1, ["burner-inserter"] = 2, ["steel-plate"] = 10,
+        ["electronic-circuit"] = 10, [component] = 5, ["copper-cable"] = 20,
+        ["iron-gear-wheel"] = 10, ["cc-cooling-unit"] = 1
+    })
+    equipment("cc-unpacker", cryogenic, {
+        ["assembling-machine-1"] = 1, ["burner-inserter"] = 2, ["steel-plate"] = 10,
+        ["electronic-circuit"] = 8, [component] = 3, ["copper-cable"] = 15,
+        ["iron-gear-wheel"] = 10, ["cc-cooling-unit"] = 1
+    })
     if py then
-        check_equipment("cc-refrigerated-shed", thermal, "py-shed-basic")
-        check_equipment("cc-refrigerated-storehouse", thermal, "py-storehouse-basic")
-        check_equipment("cc-freezer-warehouse", cryogenic, "py-warehouse-basic")
+        equipment("cc-cooling-unit", thermal, {
+            ["small-parts-01"] = 2, inductor1 = 1, ceramic = 2, ["copper-plate"] = 4
+        })
+        equipment("cc-refrigerated-shed", thermal, {
+            ["py-shed-basic"] = 1, ["steel-plate"] = 5, ["electronic-circuit"] = 2,
+            capacitor1 = 2, ["copper-cable"] = 10, ["cc-cooling-unit"] = 1
+        }, "py-shed-basic")
+        equipment("cc-refrigerated-storehouse", thermal, {
+            ["py-storehouse-basic"] = 1, ["steel-plate"] = 10, ["electronic-circuit"] = 4,
+            capacitor1 = 4, ["copper-cable"] = 20, ["cc-cooling-unit"] = 2
+        }, "py-storehouse-basic")
+        equipment("cc-freezer-warehouse", cryogenic, {
+            ["py-warehouse-basic"] = 1, ["steel-plate"] = 20, ["electronic-circuit"] = 10,
+            capacitor1 = 10, ["copper-cable"] = 40, ["iron-gear-wheel"] = 10, ["cc-cooling-unit"] = 4
+        }, "py-warehouse-basic")
+        assert(not prototypes.recipe["cc-refrigerated-steel-chest"] and not prototypes.recipe["cc-freezer-steel-chest"])
     else
-        check_equipment("cc-refrigerated-steel-chest", thermal, "steel-chest")
-        check_equipment("cc-freezer-steel-chest", cryogenic, "steel-chest")
+        equipment("cc-cooling-unit", thermal, {
+            ["steel-plate"] = 2, ["electronic-circuit"] = 2, ["iron-gear-wheel"] = 2, ["copper-cable"] = 5
+        })
+        equipment("cc-refrigerated-steel-chest", thermal, {
+            ["steel-chest"] = 1, ["steel-plate"] = 5, ["electronic-circuit"] = 2,
+            ["copper-cable"] = 10, ["cc-cooling-unit"] = 1
+        }, "steel-chest")
+        equipment("cc-freezer-steel-chest", cryogenic, {
+            ["steel-chest"] = 1, ["steel-plate"] = 10, ["electronic-circuit"] = 4, battery = 2,
+            ["copper-cable"] = 20, ["iron-gear-wheel"] = 5, ["cc-cooling-unit"] = 1
+        }, "steel-chest")
+        assert(not prototypes.recipe["cc-refrigerated-shed"] and not prototypes.recipe["cc-refrigerated-storehouse"]
+            and not prototypes.recipe["cc-freezer-warehouse"])
     end
-    for _, name in ipairs({"inserter", "long-handed-inserter", "fast-inserter", "bulk-inserter"}) do
-        check_equipment("cc-" .. name, thermal, name)
-    end
+    assert(prototypes.recipe["cc-cooling-unit"].energy == 5, "Cooling Unit should take 5 seconds")
+
     local stack = py and "py-stack-inserter" or "stack-inserter"
-    if prototypes.entity[stack] then check_equipment("cc-" .. stack, thermal, stack) end
+    for _, source in ipairs({"inserter", "long-handed-inserter", "fast-inserter", "bulk-inserter", stack}) do
+        local name = "cc-" .. source
+        assert(not prototypes.recipe[name] and not owners[name], "Unexpected deferred recipe " .. name)
+        if source ~= stack or prototypes.entity[source] then
+            local item, entity = check_placeable(name, source)
+            assert(item.hidden and entity.hidden and item.hidden_in_factoriopedia and entity.hidden_in_factoriopedia,
+                "Expected hidden development prototypes for " .. name)
+        end
+    end
 
     local interface = assert(prototypes.entity["cc-refrigeration-power"], "Missing power interface")
     assert(interface.type == "electric-energy-interface" and interface.selectable_in_game == false,
