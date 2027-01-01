@@ -30,6 +30,8 @@ function M.init(surface, force)
     assert(#cold == #ordinary and cold.supports_filters() == ordinary.supports_filters())
     local state = rig.state(entity)
     assert(state.next_due_tick == game.tick + 1 and state.heap_size == 1)
+    assert(entity.custom_status.label[1] == "cc-status.pending")
+    assert(not basic.custom_status and not freezer.custom_status)
     storage.power = {{
         entity = entity, role = "steel chest", id = entity.unit_number, interface = state.interface,
         deadline = state.next_due_tick, cold = cold, ordinary = ordinary, source = source,
@@ -88,11 +90,16 @@ function M.tick(t)
     elseif t == 7700 then
         local state = rig.state(p.entity)
         assert(state.temperature > 5 and math.abs(p.interface.input_flow_limit * 60 - watts) < 1)
+        -- The last Space Age interval still includes power delivered before
+        -- the cut. The base map has since settled a fully unpowered window.
+        local mode = space_age and "cc-status.warming" or "cc-status.no-power"
+        assert(p.entity.custom_status.label[1] == mode, serpent.line(p.entity.custom_status))
         log("[CC-SHED] chest outage temperature=" .. state.temperature)
         p.source.energy = p.initial
     elseif t == 11400 then
         local state = rig.state(p.entity)
         assert(state.temperature == 5 and math.abs(p.interface.input_flow_limit * 60 - watts / 4) < 1)
+        assert(p.entity.custom_status.label[1] == "cc-status.maintenance")
         log("[CC-SHED] PASS chest recovery")
         p.cold.clear()
         local drops = game.create_inventory(1)

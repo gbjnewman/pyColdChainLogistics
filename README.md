@@ -10,13 +10,23 @@ The gameplay and implementation are being redesigned around local refrigeration,
 - [TODO.md](TODO.md) — implementation worklist and acceptance criteria.
 - [AGENTS.md](AGENTS.md) — repository development instructions.
 
-The 2.0.0 build is still in development. The Refrigerated Shed and Refrigerated Storehouse use the same refrigeration system and retain the inventory capacity, slot filters and bar of their PyIndustry counterparts. At base efficiency, the Storehouse draws 400 kW while cooling and 100 kW to maintain 5°C. The Shed draws 200 kW and 50 kW respectively.
+## Local refrigeration
 
-Research progression, vanilla chest integration, stationary deep freezing and full-load pod recipes remain unfinished. Each filled-pod prototype will have a fixed native `weight` for rocket cargo restrictions. Historical-save migration is deferred until the new system is complete and verified.
+Research **Thermal Engineering** to slow spoilage of loose goods. Each refrigerator keeps the capacity, filters and inventory bar of its ordinary counterpart. At base efficiency, all three cool to 5°C.
+
+| Refrigerator | Cooling | Maintaining 5°C |
+|---|---:|---:|
+| Refrigerated Steel Chest (vanilla) | 100 kW | 25 kW |
+| Refrigerated Shed (Py) | 200 kW | 50 kW |
+| Refrigerated Storehouse (Py) | 400 kW | 100 kW |
+
+Hover over a refrigerator to see its temperature in °C and operating state in Factorio's status display. The first power reading is pending until the scheduler visits the building. Each visit updates the reading using power received since the previous visit, so changes on the grid can take time to appear. The display distinguishes cooling, maintenance, partial power and power loss.
+
+Deep freezing is reserved for sealed pods. This development build hides Cryogenic Engineering, freezers and pod equipment from normal progression until packing and powered storage are ready. Each filled-pod prototype will have a fixed native `weight` for rocket cargo restrictions. This build does not migrate existing saves.
 
 ## Py spoilage
 
-With Py Alternative Energy installed, this mod sets the default for `py-enable-decay` to on. Factorio still uses your saved choice. The engine's spoilage feature alone does not activate Py's decay recipes and timers.
+With Py Alternative Energy installed, this mod sets the default for `py-enable-decay` to on. Factorio still uses your saved choice. The engine's spoilage feature alone does not activate Py's decay recipes and timers. Refrigerators show a separate warning when this setting is off, even if other items can still spoil.
 
 To enable decay, open **Settings → Mod settings → Startup**, enable decay under **Pyanodons Alternative Energy** and restart Factorio when prompted. The Factorio log reports the effective value as `[Py Cold Chain] py-enable-decay=true` or `false`.
 
@@ -24,7 +34,7 @@ To enable decay, open **Settings → Mod settings → Startup**, enable decay un
 
 Factorio 2.1.25 is the initial minimum. The repository root is the mod root. This development build is for testing on fresh maps only.
 
-GitHub Actions downloads the pinned headless engine. [Loading compatibility](.github/workflows/loading-compatibility.yml) installs the locked Py dependencies on the runners and reports map loading separately from Shed and Storehouse gameplay in Full Py and PyHardMode. No local game installation is needed for these checks.
+GitHub Actions downloads the pinned headless engine. [Loading compatibility](.github/workflows/loading-compatibility.yml) installs the locked Py dependencies on the runners and reports map loading separately from refrigerator gameplay in vanilla, Space Age, Full Py and PyHardMode. No local game installation is needed for these checks.
 
 Optional local checks with Python 3.10+ and Lua 5.2
 
