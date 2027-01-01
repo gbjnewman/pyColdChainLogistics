@@ -3,9 +3,9 @@
 **Authority:** [SPEC.md](SPEC.md)  
 **Identity:** Existing `pyColdChainLogistics` Mod Portal listing and internal ID.  
 **Version target:** 2.0.0 (current released line: 1.4.1).  
-**Status** — Py Sheds and Storehouses use [compact observations](https://github.com/gbjnewman/pyColdChainLogistics/pull/204), [whole-tick expiry credit](https://github.com/gbjnewman/pyColdChainLogistics/pull/205) and [separate power and inventory deadlines](https://github.com/gbjnewman/pyColdChainLogistics/pull/206). Vanilla integration and sealed pod storage remain open.
+**Status** — Py Sheds, Py Storehouses and the vanilla Refrigerated Steel Chest share [compact observations](https://github.com/gbjnewman/pyColdChainLogistics/pull/204), [whole-tick expiry credit](https://github.com/gbjnewman/pyColdChainLogistics/pull/205) and [separate power and inventory deadlines](https://github.com/gbjnewman/pyColdChainLogistics/pull/206).
 
-**Current PR** — [D7](https://github.com/gbjnewman/pyColdChainLogistics/pull/207) checks early Py1 access to refrigeration before [V4](#local-refrigeration-and-progression) connects the vanilla Refrigerated Steel Chest.
+**Next** — Show players the [operating status of local refrigerators](#local-refrigeration-and-progression) in Py and vanilla.
 
 ## Delivery order
 
@@ -184,9 +184,9 @@ Review remaining errors and performance before applying the model to more buildi
 
 ## Local refrigeration and progression
 
-- [ ] **D7** — Check Thermal Engineering's direct cost of one Automation pack per unit separately from early Py1 access to refrigeration and cryogenics. Verify loaded prerequisites, ingredient sources and unlocks. Share recipe and unlock construction across Py and vanilla while retaining separate ingredients and research data.
-  - [Full Py](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/52746618412/job/163252829950) and [PyHardMode](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/52746618412/job/163252829655) both load `py-warehouse-research` with `py-science-pack-1` as a prerequisite and two Automation packs plus one Py1 pack per unit. This research unlocks both basic buildings. Thermal Engineering itself costs only Automation packs, but the prerequisite and both conversion inputs require Py1.
-- [ ] **V4** — Connect the Refrigerated Steel Chest to the shared build, removal, reconciliation, electrical and scheduling lifecycle. Avoid chest-specific polling.
+- [x] **[D7](https://github.com/gbjnewman/pyColdChainLogistics/pull/207)** — Py and vanilla share recipe and unlock construction with separate ingredients and research costs. Thermal Engineering costs one Automation pack per unit. In [Full Py](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/52746618412/job/163252829950) and [PyHardMode](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/52746618412/job/163252829655), its prerequisite Py Warehouse Research requires Py1 and unlocks both basic buildings, placing refrigeration at early Py1.
+  - [CI](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/53108025363) and [Loading compatibility](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/53108025354) passed on Factorio 2.1.25. All ten prototype maps passed progression checks. Saved-map gameplay covered both Py profiles only.
+- [x] **V4** — The Refrigerated Steel Chest uses the shared build, removal, reconciliation, electrical and scheduling lifecycle. The Freezer Steel Chest remains deferred to [powered pod storage](#e-powered-pod-storage).
 - [ ] **Player status** — Show temperature, cooling, maintenance, power loss and disabled decay in localised text. Make loose storage and sealed-pod storage easy to distinguish. Keep unfinished and deferred equipment out of normal progression.
 - [ ] **D8 and V5** — Measure useful buffer time, throughput, actual energy demand and near-expiry losses against ordinary storage. Record a baseline for H before selecting new multipliers.
 
@@ -194,7 +194,7 @@ Review remaining errors and performance before applying the model to more buildi
 
 ### F. Py recipes, equipment and progression
 
-The original recipe and prerequisite work is recorded here. Static prototypes alone do not establish gameplay support. D7, G1, E and H own the remaining integration.
+The original recipe and prerequisite work is recorded here. Static prototypes alone do not establish gameplay support. G1, E and H own the remaining integration.
 
 - [x] Audit the Full Py source for Cooling Unit ingredients, electronics unlocks, basic PyIndustry building recipes and their research gates.
 - [x] Check PyHardMode's relevant container changes; its inventory-size setting does not change these basic building recipes.

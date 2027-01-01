@@ -4,12 +4,12 @@ local Scheduler = require("runtime.scheduler")
 local Preservation = require("runtime.preservation")
 local M = {}
 
--- A false entry supports direct registration but leaves automatic placement
--- and discovery disabled until the vanilla chest lifecycle is enabled in V4.
+-- The freezer supports direct registration. Automatic placement and
+-- discovery wait for powered pod storage in Block E.
 local container_lifecycle = {
     ["cc-refrigerated-shed"] = true,
     ["cc-refrigerated-storehouse"] = true,
-    ["cc-refrigerated-steel-chest"] = false,
+    ["cc-refrigerated-steel-chest"] = true,
     ["cc-freezer-steel-chest"] = false
 }
 

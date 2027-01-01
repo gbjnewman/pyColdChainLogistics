@@ -6,7 +6,7 @@
 **Redesigned release target:** 2.0.0  
 **Date** — 26 December 2026
 
-**Status** — Design revised after the [scheduler experiments](TODO.md#s-scheduler-review). The development build refrigerates loose goods in Py Sheds and Storehouses. The accounting changes, vanilla integration, sealed storage and production pod journeys described below remain work for 2.0.0.
+**Status** — The vanilla Refrigerated Steel Chest now shares the [refrigeration scheduler](TODO.md#s-scheduler-review) and freshness accounting used by Py Sheds and Storehouses. Powered storage for sealed pods and production pod journeys remain work for 2.0.0.
 
 This document defines the product and engineering requirements. [TODO.md](TODO.md) separates completed work and measurements from the implementation plan. The released 1.4.1 architecture does not constrain the redesign.
 

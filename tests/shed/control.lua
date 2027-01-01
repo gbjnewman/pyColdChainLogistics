@@ -8,6 +8,8 @@ local precision = require("precision")
 local rig = require("rig")
 local transfers = require("transfers")
 local transition = require("transition")
+local vanilla = require("vanilla")
+local py = script.active_mods.pyindustry
 local reloaded = false
 
 local function check_scan_cost(entity)
@@ -16,31 +18,36 @@ local function check_scan_cost(entity)
     assert(state.scan_cost == #inventory, "Scan cost differs from native capacity for " .. entity.name)
     assert(state.scan_cost <= state.max_scan_slots and state.slots_per_tick == 4 * state.max_scan_slots,
         "Invalid scan budget")
-    assert(state.has_timers == settings.startup["py-enable-decay"].value, "Unexpected Py timer cache")
+    if py then
+        assert(state.has_timers == settings.startup["py-enable-decay"].value, "Unexpected Py timer cache")
+    end
     log(string.format("[CC-SHED] %s quality=%s scan=%d budget=%d",
         entity.name, entity.quality.name, state.scan_cost, state.slots_per_tick))
 end
 
 script.on_init(function()
     checks.check()
-    if not script.active_mods.pyindustry then return end
-
     local surface, force = rig.prepare_surface()
     storage.start = game.tick
-    transition.init(surface, force)
-    if not settings.startup["py-enable-decay"].value then
-        storage.no_decay = storage.steady[1].entity
-        return
+    if py then
+        transition.init(surface, force)
+        if not settings.startup["py-enable-decay"].value then
+            storage.no_decay = storage.steady[1].entity
+            return
+        end
+        lifecycle.init(surface, force)
+        power.init(surface, force)
+        transfers.init(surface, force)
+        circulation.init(surface, force)
+    else
+        vanilla.init(surface, force)
     end
-    lifecycle.init(surface, force)
-    power.init(surface, force)
-    transfers.init(surface, force)
-    circulation.init(surface, force)
-    -- This save will receive a configuration change on reload. Leave a
-    -- Storehouse undiscovered to exercise the surface search independently.
+    -- These saves receive a configuration change on reload. Omit the build
+    -- event for one container to exercise the surface search independently.
     if script.active_mods.quality then
         local placed = assert(surface.create_entity{
-            name = "cc-refrigerated-storehouse", position = {20, 18}, force = force, raise_built = false
+            name = py and "cc-refrigerated-storehouse" or "cc-refrigerated-steel-chest",
+            position = {20, 18}, force = force, raise_built = false
         })
         assert(not remote.call("cc-shed-test", "get", placed.unit_number))
         storage.undiscovered = placed
@@ -61,8 +68,8 @@ script.on_configuration_changed(function(event)
     if storage.undiscovered then
         local state = remote.call("cc-shed-test", "get", storage.undiscovered.unit_number)
         assert(state and state.interface.valid and state.next_due_tick == game.tick + 1,
-            "Existing Storehouse was not scheduled on configuration change")
-        log("[CC-SHED] PASS storehouse discovery")
+            "Existing container was not scheduled on configuration change")
+        log("[CC-SHED] PASS " .. (py and "storehouse" or "chest") .. " discovery")
     end
     log("[CC-SHED] PASS configuration")
 end)
@@ -70,20 +77,19 @@ end)
 script.on_event(defines.events.on_tick, function(event)
     if not storage.start then return end
     local elapsed = event.tick - storage.start
-    transition.tick(elapsed)
+    if py then transition.tick(elapsed) end
     if elapsed == 1 then
-        assert(reloaded, "Expected to reload the saved Shed fixtures")
+        assert(reloaded, "Expected to reload the saved refrigeration fixtures")
         log("[CC-SHED] PASS reload")
         if storage.no_decay then
             check_scan_cost(storage.no_decay)
         else
             for _, p in ipairs(storage.power) do check_scan_cost(p.entity) end
-            -- The empty normal Storehouse was discovered during the same
-            -- rebuild as the occupied, barred legendary Storehouse.
             if storage.undiscovered then check_scan_cost(storage.undiscovered) end
         end
         log("[CC-SHED] PASS scan costs")
     end
+    if not py then return vanilla.tick(elapsed) end
     if storage.no_decay then
         if elapsed == 5800 then
             local state = rig.state(storage.no_decay)
