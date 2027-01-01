@@ -126,6 +126,20 @@ def check_buffers(quality):
         ["[CC-SHED] PASS buffers " + role for role in roles])
 
 
+def check_machines(quality):
+    directory = ROOT / f"machines-quality-{'on' if quality else 'off'}"
+    save = directory / "machines.zip"
+    prepare(directory, quality, diagnostic=True, decay=True)
+    fixture = directory / "mods" / f"{DIAGNOSTIC}_1.0.0"
+    shutil.copyfile(fixture / "machine-data.lua", fixture / "data-final-fixes.lua")
+    shutil.copyfile(fixture / "machines.lua", fixture / "control.lua")
+    run(directory, "placement", ["--create", str(save), "--map-gen-seed", "12345"],
+        ["[CC-SHED] machines placed"])
+    run(directory, "machines", ["--benchmark", str(save), "--benchmark-ticks", "1800",
+                                 "--benchmark-runs", "1"],
+        ["[CC-SHED] PASS machines"])
+
+
 def check_congestion(quality):
     directory = ROOT / f"congestion-quality-{'on' if quality else 'off'}"
     save = directory / "backlog.zip"
@@ -207,6 +221,7 @@ if __name__ == "__main__":
             check(phase, quality, "default")
         elif phase in ("prototypes", "gameplay") and PY:
             if phase == "gameplay":
+                check_machines(quality)
                 check_congestion(quality)
             check(phase, quality, "decay-off", False)
             check(phase, quality, "decay-on", True)

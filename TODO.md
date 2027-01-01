@@ -5,7 +5,7 @@
 **Version target:** 2.0.0 (current released line: 1.4.1).  
 **Status** — Py Sheds, Py Storehouses and the vanilla Refrigerated Steel Chest share [compact observations](https://github.com/gbjnewman/pyColdChainLogistics/pull/204), [whole-tick expiry credit](https://github.com/gbjnewman/pyColdChainLogistics/pull/205) and [separate power and inventory deadlines](https://github.com/gbjnewman/pyColdChainLogistics/pull/206).
 
-**Next** — [G1](#g1-one-complete-py-journey) evaluates the packing and unpacking machines for one complete Py cargo journey.
+**Next** — [G1](#g1-one-complete-py-journey) needs a Py cargo with a known weight, a fixed load and enough machine power for cooling and charging.
 
 ## Delivery order
 
@@ -228,7 +228,11 @@ The original recipe and prerequisite work is recorded here. Static prototypes al
 
 Before expanding the catalogue, make a single representative Py perishable travel through the production machinery. Start with a normal shell, a fixed positive load within its slot ceiling and known weights. Record the chosen item, quantities and power assumptions.
 
-- [ ] Evaluate a single machine with selectable recipes against the existing Packer and Unpacker. Keep the separate machines as the baseline. Review native insertion, blocked outputs, recipe changes, charging and player usability before deciding.
+- [x] **[Machine comparison](https://github.com/gbjnewman/pyColdChainLogistics/pull/212)** — Keep the Packer and Unpacker separate for the first journey. One combined item would simplify stocking, but simultaneous packing and unpacking still need two machines. Switching operations on a loaded machine can feed its previous output straight into the reverse operation.
+  - The [isolated comparison](tests/shed/machines.lua) used a tagged shell and ten normal agar in [Full Py](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/53142892462/job/164564454065) and [PyHardMode](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/53142892462/job/164564453963) on Factorio 2.1.25. With Quality off and on, both designs had two input slots and one output for packing, reversed for unpacking. Inserters left incompatible pods in the source, including uncommon pods on normal recipes with Quality enabled. A seeded output held for 120 ticks and then cleared by inserter retained the pod serial and 42 kJ charge. The waiting input stayed in place.
+  - On the combined machine, switching recipes moved a waiting filled pod or the returned shell and agar into the new input with tags and expiry intact. Clearing either design's occupied recipe or switching with only input present removed the stacks. `set_recipe` returned names, counts and qualities without tags or expiry. No stacks remained in the machine or on nearby ground in those cases. Avoid scripted changes while loaded. Player and circuit changes still need separate checks.
+  - With native crafting disabled, each machine held 256 kJ at idle. Draining the buffer every tick for 60 ticks yielded 200 kJ, matching the isolated source loss. Another 60 ticks without supply yielded 0 J. This leaves a 300 kW shortfall against the 500 kW cooling budget before charging. The comparison measured electrical supply only. The diagnostic recipes bypassed the provisional conversion code.
+  - Agar had a runtime weight of 10,000 but no explicit `data.raw.item.agar.weight` in the diagnostic. Resolve the data-stage weight or select another cargo before enabling a production recipe. The ten-item sample does not set the full load.
 - [ ] Expose the first full-load pair through Cryogenic Engineering. Use script-controlled transactions with native recipe inventories and an unstackable sealed manifest. Preserve the original quantity-weighted freshness, shell identity, quality and charge.
 - [ ] Replace the provisional `packed_tick` calculation. Run one clock from successful sealing to opening, including machine queues. Account powered ageing and ordinary ageing after depletion. Keep fractional age in the manifest and never grant stasis below the final target.
 - [ ] Charge incrementally from supplied energy. Establish a sufficient electrical input and distinguish thermal costs from charging. Resolve the current 200 kW machine input against the 500 kW thermal budget before adding charging demand.
