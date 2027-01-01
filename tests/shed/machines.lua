@@ -115,7 +115,9 @@ local function power(line, t)
         log(string.format("[CC-SHED] machines %s slots=%d/%d idle_J=%.3f refill_J=%.3f grid_J=%.3f outage_J=%.3f",
             line.label, #e.get_inventory(input), #e.get_inventory(output), line.idle,
             line.refill, line.spent, line.received))
-        assert(line.received == 0 and line.refill <= line.spent + 1)
+        assert(line.received == 0, line.label .. " refilled during the outage")
+        assert(line.refill > 0 and math.abs(line.refill - line.spent) < 1,
+            line.label .. " expected a refill matching source depletion")
         source.power_production = source.output_flow_limit
         source.energy = source.electric_buffer_size
     end
@@ -142,6 +144,7 @@ local function check_pod(inv, name, serial)
 end
 
 local function transfer(line, t)
+    if t ~= 300 and t ~= 480 and t ~= 660 and t ~= 1200 and t ~= 1320 and t ~= 1770 then return end
     local e = line.entity
     local packing = line.recipe == pack
     local incoming, outgoing = packing and shell or filled, packing and filled or shell
@@ -188,8 +191,6 @@ end
 
 script.on_event(defines.events.on_tick, function()
     local t = game.tick - storage.start
-    if t ~= 1 and (t < 180 or t > 300) and t ~= 480 and t ~= 660 and t ~= 1200
-        and t ~= 1320 and t ~= 1770 then return end
     for i, line in ipairs(storage.lines) do
         if t == 1 then
             local x = -59.5 + (i - 1) * 36
