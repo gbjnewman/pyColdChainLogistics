@@ -12,6 +12,20 @@ local vanilla = require("vanilla")
 local py = script.active_mods.pyindustry
 local reloaded = false
 
+local function check_status(entity, mode)
+    local status = assert(entity.custom_status, "Missing status on " .. entity.name)
+    local label = status.label
+    if storage.no_decay then
+        assert(label[1] == "cc-status.decay-disabled" and status.diode == defines.entity_status_diode.yellow)
+        label = label[2]
+    else
+        assert(status.diode == defines.entity_status_diode.green)
+    end
+    assert(label[1] == "cc-status." .. mode and label[2] == string.format("%.1f", rig.state(entity).temperature),
+        "Unexpected " .. entity.name .. " reading " .. serpent.line(status))
+    log("[CC-SHED] PASS status " .. entity.name .. " " .. serpent.line(status))
+end
+
 local function check_scan_cost(entity)
     local state = rig.state(entity)
     local inventory = entity.get_inventory(defines.inventory.chest)
@@ -78,6 +92,12 @@ script.on_event(defines.events.on_tick, function(event)
     if not storage.start then return end
     local elapsed = event.tick - storage.start
     if py then transition.tick(elapsed) end
+    if elapsed == 1 or elapsed == 2760 then
+        -- These isolated supplies start charged, including the first tick.
+        for _, p in ipairs(py and storage.steady or storage.power) do
+            check_status(p.entity, elapsed == 1 and "cooling" or "maintenance")
+        end
+    end
     if elapsed == 1 then
         assert(reloaded, "Expected to reload the saved refrigeration fixtures")
         log("[CC-SHED] PASS reload")

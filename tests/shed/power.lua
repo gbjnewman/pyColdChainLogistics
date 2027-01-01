@@ -73,6 +73,9 @@ local function check_container(p, t)
         p.partial_drop = 28 - partial.temperature
     elseif t == 2000 then
         local partial = rig.state(p.partial)
+        local status = p.partial.custom_status
+        assert(status.label[1] == "cc-status.limited-cooling" and status.diode == defines.entity_status_diode.yellow,
+            "Expected reduced cooling on " .. p.role)
         local elapsed = partial.last_scan_tick - storage.start
         near("half-power cooling", partial.temperature, 28 - elapsed / 360, 0.05)
         -- Integrate the measured temperature drops over the first two scans.
@@ -149,9 +152,13 @@ local function check_container(p, t)
     elseif t == 9100 then
         local state = rig.state(p.entity)
         assert(state.temperature > 10, p.role .. " did not warm during outage")
+        local status = p.entity.custom_status
+        assert(status.label[1] == "cc-status.no-power" and status.diode == defines.entity_status_diode.red,
+            "Missing outage on " .. p.role)
         p.source.power_production = 1000000 / 60
     elseif t == 12500 then
         check_draw(p.entity, p.watts / 4)
+        assert(p.entity.custom_status.label[1] == "cc-status.maintenance")
     elseif t >= 12650 and not p.before then
         local state = rig.state(p.entity)
         near("recovery", state.temperature, 5, 0.001)

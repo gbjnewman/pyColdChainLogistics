@@ -38,9 +38,13 @@ local function check_gate(name, prerequisites, packs, extra_path_pack)
     -- Visit the required chain first. A producer unlocked by independent
     -- research is a fallback only if its entire chain fits the same pack set.
     local paths = {}
-    local function visit(tech, kind)
+    local function visit(tech, kind, hidden_gate)
         if paths[tech.name] then return true end
-        if not tech.enabled or tech.hidden then return false, "unavailable " .. tech.name end
+        if hidden_gate then
+            assert(tech.hidden and not tech.enabled, tech.name .. " must be hidden and disabled")
+        elseif not tech.enabled or tech.hidden then
+            return false, "unavailable " .. tech.name
+        end
         for _, pack in pairs(tech.research_unit_ingredients) do
             if not allowed[pack.name] then return false, tech.name .. " needs " .. pack.name end
         end
@@ -48,14 +52,15 @@ local function check_gate(name, prerequisites, packs, extra_path_pack)
             local ok, reason = visit(parent, kind)
             if not ok then return false, tech.name .. " -> " .. reason end
         end
-        paths[tech.name] = kind
+        -- The deferred gate must never count as a source for an ingredient.
+        if not hidden_gate then paths[tech.name] = kind end
         return true
     end
     for _, parent in pairs(gate.prerequisites) do
         local ok, reason = visit(parent, "required")
         if not ok then log("[CC-SHED] " .. name .. " blocked=" .. reason) end
     end
-    local _, gate_error = visit(gate, "required")
+    local _, gate_error = visit(gate, "required", name == cryogenic)
     return function(tech)
         local available, blocker = visit(tech, "side")
         if available then return paths[tech.name] end

@@ -5,7 +5,7 @@
 **Version target:** 2.0.0 (current released line: 1.4.1).  
 **Status** — Py Sheds, Py Storehouses and the vanilla Refrigerated Steel Chest share [compact observations](https://github.com/gbjnewman/pyColdChainLogistics/pull/204), [whole-tick expiry credit](https://github.com/gbjnewman/pyColdChainLogistics/pull/205) and [separate power and inventory deadlines](https://github.com/gbjnewman/pyColdChainLogistics/pull/206).
 
-**Next** — Show players the [operating status of local refrigerators](#local-refrigeration-and-progression) in Py and vanilla.
+**Next** — [D8 and V5](#local-refrigeration-and-progression) compare Py and vanilla refrigerators with ordinary storage to establish a balance baseline.
 
 ## Delivery order
 
@@ -186,8 +186,9 @@ Review remaining errors and performance before applying the model to more buildi
 
 - [x] **[D7](https://github.com/gbjnewman/pyColdChainLogistics/pull/207)** — Py and vanilla share recipe and unlock construction with separate ingredients and research costs. Thermal Engineering costs one Automation pack per unit. In [Full Py](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/52746618412/job/163252829950) and [PyHardMode](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/52746618412/job/163252829655), its prerequisite Py Warehouse Research requires Py1 and unlocks both basic buildings, placing refrigeration at early Py1.
   - [CI](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/53108025363) and [Loading compatibility](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/53108025354) passed on Factorio 2.1.25. All ten prototype maps passed progression checks. Saved-map gameplay covered both Py profiles only.
-- [x] **V4** — The Refrigerated Steel Chest uses the shared build, removal, reconciliation, electrical and scheduling lifecycle. The Freezer Steel Chest remains deferred to [powered pod storage](#e-powered-pod-storage).
-- [ ] **Player status** — Show temperature, cooling, maintenance, power loss and disabled decay in localised text. Make loose storage and sealed-pod storage easy to distinguish. Keep unfinished and deferred equipment out of normal progression.
+- [x] **[V4](https://github.com/gbjnewman/pyColdChainLogistics/pull/209)** — The Refrigerated Steel Chest uses the shared build, removal, reconciliation, electrical and scheduling lifecycle. [Saved-map checks](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/53111541674/job/164466393124) covered thermal operation without eligible timers in vanilla and fish freshness in Space Age.
+- [x] **Player status** — All three refrigerators show the last sampled temperature and operating state in Factorio's localised status display. Scheduled visits update the reading, so it can lag grid changes. The Py decay warning follows the startup setting independently of item timers.
+  - Equipment descriptions distinguish loose refrigeration from sealed-pod storage. Cryogenic Engineering and pod equipment stay hidden until [G1](#g1-one-complete-py-journey), and freezers until [E](#e-powered-pod-storage). D7 recipes and research costs are retained.
 - [ ] **D8 and V5** — Measure useful buffer time, throughput, actual energy demand and near-expiry losses against ordinary storage. Record a baseline for H before selecting new multipliers.
 
 **Proposed verification** — Check loaded ingredients, unlocks, placement, filtering, power, recovery, removal and save/load on Full Py, PyHardMode, vanilla with spoilage and vanilla Space Age. Include Quality off and on where supported. Distinguish prototype loading from gameplay.

@@ -28,10 +28,17 @@ end
 local function check_branch(py)
     local owners = Progression.check(py)
     local thermal, cryogenic = "cc-thermal-engineering", "cc-cryogenic-engineering"
+    local function check_visibility(prototype, hidden)
+        assert(prototype.hidden == hidden and prototype.hidden_in_factoriopedia == hidden,
+            "Unexpected visibility for " .. prototype.name)
+    end
     local function equipment(name, technology, ingredients, source)
-        assert(prototypes.item[name], "Missing item " .. name)
+        local item = assert(prototypes.item[name], "Missing item " .. name)
         local recipe = assert(prototypes.recipe[name], "Missing recipe " .. name)
-        assert(not recipe.enabled and not recipe.hidden, name .. " must be visible and require research")
+        local hidden = technology == cryogenic
+        assert(not recipe.enabled, name .. " must require research")
+        check_visibility(item, hidden)
+        check_visibility(recipe, hidden)
         check_product(recipe.products, name, "Recipe " .. name)
         local unlocks = owners[name]
         assert(unlocks and #unlocks == 1 and unlocks[1].name == technology,
@@ -42,7 +49,15 @@ local function check_branch(py)
             ingredients[ingredient.name] = nil
         end
         assert(not next(ingredients), name .. " missing ingredients " .. serpent.line(ingredients))
-        if name ~= "cc-cooling-unit" and name ~= "cc-empty-pod" then check_placeable(name, source) end
+        if name ~= "cc-cooling-unit" and name ~= "cc-empty-pod" then
+            local _, entity = check_placeable(name, source)
+            check_visibility(entity, hidden)
+            if source then
+                local key = hidden and "cc-description.freezer" or "cc-description.refrigerator"
+                assert(item.localised_description[1] == key and entity.localised_description[1] == key,
+                    "Unexpected storage description for " .. name)
+            end
+        end
     end
 
     local component = py and "capacitor1" or "battery"

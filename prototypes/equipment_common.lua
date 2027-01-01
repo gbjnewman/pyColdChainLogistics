@@ -1,6 +1,12 @@
 local Pods = require("shared.pods")
 local M = {}
 local subgroup = "cc-equipment"
+local cryogenic = "cc-cryogenic-engineering"
+
+local function hide(prototype)
+    prototype.hidden = true
+    prototype.hidden_in_factoriopedia = true
+end
 
 function M.missing(required)
     local missing = {}
@@ -21,6 +27,11 @@ function M.technology(source, name, order, prerequisites)
     technology.order = "z[py-cold-chain]-" .. order
     technology.prerequisites = prerequisites
     technology.effects = {}
+    -- Retain the planned costs and unlocks until the first pod journey works.
+    if name == cryogenic then
+        technology.enabled = false
+        hide(technology)
+    end
     return technology
 end
 
@@ -32,6 +43,8 @@ function M.recipe(technology, name, order, ingredients, seconds)
         name = name,
         categories = {"crafting"},
         enabled = false,
+        hidden = technology.name == cryogenic,
+        hidden_in_factoriopedia = technology.name == cryogenic,
         ingredients = ingredients,
         results = {{type = "item", name = name, amount = 1}},
         subgroup = subgroup,
@@ -69,12 +82,21 @@ end
 
 function M.container(technology, source, name, order, ingredients)
     local entity, item = clone("container", source, name, order)
+    local freezer = technology.name == cryogenic
+    entity.localised_description = {freezer and "cc-description.freezer" or "cc-description.refrigerator"}
+    item.localised_description = entity.localised_description
+    if freezer then
+        hide(entity)
+        hide(item)
+    end
     data:extend({entity, item})
     M.recipe(technology, name, order, ingredients)
 end
 
 function M.machine(technology, name, order, ingredients)
     local item = data.raw.item[name]
+    hide(item)
+    hide(data.raw["assembling-machine"][name])
     item.localised_name = {"item-name." .. name}
     item.subgroup = subgroup
     item.order = order
@@ -133,6 +155,7 @@ function M.add_shared(stack_inserter)
     })
 
     local empty = data.raw["item-with-tags"][Pods.empty]
+    hide(empty)
     empty.localised_name = {"item-name." .. Pods.empty}
     empty.subgroup = "cc-pods"
     empty.order = "a[empty-pod]"
@@ -143,8 +166,8 @@ function M.add_shared(stack_inserter)
     for index, source in ipairs(sources) do
         if data.raw.inserter[source] and data.raw.item[source] then
             local entity, item = clone("inserter", source, "cc-" .. source, "d[cc-inserter-" .. index .. "]")
-            entity.hidden, item.hidden = true, true
-            entity.hidden_in_factoriopedia, item.hidden_in_factoriopedia = true, true
+            hide(entity)
+            hide(item)
             data:extend({entity, item})
         end
     end

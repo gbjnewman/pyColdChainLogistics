@@ -2,6 +2,7 @@
 -- Supply joules and stack values explicitly between visits.
 defines = {
     inventory = {chest = 1, crafter_input = 2, crafter_output = 3},
+    entity_status_diode = {red = 1, yellow = 2, green = 3},
     electric_interface_mode = {secondary_input = 5}
 }
 storage = {}
@@ -52,6 +53,12 @@ Runtime.init()
 assert(duration_reads == 2)
 local state = Runtime.on_entity_built(entity, game.tick)
 local interface = state.interface
+local function check_status(mode, color, temperature)
+    local status = assert(entity.custom_status)
+    assert(status.diode == defines.entity_status_diode[color] and status.label[1] == "cc-status." .. mode)
+    assert(status.label[2] == string.format("%.1f", temperature))
+end
+check_status("pending", "yellow", 28)
 assert(interface.electric_interface_mode == defines.electric_interface_mode.secondary_input)
 local function close(actual, expected)
     assert(math.abs(actual - expected) < 1e-8, string.format("expected %.12g, got %.12g", expected, actual))
@@ -104,6 +111,7 @@ end
 rebuild(0, 61, 1)
 assert(state.window_ticks == 2)
 visit(1, 61, 200000)
+check_status("cooling", "green", state.temperature)
 
 -- Lengthening discovery cannot delay this visit. An early visit starts
 -- the new window from the actual visit tick, using the new research level.
@@ -143,10 +151,12 @@ supply_until(2808)
 interface.energy = interface.energy - 0.75 * interface.input_flow_limit
 Runtime.on_tick{tick = game.tick}
 close(state.temperature, 4.6 + 1 / 120)
+check_status("limited-cooling", "yellow", state.temperature)
 close(interface.input_flow_limit, 178000 / 60)
 local pending = 121 + state.thermal_interval_ticks
 assert(state.next_due_tick == pending and not state.pending_ordinary_tick)
 rebuild(2808, 0, pending)
+check_status("limited-cooling", "yellow", state.temperature)
 Runtime.on_tick{tick = 2809}
 assert(state.last_accounted_tick == 2808)
 
@@ -158,16 +168,24 @@ local function deliver(tick, fraction)
     Runtime.on_tick{tick = tick}
 end
 deliver(pending, 0.25 - 1e-13)
+check_status("holding", "yellow", state.temperature)
 assert(state.next_due_tick == pending + 1)
 deliver(pending + 1, 0.25)
 assert(state.next_due_tick == pending + state.thermal_interval_ticks)
 deliver(state.next_due_tick, 1)
 close(state.temperature, 4.6)
+check_status("maintenance", "green", 4.6)
+local stable = entity.custom_status
 for i = 1, 4 do
     deliver(state.next_due_tick, 1 - 1e-13)
     close(interface.input_flow_limit, 44500 / 60)
     assert(state.temperature == 4.6 and not state.pending_ordinary_tick)
+    assert(entity.custom_status == stable, "Unchanged maintenance status rewritten")
 end
+deliver(state.next_due_tick, 0.5)
+check_status("warming", "yellow", state.temperature)
+deliver(state.next_due_tick, 0)
+check_status("no-power", "red", state.temperature)
 print("Cooling deadline, rebuild, weak grid and steady maintenance tests passed.")
 
 -- Start 12 full-power ticks above target. The first scan observes the stack,
@@ -189,6 +207,7 @@ for _, stalled in ipairs({false, true}) do
     assert(building.next_due_tick == 12 and building.pending_ordinary_tick == 61)
     local observations, carry = building.slot_observations, building.preservation_remainder
     local slots, left, checks = settle(12, stalled and 0.25 or 1)
+    check_status(stalled and "holding" or "maintenance", stalled and "yellow" or "green", building.temperature)
     assert(slots == 0 and left == 4 and checks == 1 and scans == 1)
     assert(building.last_scan_tick == 1 and building.last_accounted_tick == 12)
     assert(building.next_due_tick == 61 and not building.pending_ordinary_tick)

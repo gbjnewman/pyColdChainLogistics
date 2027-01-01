@@ -13,6 +13,33 @@ local container_lifecycle = {
     ["cc-freezer-steel-chest"] = false
 }
 
+local decay = script.active_mods.pyalternativeenergy and settings.startup["py-enable-decay"]
+local diode = defines.entity_status_diode
+
+local function display_status(state)
+    if not container_lifecycle[state.entity.name] then return end
+    local mode = state.operating_status or "pending"
+    local label = {"cc-status." .. mode, string.format("%.1f", state.temperature)}
+    local color = diode.yellow
+    if mode == "cooling" or mode == "maintenance" then color = diode.green end
+    if mode == "no-power" then color = diode.red end
+    if decay and not decay.value then
+        label = {"cc-status.decay-disabled", label}
+        if color == diode.green then color = diode.yellow end
+    end
+    state.entity.custom_status = {diode = color, label = label}
+end
+
+-- Report the completed interval. The new input limit describes the next one.
+local function operating_status(before, temperature, target, received, full_joules)
+    if received == 0 then return "no-power" end
+    if temperature <= target then return "maintenance" end
+    if temperature > before then return "warming" end
+    if temperature == before then return "holding" end
+    if received < full_joules * (1 - 1e-9) then return "limited-cooling" end
+    return "cooling"
+end
+
 -- SPEC.md defines five linked two-level technologies, not ten single levels.
 function M.research_level(force)
     local level = 0
@@ -84,12 +111,18 @@ function M.account(state, tick)
     local interface = state.interface
     local received = interface.energy
     local overdue = elapsed > state.window_ticks
+    local before = state.temperature
     local temperature, preservation_credit = Thermal.advance_temperature_and_preservation(
-        state.temperature, previous_target, previous_watts, received, elapsed)
+        before, previous_target, previous_watts, received, elapsed)
 
     interface.energy = 0
     state.temperature = temperature
     state.last_accounted_tick = tick
+    local mode = operating_status(before, temperature, previous_target, received, previous_watts * elapsed / 60)
+    if mode ~= state.operating_status or temperature ~= before then
+        state.operating_status = mode
+        display_status(state)
+    end
     return received, overdue, preservation_credit
 end
 
@@ -111,6 +144,7 @@ function M.init()
                 reconcile_interface(state)
             end
             set_thermal_interval(state, M.research_level(state.entity.force))
+            display_status(state)
         end
     end
 
@@ -176,6 +210,7 @@ function M.register(entity, tick)
         set_thermal_interval(state, research_level)
         Scheduler.register(id, tick)
         M.configure_next(state, tick, research_level)
+        display_status(state)
     end)
     if not ok then
         M.remove(id)
