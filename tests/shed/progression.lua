@@ -12,7 +12,7 @@ local function describe(tech)
         .. " packs=" .. table.concat(packs, ","))
 end
 
-local function check_gate(name, prerequisites, packs)
+local function check_gate(name, prerequisites, packs, extra_path_pack)
     local gate = assert(prototypes.technology[name], "Missing " .. name)
     describe(gate)
     for _, tech in pairs(gate.prerequisites) do describe(tech) end
@@ -31,6 +31,9 @@ local function check_gate(name, prerequisites, packs)
     for _, id in ipairs(packs) do assert(allowed[id], name .. " missing " .. id) end
     assert(#gate.research_unit_ingredients == #packs, name .. " unexpected packs "
         .. serpent.line(gate.research_unit_ingredients))
+
+    -- Py Warehouse Research needs Py1 even though Thermal Engineering costs only Automation.
+    if extra_path_pack then allowed[extra_path_pack] = true end
 
     -- Visit the required chain first. A producer unlocked by independent
     -- research is a fallback only if its entire chain fits the same pack set.
@@ -124,7 +127,7 @@ function M.check(py)
         end
     end
     local local_path, local_error = check_gate(thermal, py and {"ceramic", "electronics", "py-warehouse-research"}
-        or {"steel-processing", "electronics"}, {"automation-science-pack"})
+        or {"steel-processing", "electronics"}, {"automation-science-pack"}, py and "py-science-pack-1")
     if py and local_error then
         for _, name in ipairs({"py-shed-basic", "py-storehouse-basic", "py-warehouse-basic"}) do
             local recipe = prototypes.recipe[name]

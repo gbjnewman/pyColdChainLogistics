@@ -5,7 +5,7 @@
 **Version target:** 2.0.0 (current released line: 1.4.1).  
 **Status** — Py Sheds and Storehouses use [compact observations](https://github.com/gbjnewman/pyColdChainLogistics/pull/204), [whole-tick expiry credit](https://github.com/gbjnewman/pyColdChainLogistics/pull/205) and [separate power and inventory deadlines](https://github.com/gbjnewman/pyColdChainLogistics/pull/206). Vanilla integration and sealed pod storage remain open.
 
-**Current PR** — Resolve the Py warehouse prerequisite in [D7](https://github.com/gbjnewman/pyColdChainLogistics/pull/207) before connecting the vanilla Refrigerated Steel Chest in [V4](#local-refrigeration-and-progression).
+**Current PR** — [D7](https://github.com/gbjnewman/pyColdChainLogistics/pull/207) checks early Py1 access to refrigeration before [V4](#local-refrigeration-and-progression) connects the vanilla Refrigerated Steel Chest.
 
 ## Delivery order
 
@@ -184,7 +184,7 @@ Review remaining errors and performance before applying the model to more buildi
 
 ## Local refrigeration and progression
 
-- [ ] **D7** — Review the existing Py recipes and capability technologies against final loaded prerequisites, ingredient reachability and unlocks. Preserve the Automation-only refrigeration gate and early Py1 cryogenic gate. Share duplicate recipe and unlock construction across Py and vanilla while retaining separate ingredients and research data.
+- [ ] **D7** — Check Thermal Engineering's direct cost of one Automation pack per unit separately from early Py1 access to refrigeration and cryogenics. Verify loaded prerequisites, ingredient sources and unlocks. Share recipe and unlock construction across Py and vanilla while retaining separate ingredients and research data.
   - [Full Py](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/52746618412/job/163252829950) and [PyHardMode](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/52746618412/job/163252829655) both load `py-warehouse-research` with `py-science-pack-1` as a prerequisite and two Automation packs plus one Py1 pack per unit. This research unlocks both basic buildings. Thermal Engineering itself costs only Automation packs, but the prerequisite and both conversion inputs require Py1.
 - [ ] **V4** — Connect the Refrigerated Steel Chest to the shared build, removal, reconciliation, electrical and scheduling lifecycle. Avoid chest-specific polling.
 - [ ] **Player status** — Show temperature, cooling, maintenance, power loss and disabled decay in localised text. Make loose storage and sealed-pod storage easy to distinguish. Keep unfinished and deferred equipment out of normal progression.
@@ -203,7 +203,7 @@ The original recipe and prerequisite work is recorded here. Static prototypes al
 - [x] Specify cold-chain inserter counterparts with one Cooling Unit each, preserving each source inserter's own availability.
 - [x] Specify the Freezer Warehouse from Py Warehouse Basic plus the original structural/electrical/mechanical materials and four Cooling Units.
 - [x] Specify the Empty Pod, Packer and Unpacker equipment recipes with one Cooling Unit per shell or machine.
-- [x] Verify that the Thermal Engineering prerequisite chain remains Automation-science-only and that Cryogenic Engineering is Automation + Py1, keeping the first pod and its machines available at early Py1.
+- [x] Specify the direct costs of Thermal Engineering (Automation) and Cryogenic Engineering (Automation + Py1). D7 established that Py Warehouse Research places both unlocks at early Py1.
 - [x] Record the original machine design. The new §§4 and 6 supersede its deep freezing of loose inputs and outputs and its exemption from pod discharge while queued.
 - [x] Implement the original equipment prototypes and recipes for the Cooling Unit, basic refrigerated storage, powered inserter counterparts, Freezer Warehouse, Empty Pod, Packer and Unpacker.
 
