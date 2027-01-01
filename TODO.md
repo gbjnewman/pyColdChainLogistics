@@ -5,7 +5,7 @@
 **Version target:** 2.0.0 (current released line: 1.4.1).  
 **Status** — Py Sheds, Py Storehouses and the vanilla Refrigerated Steel Chest share [compact observations](https://github.com/gbjnewman/pyColdChainLogistics/pull/204), [whole-tick expiry credit](https://github.com/gbjnewman/pyColdChainLogistics/pull/205) and [separate power and inventory deadlines](https://github.com/gbjnewman/pyColdChainLogistics/pull/206).
 
-**Next** — [D8 and V5](#local-refrigeration-and-progression) compare Py and vanilla refrigerators with ordinary storage to establish a balance baseline.
+**Next** — [G1](#g1-one-complete-py-journey) evaluates the packing and unpacking machines for one complete Py cargo journey.
 
 ## Delivery order
 
@@ -189,7 +189,23 @@ Review remaining errors and performance before applying the model to more buildi
 - [x] **[V4](https://github.com/gbjnewman/pyColdChainLogistics/pull/209)** — The Refrigerated Steel Chest uses the shared build, removal, reconciliation, electrical and scheduling lifecycle. [Saved-map checks](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/53111541674/job/164466393124) covered thermal operation without eligible timers in vanilla and fish freshness in Space Age.
 - [x] **Player status** — All three refrigerators show the last sampled temperature and operating state in Factorio's localised status display. Scheduled visits update the reading, so it can lag grid changes. The Py decay warning follows the startup setting independently of item timers.
   - Equipment descriptions distinguish loose refrigeration from sealed-pod storage. Cryogenic Engineering and pod equipment stay hidden until [G1](#g1-one-complete-py-journey), and freezers until [E](#e-powered-pod-storage). D7 recipes and research costs are retained.
-- [ ] **D8 and V5** — Measure useful buffer time, throughput, actual energy demand and near-expiry losses against ordinary storage. Record a baseline for H before selecting new multipliers.
+- [x] **[D8 and V5](https://github.com/gbjnewman/pyColdChainLogistics/pull/211)** — The [saved-map comparison](tests/shed/buffers.lua) establishes a level 0 baseline for [H](#h-research-and-balance). The development curve is unchanged.
+
+### Buffer measurements at 5°C
+
+[Factorio 2.1.25 results](https://github.com/gbjnewman/pyColdChainLogistics/actions/runs/53136984591) cover Full Py and PyHardMode with decay enabled and Quality off and on, plus base vanilla and Space Age. Buildings and cargo were normal quality. Each ordinary control received matching cargo on the same tick.
+
+With 7,200 ticks left, ordinary cargo spoiled after 7,201 ticks. The table shows time to native spoilage for arrivals immediately after a scan and 30 ticks before a scheduled scan. Each building had its own precharged source. Its energy loss gives the cooling cost over 46 game seconds and average maintenance power over the next 60 seconds. Ordinary storage drew 0 J.
+
+| Refrigerator and cargo | After scan (ticks) | Before scan (ticks) | Cooling (MJ) | Maintenance (kW) |
+|---|---:|---:|---:|---:|
+| Shed, agar | 28,816 | 35,892 | 9.2 | 50 |
+| Storehouse, agar | 28,816 | 35,892 | 18.4 | 100 |
+| Steel Chest, Space Age raw fish | 21,617 | 35,892 | 4.6 | 25 |
+
+- **Discovery matters for H.** After a scan, agar waited 1,795 ticks and fish 3,595 ticks for discovery. That gave about 4× and 3× ordinary life respectively. Arrivals just before a scan waited 26 ticks and reached 4.98×. The 5× shelf-life multiplier applies only during observed storage.
+- **Near expiry.** With 120 ticks left, each refrigerator lost 3 of 4 samples within 240 ticks, versus 4 of 4 in ordinary storage. Arrivals just after a scan or 180 ticks before the deadline spoiled unseen. A 100-tick lead gave 211–212 ticks of life and a 30-tick lead gave 492. These four timings illustrate sensitivity to arrival time and cannot predict a factory loss rate.
+- **Throughput.** After metering, one fast inserter on each side delivered 100 fresh items in 2,405 ticks (2.49 items per game second) through every refrigerated and ordinary building. This measures one batch including startup. Base vanilla matched the Steel Chest power and throughput results and had no eligible spoilage timer.
 
 **Proposed verification** — Check loaded ingredients, unlocks, placement, filtering, power, recovery, removal and save/load on Full Py, PyHardMode, vanilla with spoilage and vanilla Space Age. Include Quality off and on where supported. Distinguish prototype loading from gameplay.
 

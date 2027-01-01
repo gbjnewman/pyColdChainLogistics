@@ -111,6 +111,21 @@ def save_checkpoint(directory, save, marker):
     print(next(line for line in text.splitlines() if marker in line))
 
 
+def check_buffers(quality):
+    directory = ROOT / f"buffers-quality-{'on' if quality else 'off'}"
+    save = directory / "buffers.zip"
+    prepare(directory, quality, diagnostic=True, decay=True)
+    fixture = directory / "mods" / f"{DIAGNOSTIC}_1.0.0"
+    shutil.copyfile(fixture / "buffers.lua", fixture / "control.lua")
+    run(directory, "placement", ["--create", str(save), "--map-gen-seed", "12345"],
+        ["[CC-SHED] buffers cargo="])
+    roles = ("shed", "storehouse") if PY else ("steel-chest",)
+    ticks = "100000" if PY or quality else "14000"
+    run(directory, "buffers", ["--benchmark", str(save), "--benchmark-ticks", ticks,
+                               "--benchmark-runs", "1"],
+        ["[CC-SHED] PASS buffers " + role for role in roles])
+
+
 def check_congestion(quality):
     directory = ROOT / f"congestion-quality-{'on' if quality else 'off'}"
     save = directory / "backlog.zip"
@@ -186,6 +201,8 @@ def check(phase, quality, case, decay=None):
 if __name__ == "__main__":
     phase = sys.argv[1]
     for quality in (False, True):
+        if phase == "gameplay":
+            check_buffers(quality)
         if phase == "load":
             check(phase, quality, "default")
         elif phase in ("prototypes", "gameplay") and PY:
