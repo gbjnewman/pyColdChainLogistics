@@ -226,7 +226,9 @@ Research changes capabilities and operating economics, not equipment tiers.
 
 ### Py science-pack gates
 
-The following are the agreed, complete science-pack requirements for the Py research branch. Pack abbreviations:
+The table lists the science packs each Py technology consumes directly. Prerequisites and equipment ingredients determine when players can use the unlocks (§7.8).
+
+**Pack abbreviations**
 
 - Automation = `automation-science-pack`
 - Py1 = `py-science-pack-1`
@@ -239,7 +241,7 @@ The following are the agreed, complete science-pack requirements for the Py rese
 - Py4 = `py-science-pack-4`
 - Utility = `utility-science-pack`
 
-| Research | Level(s) | Required science packs |
+| Research | Level(s) | Science packs consumed directly |
 |---|---:|---|
 | Thermal Engineering | Capability unlock | Automation |
 | Cryogenic Engineering | Capability unlock | Automation + Py1 |
@@ -256,7 +258,9 @@ The following are the agreed, complete science-pack requirements for the Py rese
 
 These are the full pack sets for each Py stage; do not implicitly add packs from earlier stages or substitute later packs. None of these Py research gates requires Space Science or Space Age-only research. A separate vanilla-only research progression is defined in §5.1; it uses only base-game science packs and does not alter the Py gates.
 
-In the Py branch, the first pod is unlocked by Cryogenic Engineering at early Py1. Thermal Efficiency is split into five linked two-level research stages, and Energy Storage into five linked single-level stages. Each technology stage must have a fixed science-pack list: Factorio does not allow the required pack list to change between levels of one technology. Link the stages in order rather than trying to vary the packs inside a single multi-level technology.
+Thermal Engineering unlocks Py refrigeration at early Py1 because it requires Py Warehouse Research. Cryogenic Engineering follows Thermal Engineering and unlocks the first pod at the same science stage.
+
+Thermal Efficiency is split into five linked two-level research stages, and Energy Storage into five linked single-level stages. Each technology stage must have a fixed science-pack list: Factorio does not allow the required pack list to change between levels of one technology. Link the stages in order rather than trying to vary the packs inside a single multi-level technology.
 
 ### 5.1 Vanilla science-pack progression (accepted design)
 
@@ -659,14 +663,13 @@ The recipe quantities and research costs above are accepted initial design value
 The Py science-pack gates remain exactly as agreed in §5.
 
 **Thermal Engineering**
-- Science packs: Automation Science only.
+- Each research unit costs one Automation Science Pack.
 - Prerequisites: `ceramic`, `electronics`, and `py-warehouse-research`.
 - Unlocks the Cooling Unit, Refrigerated Shed and Refrigerated Storehouse. See §7.3 for deferred inserters.
 
-These prerequisites keep every ingredient available without introducing a later science pack:
-- Full Py moves the `inductor1` recipe to Ceramic; Ceramic uses Automation Science.
-- Electronic circuit and Capacitor 1 recipes unlock through Electronics. Full Py makes Electronics depend on Sap Stage 1; that technology also uses Automation Science.
-- Basic PyIndustry shed, storehouse and warehouse recipes unlock through Py Warehouse Research, which depends on Steel Processing and uses Automation Science.
+In Full Py and PyHardMode, Py Warehouse Research requires Py Science Pack 1 and unlocks the basic Shed, Storehouse and Warehouse. Keep this prerequisite and the basic buildings in the conversion recipes. Players can first build refrigerated storage at early Py1.
+
+In Full Py, Ceramic unlocks `inductor1`. Electronics requires Sap Stage 1 and unlocks the electronic circuit and Capacitor 1. These technologies are available with Automation Science. All prerequisites and direct ingredient sources for refrigerated storage must be reachable with Automation and Py1.
 
 **Cryogenic Engineering**
 - Science packs: Automation Science + Py Science Pack 1.

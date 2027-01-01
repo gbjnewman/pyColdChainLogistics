@@ -1,8 +1,50 @@
-local M = {subgroup = "cc-equipment"}
+local Pods = require("shared.pods")
+local M = {}
+local subgroup = "cc-equipment"
+
+function M.missing(required)
+    local missing = {}
+    for _, entry in ipairs(required) do
+        local kind, name = entry[1], entry[2]
+        if not (data.raw[kind] and data.raw[kind][name]) then
+            missing[#missing + 1] = kind .. "/" .. name
+        end
+    end
+    return missing
+end
+
+function M.technology(source, name, order, prerequisites)
+    local technology = table.deepcopy(data.raw.technology[source])
+    technology.name = name
+    technology.localised_name = {"technology-name." .. name}
+    technology.localised_description = {"technology-description." .. name}
+    technology.order = "z[py-cold-chain]-" .. order
+    technology.prerequisites = prerequisites
+    technology.effects = {}
+    return technology
+end
+
+-- Every equipment recipe makes one item of its own name. Register its
+-- unlock on the owning technology before the branch extends both technologies.
+function M.recipe(technology, name, order, ingredients, seconds)
+    data:extend({{
+        type = "recipe",
+        name = name,
+        categories = {"crafting"},
+        enabled = false,
+        ingredients = ingredients,
+        results = {{type = "item", name = name, amount = 1}},
+        subgroup = subgroup,
+        order = order,
+        energy_required = seconds
+    }})
+    local effects = technology.effects
+    effects[#effects + 1] = {type = "unlock-recipe", recipe = name}
+end
 
 -- Clone both halves of a placeable container or inserter, preserving the
 -- source's inventory, mechanics and mining time.
-function M.clone(add, entity_type, source_name, target_name, order)
+local function clone(entity_type, source_name, target_name, order)
     local entity = table.deepcopy(data.raw[entity_type][source_name])
     entity.name = target_name
     entity.localised_name = {"entity-name." .. target_name}
@@ -19,15 +61,28 @@ function M.clone(add, entity_type, source_name, target_name, order)
     item.name = target_name
     item.localised_name = {"item-name." .. target_name}
     item.place_result = target_name
-    item.subgroup = M.subgroup
+    item.subgroup = subgroup
     item.order = order
 
-    add(entity)
-    add(item)
+    return entity, item
+end
+
+function M.container(technology, source, name, order, ingredients)
+    local entity, item = clone("container", source, name, order)
+    data:extend({entity, item})
+    M.recipe(technology, name, order, ingredients)
+end
+
+function M.machine(technology, name, order, ingredients)
+    local item = data.raw.item[name]
+    item.localised_name = {"item-name." .. name}
+    item.subgroup = subgroup
+    item.order = order
+    M.recipe(technology, name, order, ingredients)
 end
 
 -- The runtime configures the buffer and flow limit for each collection window.
-M.power_interface = {
+local power_interface = {
     type = "electric-energy-interface",
     name = "cc-refrigeration-power",
     localised_name = {"item-name.cc-cooling-unit"},
@@ -58,5 +113,41 @@ M.power_interface = {
     energy_usage = "0W",
     energy_production = "0W"
 }
+
+function M.add_shared(stack_inserter)
+    if not data.raw["item-subgroup"][subgroup] then
+        data:extend({{type = "item-subgroup", name = subgroup, group = "logistics", order = "zz[cc-equipment]"}})
+    end
+    data:extend({
+        power_interface,
+        {
+            type = "item",
+            name = "cc-cooling-unit",
+            localised_name = {"item-name.cc-cooling-unit"},
+            icon = "__base__/graphics/icons/accumulator.png",
+            icon_size = 64,
+            subgroup = subgroup,
+            order = "a[cc-cooling-unit]",
+            stack_size = 50
+        }
+    })
+
+    local empty = data.raw["item-with-tags"][Pods.empty]
+    empty.localised_name = {"item-name." .. Pods.empty}
+    empty.subgroup = "cc-pods"
+    empty.order = "a[empty-pod]"
+
+    -- Preserve placed inserters and items in development saves. Handling
+    -- is deferred, so these prototypes have no recipe or research unlock.
+    local sources = {"inserter", "long-handed-inserter", "fast-inserter", "bulk-inserter", stack_inserter}
+    for index, source in ipairs(sources) do
+        if data.raw.inserter[source] and data.raw.item[source] then
+            local entity, item = clone("inserter", source, "cc-" .. source, "d[cc-inserter-" .. index .. "]")
+            entity.hidden, item.hidden = true, true
+            entity.hidden_in_factoriopedia, item.hidden_in_factoriopedia = true, true
+            data:extend({entity, item})
+        end
+    end
+end
 
 return M
