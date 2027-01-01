@@ -144,14 +144,20 @@ def check(phase, quality, case, decay=None):
     directory = ROOT / f"{case}-quality-{'on' if quality else 'off'}"
     save = directory / "map.zip"
     if phase == "gameplay":
-        cases = ["reload", "scan costs", "shed transition", "storehouse transition", "hold"]
-        if decay:
+        cases = ["reload", "scan costs"]
+        if PY:
+            cases.extend(["shed transition", "storehouse transition", "hold"])
+        else:
+            cases.extend(["chest power", "chest recovery", "chest removal"])
+        if not PY and quality:
+            cases.append("chest freshness")
+        elif decay:
             cases.extend(["lifecycle", "storehouse removal", "transfers", "circulation", "observations",
                           f"precision cases=66 elapsed=107700 timers=2 qualities={5 if quality else 1}",
                           "shed power", "storehouse power", "shed expiry", "storehouse expiry"])
         else:
             cases.append("thermal only")
-        if quality and decay:
+        if quality and (not PY or decay):
             # Reload one map normally and trigger a real configuration change
             # before the first scheduler tick on the other, changing only the test mod.
             fixture = directory / "mods" / f"{DIAGNOSTIC}_1.0.0"
@@ -159,7 +165,7 @@ def check(phase, quality, case, decay=None):
             info["version"] = "1.0.1"
             (fixture / "info.json").write_text(json.dumps(info))
             fixture.rename(fixture.with_name(f"{DIAGNOSTIC}_1.0.1"))
-            cases.extend(["configuration", "storehouse discovery"])
+            cases.extend(["configuration", "storehouse discovery" if PY else "chest discovery"])
         # The precision samples start on tick 1 and finish 60 long visits later.
         run(directory, phase, ["--benchmark", str(save), "--benchmark-ticks", "107702" if decay else "11500",
                                "--benchmark-runs", "1"],
@@ -187,7 +193,7 @@ if __name__ == "__main__":
                 check_congestion(quality)
             check(phase, quality, "decay-off", False)
             check(phase, quality, "decay-on", True)
-        elif phase == "prototypes":
+        elif phase in ("prototypes", "gameplay"):
             check(phase, quality, "equipment")
         else:
             raise SystemExit(f"Unknown phase or profile: {phase} / {PROFILE}")
